@@ -14,9 +14,11 @@ import java.awt.*;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import javax.swing.*;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
+import org.ikasan.studio.core.metapack.ComponentLibrary;
 import org.ikasan.studio.core.metapack.loading.MetaPackInstaller;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.Candidate;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.Entry;
@@ -33,6 +35,8 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
     private final Path directory = new StudioMetaPackDirectoryProvider().directory();
     private final DefaultListModel<MetaPackStore.Entry> model = new DefaultListModel<>();
     private final JBList<MetaPackStore.Entry> packs = new JBList<>(model);
+    private final JBTextArea note = new JBTextArea();
+    private Map<String, String> unavailable = Map.of();
     private final JButton update = button("metaPack.Update", this::chooseUpdate);
     private final JButton remove = button("metaPack.Remove", this::remove);
     private final JButton restore = button("metaPack.Restore", this::restore);
@@ -51,6 +55,8 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
             if (entry.problem() != null) text += " — " + entry.problem();
             return renderer.getListCellRendererComponent(list, text, index, selected, focus);
         });
+        update.setToolTipText(StudioBundle.message("metaPack.UpdateTooltip"));
+        restore.setToolTipText(StudioBundle.message("metaPack.RestoreTooltip"));
         packs.addListSelectionListener(event -> updateButtons());
         init();
         updateButtons();
@@ -58,7 +64,7 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
 
     @Override protected JComponent createStudioContent() {
         JPanel panel = new JPanel(new BorderLayout(JBUI.scale(8), JBUI.scale(8)));
-        JBTextArea note = new JBTextArea(StudioBundle.message("metaPack.ManageNote"));
+        note.setText(StudioBundle.message("metaPack.ManageNote"));
         note.setEditable(false); note.setLineWrap(true); note.setWrapStyleWord(true); note.setOpaque(false);
         note.setFont(UIManager.getFont("Label.font")); note.setFocusable(false);
         panel.add(note, BorderLayout.NORTH);
@@ -75,7 +81,10 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
 
     void reload() {
         perform(() -> {
-            List<Entry> entries = MetaPackUiTasks.run(project, StudioBundle.message("metaPack.Loading"), () -> MetaPackStore.list(directory));
+            PackList result = MetaPackUiTasks.run(project, StudioBundle.message("metaPack.Loading"),
+                    () -> new PackList(MetaPackStore.list(directory), ComponentLibrary.getUnavailableMetaPacks()));
+            List<Entry> entries = result.entries();
+            unavailable = result.unavailable();
             String selected = packs.getSelectedValue() == null ? null : packs.getSelectedValue().id();
             model.clear(); entries.forEach(model::addElement);
             for (int i = 0; i < model.size(); i++) if (model.get(i).id().equals(selected)) packs.setSelectedIndex(i);
@@ -83,8 +92,23 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
             updateButtons();
         });
     }
+    private record PackList(List<Entry> entries, Map<String, String> unavailable) { }
+
+    static String noteKey(Entry selected, Map<String, String> unavailable) {
+        if (selected == null) return "metaPack.ManageNote";
+        if (selected.problem() != null) return "metaPack.ManageInvalidNote";
+        if ("removed".equals(selected.pending())) return "metaPack.ManageRemovedNote";
+        if (selected.pending() != null) return "metaPack.ManagePendingNote";
+        if (RetiredSnapshotRemoval.PACK_ID.equals(selected.id())) return "metaPack.ManageOutdatedNote";
+        if (unavailable.containsKey(selected.id()) || unavailable.containsKey(selected.file().toString()))
+            return "metaPack.ManageUnavailableNote";
+        return "metaPack.ManageNote";
+    }
+
     private void updateButtons() {
         Entry selected = packs.getSelectedValue();
+        note.setText(StudioBundle.message(noteKey(selected, unavailable)));
+        note.setCaretPosition(0);
         boolean usable = selected != null && selected.problem() == null;
         boolean pending = usable && selected.pending() != null;
         update.setEnabled(usable && !pending); remove.setEnabled(usable && !pending);

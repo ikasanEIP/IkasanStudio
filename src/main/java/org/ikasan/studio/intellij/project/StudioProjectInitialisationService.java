@@ -207,10 +207,7 @@ public final class StudioProjectInitialisationService implements Disposable {
                     Map<String,String> problems = ComponentLibrary.getUnavailableMetaPacks();
                     packDiagnosticsShown = true;
                     if (!problems.isEmpty()) {
-                        String details = problems.entrySet().stream()
-                                .map(entry -> entry.getKey() + ": " + entry.getValue())
-                                .collect(Collectors.joining("\n"));
-                        MetaPackNotifications.showUnavailable(project, details);
+                        MetaPackNotifications.showUnavailable(project, problems);
                     }
                 }
                 availableMetaPacks = List.copyOf(ComponentLibrary.getMetapackList());

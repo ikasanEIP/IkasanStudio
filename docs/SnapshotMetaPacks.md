@@ -21,10 +21,12 @@ verification evidence and runtime limitations, and
 
 ## Unavailable or unwanted external packs
 
-The unavailable-pack warning offers **Manage Meta-Packs**, also available under
-**Tools → Ikasan Studio**. Select an external pack that no project still needs,
-choose **Remove**, and restart IntelliJ IDEA. The warning keeps the original
-validation details below its recovery instructions.
+If an outdated `V5.0.1-SNAPSHOT` installation is reported, the warning offers
+**Remove after Restart…** directly. Confirm only if no project still needs the pack,
+then restart IntelliJ IDEA. Studio retains a copy for recovery. The full maintenance
+dialog is a separate, explicit choice under **Tools → Ikasan Studio → Manage Meta-Packs…**.
+For other unavailable packs, the warning offers access to that manager. Validation
+details remain below the recovery instructions.
 
 If the external pack is not listed or **Remove** is disabled, close IntelliJ IDEA
 before moving its JAR out of the IDE configuration directory under
