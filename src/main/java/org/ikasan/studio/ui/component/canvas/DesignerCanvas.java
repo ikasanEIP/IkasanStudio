@@ -67,6 +67,7 @@ import org.ikasan.studio.core.model.ikasan.instance.Module;
 import org.ikasan.studio.intellij.ai.StudioAiConnectionAction;
 import org.ikasan.studio.intellij.execution.HarnessOverrideService;
 import org.ikasan.studio.intellij.execution.IkasanDebugSessionService;
+import org.ikasan.studio.intellij.importer.ImportModuleWizardAction;
 import org.ikasan.studio.intellij.project.ModelImporter;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
 import org.ikasan.studio.intellij.psi.UserImplementedClassRelocator;
@@ -178,6 +179,7 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
         IconLoader.getIcon("/studio/icons/configure-module.svg", DesignerCanvas.class));
     private final ComboBox<String> metaDataVersionComboBox;
     private final JPanel newModulePanel;
+    private final EmptyCanvasStartPanel emptyStartPanel;
 
     /**
      * Convenience wrapper for cleaner code in this class.
@@ -262,6 +264,8 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
         metaDataVersionComboBox.getAccessibleContext().setAccessibleName(StudioBundle.message("label.IkasanVersion"));
         startButton.setToolTipText(StudioBundle.message("tooltip.ConfigureThisModuleUsingTheSelectedIkasanVersion"));
         newModulePanel = createNewModulePanel();
+        emptyStartPanel = new EmptyCanvasStartPanel(this::createFirstFlow, this::importFirstModule);
+        add(emptyStartPanel);
         // Create the properties popup panel for a new Module
         startButton.addActionListener(e ->
             {
@@ -1139,7 +1143,7 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
         Module ikasanModule = getIkasanModule();
         if (x >= 0 && y >= 0) {
             IkasanComponent targetElement = getComponentAtXY(x,y);
-            IkasanObject newComponent;
+            FlowElement newComponent;
             if (targetElement instanceof FlowElement || targetElement instanceof Flow || targetElement instanceof FlowRoute) {
                 DropContext dropContext = resolveDropContext(targetElement);
                 Flow containingFlow = dropContext == null ? null : dropContext.flow();
@@ -1171,11 +1175,11 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
                     if (newComponent instanceof ExceptionResolver) {
                         containingFlow.setExceptionResolver((ExceptionResolver) newComponent);
                     } else {
-                        ((FlowElement) newComponent).defaultUnsetMandatoryProperties();
-                        insertNewComponentBetweenSurroundingPair(containingFlow, containingFlowRoute, (FlowElement) newComponent, x, y);
-                        markRestartPendingIfModuleRunning((FlowElement) newComponent);
+                        newComponent.defaultUnsetMandatoryProperties();
+                        insertNewComponentBetweenSurroundingPair(containingFlow, containingFlowRoute, newComponent, x, y);
+                        markRestartPendingIfModuleRunning(newComponent);
                         if (newComponent.getComponentMeta().isRouter()) {
-                            syncChildRoutesForRouter((FlowElement) newComponent);
+                            syncChildRoutesForRouter(newComponent);
                         }
                     }
                 } else {
@@ -1184,25 +1188,9 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
 
             } else {
                 // The targetElement was the module, so we must be adding a new flow.
-
-                try {
-                    newComponent = createViableComponent(Flow
-                            .flowBuilder()
-                            .metapackVersion(uiContext.getIkasanModule().getMetaVersion())
-                            .build());
-                } catch (StudioBuildException e) {
-                    StudioUIUtils.displayIdeaWarnMessage(project, StudioBundle.message("message.ThereWasAProblemTryingToGetMetaPackInfo", e.getMessage()));
-                    return false;
-                }
-                if (newComponent != null) {
-                    ikasanModule.addFlow((Flow) newComponent);
-                } else {
-                    return false;
-                }
+                return addNewFlow(ikasanModule);
             }
-            GenerationRequest generationRequest = newComponent instanceof Flow addedFlow
-                    ? GenerationRequest.moduleStructure(addedFlow)
-                    : GenerationRequest.flow(((FlowElement) newComponent).getContainingFlow());
+            GenerationRequest generationRequest = GenerationRequest.flow(newComponent.getContainingFlow());
             StudioProjectFiles.refreshCodeFromModel(project, generationRequest);
             uiContext.getCanvasPanel().disableH2Button(uiContext.getIkasanModule().getUseEmbeddedH2());
 
@@ -1212,6 +1200,53 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
         } else {
             return false;
         }
+    }
+
+    /** Both the empty-canvas button and palette drag use the existing flow properties and generation path. */
+    private boolean addNewFlow(Module module) {
+        UiContext context = project.getService(UiContext.class);
+        try {
+            Flow flow = (Flow) createViableComponent(Flow.flowBuilder().metapackVersion(module.getMetaVersion()).build());
+            if (flow == null) return false;
+            module.addFlow(flow);
+            StudioProjectFiles.refreshCodeFromModel(project, GenerationRequest.moduleStructure(flow));
+            context.getCanvasPanel().disableH2Button(module.getUseEmbeddedH2());
+            initialiseAllDimensions = true;
+            syncEmptyCanvasStart(module);
+            repaint();
+            return true;
+        } catch (StudioBuildException failure) {
+            StudioUIUtils.displayIdeaWarnMessage(project, StudioBundle.message("message.ThereWasAProblemTryingToGetMetaPackInfo", failure.getMessage()));
+            return false;
+        }
+    }
+
+    private void createFirstFlow() {
+        Module module = getIkasanModule();
+        if (canStartEmptyCanvas(module)) addNewFlow(module);
+    }
+
+    private void importFirstModule() {
+        if (canStartEmptyCanvas(getIkasanModule())) ImportModuleWizardAction.open(project, this);
+    }
+
+    private boolean canStartEmptyCanvas(Module module) {
+        return !disposed && !project.isDisposed() && getGettingStartedHint(module) == GettingStartedHint.NO_FLOWS
+                && !project.getService(UiContext.class).isModelPersistenceBlocked();
+    }
+
+    void syncEmptyCanvasStart(Module module) {
+        boolean show = canStartEmptyCanvas(module);
+        emptyStartPanel.setVisible(show);
+        if (show) {
+            emptyStartPanel.setDetailedHints(IkasanStudioSettings.areGettingStartedHintsEnabled());
+            emptyStartPanel.layoutWithin(getVisibleRect());
+        }
+    }
+
+    @Override public void doLayout() {
+        super.doLayout();
+        if (emptyStartPanel != null && emptyStartPanel.isVisible()) emptyStartPanel.layoutWithin(getVisibleRect());
     }
 
     /**
@@ -1771,6 +1806,7 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
     public void paintComponent(Graphics g) {
         sharedEndpointLines.clear();
         Module ikasanModule = getIkasanModule();
+        syncEmptyCanvasStart(ikasanModule);
         if (ikasanModule != null && ikasanModule.isInitialised()) {
             disableModuleInitialiseProcess();
         } else {
@@ -2645,6 +2681,7 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
         ToolTipManager.sharedInstance().unregisterComponent(this);
         sharedEndpointLines.clear();
         disposed = true;
+        emptyStartPanel.setVisible(false);
         if (flowErrorFlashTimer != null) {
             flowErrorFlashTimer.stop();
             flowErrorFlashTimer = null;
@@ -2984,12 +3021,12 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
                 moduleHint = GettingStartedHint.OPEN_CONSOLE;
             }
         }
-        if (moduleHint == GettingStartedHint.NONE) {
+        if (moduleHint == GettingStartedHint.NONE || moduleHint == GettingStartedHint.NO_FLOWS) {
             return;
         }
 
         boolean detailed = IkasanStudioSettings.areGettingStartedHintsEnabled();
-        if (moduleHint != GettingStartedHint.NO_FLOWS && !detailed) {
+        if (!detailed) {
             return;
         }
 
@@ -2997,9 +3034,7 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
         try {
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 
-            if (moduleHint == GettingStartedHint.NO_FLOWS) {
-                drawHintBlock(g, moduleHint, getWidth() / 2, getHeight() / 2, detailed);
-            } else if (moduleHint == GettingStartedHint.EMPTY_FLOW || moduleHint == GettingStartedHint.ADD_COMPONENTS) {
+            if (moduleHint == GettingStartedHint.EMPTY_FLOW || moduleHint == GettingStartedHint.ADD_COMPONENTS) {
                 // Each incomplete flow gets its own hint, positioned under itself, judged independently of
                 // its siblings - previously a single global hint category was picked for the whole module and
                 // anchored under just the first flow matching it, so with two flows both needing attention

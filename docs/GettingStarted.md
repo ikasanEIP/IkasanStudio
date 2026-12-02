@@ -30,7 +30,7 @@ Wait for Maven import, then click the squid icon on the far-right stripe or use 
 
 ## 2. Configure the module
 
-Select the Ikasan version, application Java package, HTTP port and matching installed JDK: Java 11 for V3.3.9, Java 17 for V4.1.6 or Java 25 for V5.1.0. Click **Set up project** to apply setup directly. Studio creates the Maven reactor, boot application, model and deployment files, then reloads Maven and opens the designer. Normal dependency downloads still require access to your Maven repositories.
+Select the Ikasan version, application Java package, HTTP port and matching installed JDK: Java 11 for V3.3.9, Java 17 for V4.1.6 or Java 25 for V5.1.0. Click **Set up project** to apply setup directly. Studio creates the Maven reactor, boot application, model and deployment files, then reloads Maven and opens the designer. On the empty canvas, choose **Create a new flow** or **Import a module…** to open the full import wizard. Dragging a Flow from the palette also works. Normal dependency downloads still require access to your Maven repositories.
 
 Setup supports a simple, single-module Maven JAR project. Existing source files, resources and tests move unchanged into `jar/user/src/`; dependencies move into `jar/user/pom.xml`. Existing instruction files are preserved. Custom profiles, active build plugins, conflicting directories and existing runtime application configuration require separate review rather than automatic conversion. Use a fresh project and the [runtime import workflow](SourceAssistedModuleImport.md) for an existing integration application.
 
