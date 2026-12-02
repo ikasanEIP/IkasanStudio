@@ -5,7 +5,9 @@ version's notes, or the Unreleased notes while that version is being prepared.
 
 ## [Unreleased]
 
-- Set up a standard Maven Java project directly from Studio without downloading an Ikasan archetype. Review the version, JDK and file changes before creating the reactor and deployment files; preserve existing sources, tests and dependencies, with exact backups and rollback.
+- Keep generated AI guidance agent-neutral: retain `AGENTS.md` and the shared `.agents/` workflow without creating vendor-specific `.claude/` discovery files. Preserve existing project configuration.
+
+- Set up a standard Maven Java project directly from Studio without downloading an Ikasan archetype. Select the version and JDK, then set up the reactor and deployment files directly; preserve existing sources, tests and dependencies, with exact backups and rollback.
 
 - New Studio archetype projects use the familiar `jar/`, `bin/` and `distribution/` layout, with protected generated/user source boundaries, version-aware deployment scaffolding and a runnable ZIP. Existing layouts remain supported in place.
 

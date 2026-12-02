@@ -163,6 +163,10 @@ public class GenerationTransactionManagerHeavyTest extends HeavyPlatformTestCase
         for (Entry<String,String> entry : StudioAiSkillTemplates.files().entrySet()) {
             assertEquals(entry.getValue(), Files.readString(root.resolve(entry.getKey())));
         }
+        assertFalse(Files.exists(root.resolve(".claude")));
+        Path existingAgentSettings = root.resolve(".claude/settings.json");
+        Files.createDirectories(existingAgentSettings.getParent());
+        Files.writeString(existingAgentSettings, "Developer agent settings");
         Files.writeString(root.resolve(path), "My local settings");
         Files.writeString(root.resolve("AGENTS.md"), "Team instructions");
         CompletableFuture<Void> first = StudioProjectFiles.createStartupGuidanceIfMissing(myProject);
@@ -170,6 +174,8 @@ public class GenerationTransactionManagerHeavyTest extends HeavyPlatformTestCase
         CompletableFuture.allOf(first, second).get(10, TimeUnit.SECONDS);
         assertEquals("My local settings", Files.readString(root.resolve(path)));
         assertEquals("Team instructions", Files.readString(root.resolve("AGENTS.md")));
+        assertEquals("Developer agent settings", Files.readString(existingAgentSettings));
+        assertFalse(Files.exists(root.resolve(".claude/skills")));
     }
 
     public void testLocalEnvironmentTemplateIsCreatedOnceAndPreservesDeveloperEdits() throws Exception {

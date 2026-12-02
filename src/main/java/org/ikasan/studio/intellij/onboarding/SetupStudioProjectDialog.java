@@ -40,7 +40,7 @@ final class SetupStudioProjectDialog extends StudioDialogWrapper {
         for (String pack : packs.keySet()) if (MigrationJdk.matches(current, packs.get(pack))) versions.setSelectedItem(pack);
         versions.addActionListener(event -> selectJdks());
         selectJdks();
-        setTitle(StudioBundle.message("setup.Title")); setOKButtonText(StudioBundle.message("setup.Review")); init();
+        setTitle(StudioBundle.message("setup.Title")); setOKButtonText(StudioBundle.message("setup.Apply")); init();
     }
     private void selectJdks() {
         jdks.removeAllItems();
@@ -70,6 +70,8 @@ final class SetupStudioProjectDialog extends StudioDialogWrapper {
             c.gridx=1; c.weightx=1; c.fill=GridBagConstraints.HORIZONTAL; panel.add(controls[i],c);
         }
         c.gridy++; c.gridx=0; c.gridwidth=2; panel.add(java,c);
+        c.gridy++; c.fill=GridBagConstraints.HORIZONTAL;
+        panel.add(new JBLabel(StudioBundle.message("setup.ChangesNotice")), c);
         return panel;
     }
 }

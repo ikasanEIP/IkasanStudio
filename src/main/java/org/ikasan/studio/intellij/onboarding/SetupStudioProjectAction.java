@@ -30,11 +30,12 @@ import org.ikasan.studio.intellij.project.StudioProjectInitialisationService;
 import org.ikasan.studio.ui.StudioBundle;
 import org.ikasan.studio.ui.StudioUIUtils;
 import org.ikasan.studio.ui.UiContext;
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.idea.maven.project.MavenProjectsManager;
 
 /** Explicit setup of an existing, simple Maven project; no project is converted automatically. */
 public final class SetupStudioProjectAction extends DumbAwareAction {
-    @Override public ActionUpdateThread getActionUpdateThread() { return ActionUpdateThread.BGT; }
+    @Override public @NotNull ActionUpdateThread getActionUpdateThread() { return ActionUpdateThread.BGT; }
     @Override public void update(AnActionEvent event) { event.getPresentation().setEnabled(event.getProject() != null && !event.getProject().isDisposed()); }
     @Override public void actionPerformed(AnActionEvent event) { open(event.getProject()); }
 
@@ -63,7 +64,6 @@ public final class SetupStudioProjectAction extends DumbAwareAction {
             checkSaved(project);
             Options options = choices.options();
             Plan plan = background(project, title, () -> MavenProjectBootstrap.prepare(root, options));
-            if (!new SetupStudioProjectReviewDialog(project, plan).showAndGet()) return;
             checkSaved(project);
             Sdk sdk = choices.sdk();
             int required = choices.requiredJava();

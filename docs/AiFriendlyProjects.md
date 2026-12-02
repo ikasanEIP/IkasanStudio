@@ -128,15 +128,13 @@ operation schemas or hard-coding a particular demonstration. Its acceptance chec
 first delivery from continued ESB readiness and later delivery without restarting the application.
 
 The maintained workflow is `.agents/skills/ikasan-integration-workflow/SKILL.md`.
-A small `.claude/skills/ikasan-integration-workflow/SKILL.md` entry points to the same file.
-These are project-scoped discovery locations documented for [Codex skills](https://developers.openai.com/codex/skills/)
-and [Claude Code skills](https://code.claude.com/docs/en/skills). Native discovery depends on the
-client, not merely on using a Codex or Claude model. In particular, availability through an IDE
-agent integration must be checked in that client. Root `AGENTS.md` and the generated guide tell
-clients with file access to read the shared workflow explicitly if necessary.
+Studio does not generate vendor-specific agent configuration or discovery directories. Native skill
+discovery depends on the client; root `AGENTS.md` and the generated guide tell clients with file
+access to read the shared workflow explicitly when needed.
 
-New archetypes include both files without template filtering. Studio generation creates them
-for existing projects when missing and preserves customisations. Existing skill files are not
+New archetypes include the shared skill without template filtering. Studio generation creates it
+for existing projects when missing and preserves customisations. Existing agent configuration,
+including previously generated `.claude/` files, is left untouched. Existing skill files are not
 automatically upgraded; review and merge later template improvements deliberately. The skill
 consults `LOCAL_TEST_ENVIRONMENT.md` for settings, and the generated guide/catalogue for current
 capabilities. These remain separate sources of configuration and technical reference. The skill

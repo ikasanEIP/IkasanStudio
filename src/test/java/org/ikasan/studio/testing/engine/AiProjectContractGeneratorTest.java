@@ -3,7 +3,6 @@ package org.ikasan.studio.testing.engine;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Map.Entry;
 import java.util.Map;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -56,22 +55,22 @@ class AiProjectContractGeneratorTest {
     void projectSkillsMatchTheArchetypeAndKeepDiscoveryInsideTheProject() throws Exception {
         Path resources = Path.of("ikasan-studio-ancillary/ikasan-studio-project-archetype/src/main/resources");
         Map<String,String> files = StudioAiSkillTemplates.files(true);
-        assertThat(files).hasSize(2);
+        assertThat(files).containsOnlyKeys(StudioAiSkillTemplates.WORKFLOW_PATH);
+        assertThat(StudioAiSkillTemplates.files()).containsOnlyKeys(StudioAiSkillTemplates.WORKFLOW_PATH);
         for (Entry<String,String> entry : files.entrySet()) {
             assertThat(Files.readString(resources.resolve("archetype-resources").resolve(entry.getKey())))
                     .isEqualTo(entry.getValue());
             assertThat(Path.of(entry.getKey()).isAbsolute()).isFalse();
             assertThat(Path.of(entry.getKey()).normalize().startsWith("..")).isFalse();
         }
-        assertThat(files.get(StudioAiSkillTemplates.CLAUDE_PATH)).contains(StudioAiSkillTemplates.WORKFLOW_PATH);
+        assertThat(resources.resolve("archetype-resources/.claude/skills/ikasan-integration-workflow/SKILL.md")).doesNotExist();
         Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder()
                 .parse(resources.resolve("META-INF/maven/archetype-metadata.xml").toFile());
         XPath xpath = XPathFactory.newInstance().newXPath();
-        for (String directory : List.of(".agents/skills", ".claude/skills")) {
-            assertThat(xpath.evaluate("count(//fileSet[directory='" + directory + "'])", doc)).isEqualTo("1");
-            // The Maven archetype descriptor defaults omitted filtering to false.
-            assertThat(xpath.evaluate("//fileSet[directory='" + directory + "']/@filtered", doc)).isIn("", "false");
-        }
+        assertThat(xpath.evaluate("count(//fileSet[directory='.agents/skills'])", doc)).isEqualTo("1");
+        // The Maven archetype descriptor defaults omitted filtering to false.
+        assertThat(xpath.evaluate("//fileSet[directory='.agents/skills']/@filtered", doc)).isIn("", "false");
+        assertThat(xpath.evaluate("count(//fileSet[starts-with(directory,'.claude')])", doc)).isEqualTo("0");
     }
 
     @Test

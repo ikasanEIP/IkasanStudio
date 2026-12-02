@@ -49,6 +49,8 @@ class MavenProjectBootstrapTest {
         assertThat(Files.readString(backup.resolve("original/pom.xml"))).isEqualTo(POM);
         assertThat(Files.readAllBytes(backup.resolve("original/src/test/resources/data.bin"))).isEqualTo(binary);
         assertThat(ComponentIO.validatePersistedModuleJson(Files.readString(root.resolve("jar/generated/src/main/model/model.json")),"setup",false).getVersion()).isEqualTo(pack);
+        assertThat(root.resolve(".agents/skills/ikasan-integration-workflow/SKILL.md")).isRegularFile();
+        assertThat(root.resolve(".claude")).doesNotExist();
         assertThat(MavenProjectBootstrap.inspect(root).eligible()).isFalse();
         String export = System.getProperty("studio.bootstrap.export");
         if (export != null) {
@@ -65,10 +67,19 @@ class MavenProjectBootstrapTest {
             }
         }
     }
+    @Test void existingAgentConfigurationIsPreservedWithoutAddingVendorSpecificFiles() throws Exception {
+        project();
+        source(".claude/settings.json", "developer settings".getBytes(StandardCharsets.UTF_8));
+        Plan plan = MavenProjectBootstrap.prepare(root, new Options("V4.1.6", "org.example", 8080));
+        MavenProjectBootstrap.apply(root, plan, () -> { });
+        assertThat(Files.readString(root.resolve(".claude/settings.json"))).isEqualTo("developer settings");
+        assertThat(root.resolve(".claude/skills")).doesNotExist();
+        assertThat(root.resolve(".agents/skills/ikasan-integration-workflow/SKILL.md")).isRegularFile();
+    }
     @Test void staleSourcesAndNewFilesRejectBeforeAnyWrite() throws Exception {
         project(); Plan plan=MavenProjectBootstrap.prepare(root,new Options("V4.1.6","org.example",8080));
         source("src/main/resources/new.txt",new byte[]{1});
-        assertThatThrownBy(()->MavenProjectBootstrap.apply(root,plan,()->{})).hasMessageContaining("changed since review");
+        assertThatThrownBy(()->MavenProjectBootstrap.apply(root,plan,()->{})).hasMessageContaining("changed during setup preparation");
         assertThat(Files.readString(root.resolve("pom.xml"))).isEqualTo(POM); assertThat(root.resolve("jar")).doesNotExist();
     }
     @Test void lateFailureRestoresOriginalFilesAndRetainsRecoveryBackup() throws Exception {

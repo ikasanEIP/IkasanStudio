@@ -30,11 +30,11 @@ Wait for Maven import, then click the squid icon on the far-right stripe or use 
 
 ## 2. Configure the module
 
-Select the Ikasan version, application Java package, HTTP port and matching installed JDK: Java 11 for V3.3.9, Java 17 for V4.1.6 or Java 25 for V5.1.0. Review the file list and compare changes before applying setup. Studio creates the Maven reactor, boot application, model and deployment files, then reloads Maven and opens the designer. Normal dependency downloads still require access to your Maven repositories.
+Select the Ikasan version, application Java package, HTTP port and matching installed JDK: Java 11 for V3.3.9, Java 17 for V4.1.6 or Java 25 for V5.1.0. Click **Set up project** to apply setup directly. Studio creates the Maven reactor, boot application, model and deployment files, then reloads Maven and opens the designer. Normal dependency downloads still require access to your Maven repositories.
 
 Setup supports a simple, single-module Maven JAR project. Existing source files, resources and tests move unchanged into `jar/user/src/`; dependencies move into `jar/user/pom.xml`. Existing instruction files are preserved. Custom profiles, active build plugins, conflicting directories and existing runtime application configuration require separate review rather than automatic conversion. Use a fresh project and the [runtime import workflow](SourceAssistedModuleImport.md) for an existing integration application.
 
-Setup saves original changed files and its plan in `.ikasan-studio/setup/<id>/`. It rejects changes made since review and rolls back its writes if setup fails. Keep that backup until you have checked the resulting project.
+Setup saves original changed files and its plan in `.ikasan-studio/setup/<id>/`. It rejects changes made during setup preparation and rolls back its writes if setup fails. Keep that backup until you have checked the resulting project.
 
 Existing Studio archetype projects remain supported and open normally; archetype use is optional. In the designer, review module properties, enable **useEmbeddedH2** for this example, and leave **flowStartupType** as **AUTOMATIC**. Apply edits with **Update Code**.
 

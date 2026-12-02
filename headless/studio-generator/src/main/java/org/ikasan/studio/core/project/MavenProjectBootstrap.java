@@ -25,7 +25,7 @@ import org.ikasan.studio.core.metapack.model.MetaPackManifest;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
 import org.ikasan.studio.core.persistence.json.StudioJson;
 
-/** Reviewed, offline setup of a simple Maven Java project. Never fetches or invokes an archetype. */
+/** Validated, offline setup of a simple Maven Java project. Never fetches or invokes an archetype. */
 public final class MavenProjectBootstrap {
     private static final Set<String> RESERVED = Set.of("jar", "generated", "user", "user-flow-tests", "bin", "distribution");
     private static final Set<String> STANDARD_PLUGINS = Set.of("maven-compiler-plugin", "maven-surefire-plugin", "maven-resources-plugin");
@@ -54,7 +54,7 @@ public final class MavenProjectBootstrap {
             for (String name : List.of("application.properties", "application.yml", "application.yaml", "studio-harness.properties", "studio-flow-test-wiring.json"))
                 if (Files.exists(root.resolve("src/main/resources").resolve(name)))
                     return new Eligibility(false, "Existing runtime application configuration needs a separate import review. Start with a fresh Maven project.", "", "");
-            Model model = parse(read(root, "pom.xml"));
+            Model model = parse(readPom(root));
             if (!"jar".equals(model.getPackaging()) || !model.getModules().isEmpty() || !model.getProfiles().isEmpty())
                 return new Eligibility(false, "Initial setup supports a single-module Maven JAR project without custom profiles.", "", "");
             if (model.getBuild() != null) {
@@ -99,7 +99,7 @@ public final class MavenProjectBootstrap {
     }
 
     private static Plan prepare(Path root, Options options, Module module, MetaPackManifest pack) throws Exception {
-        String originalPom = read(root, "pom.xml");
+        String originalPom = readPom(root);
         Model outer = parse(originalPom);
         String group = coordinate(IkasanPomModel.groupId(outer), outer);
         String version = coordinate(IkasanPomModel.version(outer), outer);
@@ -177,27 +177,27 @@ public final class MavenProjectBootstrap {
         return new Plan(options, pack.packVersion(), model, changes, new ArrayList<>(existingSources.keySet()));
     }
 
-    public static Path apply(Path root, Plan reviewed, Runnable checkCancelled) throws Exception {
+    public static Path apply(Path root, Plan prepared, Runnable checkCancelled) throws Exception {
         root = root.toAbsolutePath().normalize();
         Eligibility eligibility = inspect(root);
         if (!eligibility.eligible()) throw new IOException(eligibility.detail());
-        MetaPackManifest pack = ComponentLibrary.getMetaPackManifest(reviewed.options().pack());
-        if (!Objects.equals(pack.packVersion(), reviewed.packRevision())) throw new IOException("The selected meta-pack changed; review setup again.");
-        Module module = ComponentIO.validatePersistedModuleJson(reviewed.modelJson(), "reviewed project setup", false);
-        if (!module.getMetaVersion().equals(reviewed.options().pack()) || !module.getFlows().isEmpty()
-                || !module.getApplicationPackageName().equals(reviewed.options().packageName())
-                || !module.getPort().equals(Integer.toString(reviewed.options().port())))
-            throw new IOException("The reviewed setup model does not match its options; review again.");
-        Plan current = prepare(root, reviewed.options(), module, pack);
-        if (!current.equals(reviewed)) throw new IOException("Project files changed since review; review setup again. No files were changed.");
-        for (Change change : reviewed.changes()) verify(root, change);
+        MetaPackManifest pack = ComponentLibrary.getMetaPackManifest(prepared.options().pack());
+        if (!Objects.equals(pack.packVersion(), prepared.packRevision())) throw new IOException("The selected meta-pack changed; run setup again.");
+        Module module = ComponentIO.validatePersistedModuleJson(prepared.modelJson(), "prepared project setup", false);
+        if (!module.getMetaVersion().equals(prepared.options().pack()) || !module.getFlows().isEmpty()
+                || !module.getApplicationPackageName().equals(prepared.options().packageName())
+                || !module.getPort().equals(Integer.toString(prepared.options().port())))
+            throw new IOException("The prepared setup model does not match its options; run setup again.");
+        Plan current = prepare(root, prepared.options(), module, pack);
+        if (!current.equals(prepared)) throw new IOException("Project files changed during setup preparation; run setup again. No files were changed.");
+        for (Change change : prepared.changes()) verify(root, change);
         checkCancelled.run();
         Path backup = safe(root, ".ikasan-studio/setup/" + UUID.randomUUID());
         Files.createDirectories(backup);
         if (Files.getFileAttributeView(backup, PosixFileAttributeView.class) != null)
             Files.setPosixFilePermissions(backup, PosixFilePermissions.fromString("rwx------"));
-        Files.writeString(backup.resolve("plan.json"), StudioJson.newObjectMapper().writerWithDefaultPrettyPrinter().writeValueAsString(reviewed), StandardOpenOption.CREATE_NEW);
-        for (Change change : reviewed.changes()) if (change.before() != null) {
+        Files.writeString(backup.resolve("plan.json"), StudioJson.newObjectMapper().writerWithDefaultPrettyPrinter().writeValueAsString(prepared), StandardOpenOption.CREATE_NEW);
+        for (Change change : prepared.changes()) if (change.before() != null) {
             Path target = backup.resolve("original").resolve(change.path());
             verify(root, change);
             Files.createDirectories(target.getParent());
@@ -206,7 +206,7 @@ public final class MavenProjectBootstrap {
         }
         List<Change> written = new ArrayList<>();
         try {
-            for (Change change : reviewed.changes()) {
+            for (Change change : prepared.changes()) {
                 checkCancelled.run(); verify(root, change);
                 if (change.path().equals(".ikasan-studio-project") && !sourceInventory(root).isEmpty())
                     throw new IOException("New source files appeared during setup; setup was cancelled.");
@@ -278,7 +278,7 @@ public final class MavenProjectBootstrap {
     }
     private static String xml(Model model) throws IOException { StringWriter out = new StringWriter(); new MavenXpp3Writer().write(out, model); return out.toString(); }
     private static Model parse(String text) throws Exception { return new MavenXpp3Reader().read(new StringReader(text)); }
-    private static String read(Path root, String path) throws IOException { return new String(Base64.getDecoder().decode(Objects.requireNonNull(bytes(root, path), "Missing " + path)), StandardCharsets.UTF_8); }
+    private static String readPom(Path root) throws IOException { return new String(Base64.getDecoder().decode(Objects.requireNonNull(bytes(root, "pom.xml"), "Missing pom.xml")), StandardCharsets.UTF_8); }
     private static String encode(byte[] bytes) { return Base64.getEncoder().encodeToString(bytes); }
     private static String bytes(Path root, String path) throws IOException {
         Path file = safe(root, path);
