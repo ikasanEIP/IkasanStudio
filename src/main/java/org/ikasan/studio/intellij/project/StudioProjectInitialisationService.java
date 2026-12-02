@@ -42,7 +42,6 @@ import org.ikasan.studio.intellij.metapack.MetaPackNotifications;
 import org.ikasan.studio.ui.StudioBundle;
 import org.ikasan.studio.ui.StudioUIUtils;
 import org.ikasan.studio.ui.UiContext;
-import org.jetbrains.idea.maven.project.MavenProjectsManager;
 
 /**
  * Project-scoped owner of the Ikasan Studio initialization lifecycle.
@@ -152,8 +151,7 @@ public final class StudioProjectInitialisationService implements Disposable {
     public void reloadMavenProject() {
         if (disposed || project.isDisposed() || state != State.WAITING_FOR_PROJECT_IMPORT) return;
         try {
-            MavenProjectsManager.getInstance(project)
-                    .forceUpdateAllProjectsOrFindAllAvailablePomFiles();
+            StudioMavenImport.request(project);
             LOG.info("STUDIO: Requested Maven project reimport for " + project.getName());
             start();
         } catch (ProcessCanceledException cancelled) { throw cancelled; }

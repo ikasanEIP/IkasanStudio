@@ -2,6 +2,8 @@ package org.ikasan.studio.intellij.project;
 
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.util.Disposer;
+import com.intellij.openapi.vfs.VirtualFile;
+import java.util.List;
 import com.intellij.testFramework.HeavyPlatformTestCase;
 import com.intellij.testFramework.PlatformTestUtil;
 import java.util.concurrent.TimeUnit;
@@ -55,6 +57,28 @@ public class StudioImportReadinessHeavyTest extends HeavyPlatformTestCase {
     }
 
     public void testReloadMavenRequestsAnImportAndDoesNothingAfterDisposal() {
+        VirtualFile pom = createWorkspacePom();
+        StudioProjectInitialisationService service = new StudioProjectInitialisationService(myProject,
+                () -> new StudioProjectInitialisationService.ImportReadiness(false, "waiting"), 1000);
+        Disposer.register(getTestRootDisposable(), service);
+        service.start();
+        PlatformTestUtil.waitWithEventsDispatching("Waiting state was not reached",
+                () -> service.getState() == StudioProjectInitialisationService.State.WAITING_FOR_PROJECT_IMPORT, 10);
+        MavenProjectsManager manager = Mockito.mock(MavenProjectsManager.class);
+        try (MockedStatic<MavenProjectsManager> maven = Mockito.mockStatic(MavenProjectsManager.class)) {
+            maven.when(() -> MavenProjectsManager.getInstance(myProject)).thenReturn(manager);
+            Mockito.when(manager.isManagedFile(pom)).thenReturn(true);
+            service.reloadMavenProject();
+            Mockito.verify(manager).isManagedFile(pom);
+            Mockito.verify(manager).forceUpdateAllProjectsOrFindAllAvailablePomFiles();
+            Disposer.dispose(service);
+            service.reloadMavenProject();
+            Mockito.verifyNoMoreInteractions(manager);
+        }
+    }
+
+    public void testReloadLinksUnmanagedWorkspacePomRatherThanDiscoveringChildPoms() {
+        VirtualFile pom = createWorkspacePom();
         StudioProjectInitialisationService service = new StudioProjectInitialisationService(myProject,
                 () -> new StudioProjectInitialisationService.ImportReadiness(false, "waiting"), 1000);
         Disposer.register(getTestRootDisposable(), service);
@@ -65,11 +89,20 @@ public class StudioImportReadinessHeavyTest extends HeavyPlatformTestCase {
         try (MockedStatic<MavenProjectsManager> maven = Mockito.mockStatic(MavenProjectsManager.class)) {
             maven.when(() -> MavenProjectsManager.getInstance(myProject)).thenReturn(manager);
             service.reloadMavenProject();
-            Mockito.verify(manager).forceUpdateAllProjectsOrFindAllAvailablePomFiles();
-            Disposer.dispose(service);
-            service.reloadMavenProject();
+            Mockito.verify(manager).isManagedFile(pom);
+            Mockito.verify(manager).addManagedFiles(List.of(pom));
             Mockito.verifyNoMoreInteractions(manager);
-        }
+        } finally { Disposer.dispose(service); }
+    }
+
+    private VirtualFile createWorkspacePom() {
+        createTestProjectStructure("src/test/testData/ikasanStandardSampleApps/general/");
+        StudioProjectFiles.createFileWithDirectories(myProject, "pom.xml", "<project/>", null);
+        VirtualFile workspace = StudioProjectFiles.getWorkspaceBaseDir(myProject);
+        assertNotNull(workspace);
+        VirtualFile pom = workspace.findChild("pom.xml");
+        assertNotNull(pom);
+        return pom;
     }
 
     public void testDisposalStopsWaitingChecks() {

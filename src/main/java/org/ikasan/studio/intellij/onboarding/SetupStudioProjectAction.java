@@ -31,7 +31,7 @@ import org.ikasan.studio.ui.StudioBundle;
 import org.ikasan.studio.ui.StudioUIUtils;
 import org.ikasan.studio.ui.UiContext;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.idea.maven.project.MavenProjectsManager;
+import org.ikasan.studio.intellij.project.StudioMavenImport;
 
 /** Explicit setup of an existing, simple Maven project; no project is converted automatically. */
 public final class SetupStudioProjectAction extends DumbAwareAction {
@@ -77,7 +77,7 @@ public final class SetupStudioProjectAction extends DumbAwareAction {
             context.setIkasanPomModel(null);
             context.setApplicationProperties(null);
             context.allowModelPersistence();
-            MavenProjectsManager.getInstance(project).forceUpdateAllProjectsOrFindAllAvailablePomFiles();
+            StudioMavenImport.request(project);
             project.getService(StudioProjectInitialisationService.class).reloadModel();
             project.getService(IkasanStudioEditorService.class).open();
             StudioUIUtils.displayIdeaInfoMessage(project, StudioBundle.message("setup.Complete", backup));
