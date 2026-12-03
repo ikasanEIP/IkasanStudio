@@ -113,7 +113,7 @@ Changes to generated output or a meta-pack should be validated against the corre
 - Explain the problem, the chosen solution, risks, and verification performed.
 - Include screenshots or a short recording for visible UI changes.
 - Update documentation and `CHANGELOG.md` when appropriate.
-- Ensure CI checks pass and address review feedback.
+- Ensure CI checks pass and address review feedback. Travis is the final automated quality gate; see [Continuous integration](docs/ContinuousIntegration.md) for the required GitHub workflows and recovery guidance.
 - Keep commits understandable; maintainers may squash them when merging.
 
 Documentation-only changes should have their links and commands checked; describe that validation instead of claiming unrun application tests. For new dependencies or bundled assets, explain why they are needed and identify their licence and any required notices.

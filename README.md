@@ -182,6 +182,7 @@ Studio validates proposals and applies them according to its approval settings. 
 | Guide                                                                     | Read it for                                                     |
 | ------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | [Changelog](CHANGELOG.md)                                                 | Recorded release changes                                        |
+| [Continuous integration](docs/ContinuousIntegration.md)                      | Travis quality gate, GitHub Actions responsibilities and resources |
 | [Release-candidate verification](docs/ReleaseCandidateVerification.md)    | Automated gates, archive audits and installation/upgrade checks |
 | [Marketplace manual checklist](docs/MarketplaceReleaseManualChecklist.md) | Lifecycle, multi-project and external-process release exercises |
 | [14 September 2026 release audit](docs/ReleaseAudit-2026-09-14.md)        | Evidence and outstanding checks for that specific candidate     |

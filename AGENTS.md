@@ -153,7 +153,7 @@ The main plugin itself uses Gradle and the IntelliJ Platform Gradle Plugin.
 - `./gradlew runIdeModern` launches the newer IntelliJ IDEA sandbox (version selected by `sandboxIdeVersion`); the shared **Run Plugin** configuration uses this task.
 - `./gradlew runIde` launches the Community 2024.3.7 regression sandbox; the shared **Run Plugin (2024.3.7 Regression)** configuration uses this task. Compilation and automated tests retain the 2024.3.7 target.
 - `./gradlew verifyPlugin` checks the configured oldest, compilation-target and newest IDE boundaries. It does not replace interactive workflow testing.
-- Qodana and GitHub Actions provide static analysis and CI checks.
+- Travis is the final automated quality gate for main pushes and PRs targeting main. It runs plugin tests and requires successful matching GitHub Build and CodeQL workflow conclusions; GitHub Actions owns packaging, archive audit and compatibility verification. See [continuous integration](docs/ContinuousIntegration.md) for the gate and resource-management contract.
 - Marketplace publication is configured through the IntelliJ Platform Gradle Plugin and environment-provided signing/publishing credentials.
 
 Tests cover the model, JSON IO, meta-pack lookup, code generators, PSI/file behaviour, styling, and a visual UI harness. UX lifecycle changes should add focused tests where IntelliJ test infrastructure permits and be manually exercised with `runIde` from new-project creation through first usable canvas.
