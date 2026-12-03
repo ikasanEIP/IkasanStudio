@@ -11,6 +11,7 @@ import java.util.Set;
 import org.ikasan.studio.core.generator.HarnessOverridesTemplate.LaunchTarget;
 import org.ikasan.studio.core.generator.HarnessOverridesTemplate;
 import org.ikasan.studio.intellij.runtime.TestFtpServerService;
+import org.ikasan.studio.ui.StudioBundle;
 import org.ikasan.studio.ui.UiContext;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -44,8 +45,8 @@ class SftpHarnessRunExtensionTest {
         Files.writeString(factory, "StudioHarnessOverrides.apply(environment, endpoint, \"flow.ftp\", \"FTP\", false)");
         SftpHarnessRunExtension extension = new SftpHarnessRunExtension();
         try {
-            assertThrows(ExecutionException.class,
-                    () -> extension.updateJavaParameters(app, new JavaParameters(), null));
+            assertEquals(StudioBundle.message("harnessOverrides.startFtp"), assertThrows(ExecutionException.class,
+                    () -> extension.updateJavaParameters(app, new JavaParameters(), null)).getMessage());
             ftp.startLocal();
             JavaParameters parameters = new JavaParameters();
             parameters.getVMParametersList().addProperty("studio.harness.ftp.port", "2121");
@@ -61,8 +62,8 @@ class SftpHarnessRunExtensionTest {
             assertTrue(ftp.isRunning());
             ftp.stop();
             Mockito.when(app.getVMParameters()).thenReturn("-Dstudio.harness.components=flow.ftp");
-            assertThrows(ExecutionException.class,
-                    () -> extension.updateJavaParameters(app, new JavaParameters(), null));
+            assertEquals(StudioBundle.message("harnessOverrides.startFtp"), assertThrows(ExecutionException.class,
+                    () -> extension.updateJavaParameters(app, new JavaParameters(), null)).getMessage());
         } finally { ftp.stop(); }
     }
 

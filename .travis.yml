@@ -31,13 +31,13 @@ before_script:
   - df -i . "$HOME" /tmp
 
 script:
-  - python3 -B -m unittest discover -s scripts/tests -p test_github_actions_gate.py
+  - python3 -B -m unittest discover -b -s scripts/tests -p test_github_actions_gate.py
   - ./gradlew --no-daemon --console=plain test && python3 scripts/wait-for-github-actions.py
 
 # Run even when the test task fails, so disk exhaustion can be distinguished from
 # ordinary test failures. Never dump dependency contents or credentials.
 after_script:
-  - echo "Disk usage after plugin tests (before cache storage)"
+  - echo "Disk usage at end of job (after cache storage)"
   - df -h . "$HOME" /tmp
   - df -i . "$HOME" /tmp
   - du -sh "$HOME/.gradle/caches" "$HOME/.gradle/wrapper" .intellijPlatform build 2>/dev/null || true

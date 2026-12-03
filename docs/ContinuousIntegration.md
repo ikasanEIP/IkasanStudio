@@ -33,7 +33,7 @@ flowchart TD
 [`scripts/wait-for-github-actions.py`](../scripts/wait-for-github-actions.py) is a small, Python-standard-library-only client of the [GitHub Actions workflow runs API](https://docs.github.com/en/rest/actions/workflow-runs). The script does not run GitHub jobs itself or change their status. It is called in the Travis `script` phase, not an `after_success` or notification hook, so a non-zero exit status fails the actual Travis build.
 
 ```bash
-python3 -B -m unittest discover -s scripts/tests -p test_github_actions_gate.py
+python3 -B -m unittest discover -b -s scripts/tests -p test_github_actions_gate.py
 ./gradlew --no-daemon --console=plain test && python3 scripts/wait-for-github-actions.py
 ```
 
@@ -87,3 +87,11 @@ Local validation passed:
 - Alignment of both required GitHub workflow triggers with the Travis scope.
 
 These tests use simulated workflow results. The first real Travis/GitHub run with the revised configuration must still demonstrate end-to-end success, correct failure propagation and disk-use improvement. Compare its timing and disk diagnostics with build #1476; do not treat the historical verifier success as certification of a new candidate.
+
+### First revised Travis run
+
+Build **#1485** (`8b63fac3`, 3 December 2026) finished in 15m 24s rather than the previous 39m 27s. No disk-exhaustion error was shown; disk usage itself was folded in the Travis job log, so exact peak usage is not established. The seven gate script tests passed, but root tests reported 1 failure out of 1,964 (`HarnessToolbarStateTest`, disabled-icon identity). The live workflow gate was correctly not reached because the Gradle test task failed. The assertion was reproduced locally without `DISPLAY`: IntelliJ's icon loader returns the original icon until activated. The regression now explicitly activates the icon loader for the assertion and restores its prior state.
+
+The same commit's [GitHub Build run](https://github.com/ikasanEIP/IkasanStudio/actions/runs/47096934106) passed packaging/archive, Qodana and compatibility verification, but the Test job failed on `HarnessToolbarStateTest` and `SftpHarnessRunExtensionTest`. The [CodeQL run](https://github.com/ikasanEIP/IkasanStudio/actions/runs/47096933961) passed. A live, unauthenticated read-only API query using the gate code correctly matched those two results by full commit SHA and push event. The application-path helper now falls back to the project filesystem path when there is no initialized IDE application/VFS, allowing standalone launch tests to run independently of test order. The stopped-harness assertions also verify the specific launch-rejection message.
+
+All seven focused Java tests (toolbar state, FTP launch and imported roots) passed without a display, as did the seven Python gate tests. Expected simulated-failure output from the Python tests is buffered unless a test actually fails; Gradle now prints full exception details for failing root tests. An initial full local headless run was interrupted during shutdown. A repeat using a clean isolated sandbox and no graphical display completed successfully: 1,965 tests, 0 failures, 0 errors and 0 skipped. End-to-end gate success remains to be verified on a subsequent Travis build.

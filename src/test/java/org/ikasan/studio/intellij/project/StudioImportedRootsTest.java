@@ -1,8 +1,11 @@
 package org.ikasan.studio.intellij.project;
 
+import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.openapi.vfs.VirtualFileSystem;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
@@ -14,6 +17,16 @@ class StudioImportedRootsTest {
         when(root.getPath()).thenReturn(path);
         when(root.toString()).thenReturn("Decorated VirtualFile[" + path + "]");
         return root;
+    }
+
+    @Test void applicationPathFallsBackToProjectPathBeforeTheIdeApplicationExists() {
+        Project project = mock(Project.class);
+        when(project.getBasePath()).thenReturn("/example");
+        try (MockedStatic<ApplicationManager> ide = mockStatic(ApplicationManager.class)) {
+            ide.when(ApplicationManager::getApplication).thenReturn(null);
+            assertThat(StudioProjectFiles.getWorkspaceBaseDir(project)).isNull();
+            assertThat(StudioProjectFiles.getApplicationBasePath(project)).isEqualTo("/example");
+        }
     }
 
     @Test void usesVirtualFilePathsAndIgnoresAnotherProjectsGeneratedDirectory() {

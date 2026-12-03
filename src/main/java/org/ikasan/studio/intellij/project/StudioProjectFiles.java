@@ -503,11 +503,10 @@ public class StudioProjectFiles {
     /** The directory opened in IntelliJ, including bin/ and distribution/ in new projects. */
     public static VirtualFile getWorkspaceBaseDir(Project project) {
         String basePath = project.getBasePath();
-        if (basePath == null) {
-            return null;
-        } else {
-            return LocalFileSystem.getInstance().findFileByPath(basePath);
-        }
+        // The VFS is unavailable before the IDE application starts (including standalone
+        // service tests). Callers that only need a filesystem path use the base-path fallback.
+        if (basePath == null || ApplicationManager.getApplication() == null) return null;
+        return LocalFileSystem.getInstance().findFileByPath(basePath);
     }
 
     /**
