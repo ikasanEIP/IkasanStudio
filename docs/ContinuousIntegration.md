@@ -34,7 +34,8 @@ flowchart TD
 
 ```bash
 python3 -B -m unittest discover -b -s scripts/tests -p test_github_actions_gate.py
-./gradlew --no-daemon --console=plain test && python3 scripts/wait-for-github-actions.py
+python3 -B -m unittest discover -b -s scripts/tests -p test_travis_gradle_retry.py
+python3 -B scripts/run-travis-gradle-tests.py && python3 scripts/wait-for-github-actions.py
 ```
 
 The automated CI scope is pushes to `main` and pull requests targeting `main`. The required GitHub workflows have matching push and PR triggers.
@@ -61,6 +62,8 @@ The new configuration:
 - Runs `test`, leaving the expensive packaging/archive audit and three-version verifier to their dedicated GitHub jobs. Those checks remain mandatory through the gate.
 - Runs Gradle with `--no-daemon --console=plain` and records `df -h`, `df -i` and directory sizes before/after the test workload. `after_script` diagnostics remain available even on test failure.
 
+Build **#1495** (`41242768`, 8 December 2026) failed before any Gradle task ran because Maven Central returned HTTP 429 while resolving the Kotlin Gradle plugin classpath. This is independent of the restart-dialog code and not a plugin test failure. The [Travis Gradle retry script](../scripts/run-travis-gradle-tests.py) streams the original Gradle log and retries only that specific configuration/dependency-resolution rate limit, once after 60 seconds and again after 120 seconds if necessary. It reuses downloads from the current job, retains the wrapper-only cache, and returns the final non-zero status if the rate limit persists or a different error occurs. Compilation/test failures, missing artifacts, and disk errors are not retried. GitHub workflow confirmation still requires a successful Gradle test run.
+
 A one-time clearing of the old IkasanStudio cache in the Travis UI is recommended when adopting the smaller cache definition. Do not delete other projects' caches or local developer IDE caches. The wrapper-only cache trades repeated dependency downloads for less archive transfer and disk pressure. Waiting for GitHub uses little CPU and disk but still occupies one Travis worker slot; the timeout bounds that cost, which matters when multiple Ikasan repositories share the worker pool.
 
 ## Configuration and recovery
@@ -69,6 +72,7 @@ No additional credential is normally needed for the public repository. If shared
 
 | Symptom | Action |
 | --- | --- |
+| Maven Central HTTP 429 during Gradle configuration | The bounded retry script waits and retries; if all attempts fail, restart the build after the rate limit clears. Do not change dependency versions to work around throttling. |
 | Travis plugin tests fail | Inspect the test report and fix the actual failure. The `&&` prevents a failed test task from reaching the GitHub gate. |
 | A required GitHub workflow fails or is cancelled | Follow the workflow URL printed in the Travis log; resolve the failure and rerun the affected workflow, then restart the matching Travis build. |
 | Gate times out while GitHub is running | Inspect both workflow runs for the exact commit and their queue status. Once they finish, restart the corresponding Travis build; do not bypass the gate. |

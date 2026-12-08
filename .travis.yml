@@ -32,7 +32,8 @@ before_script:
 
 script:
   - python3 -B -m unittest discover -b -s scripts/tests -p test_github_actions_gate.py
-  - ./gradlew --no-daemon --console=plain test && python3 scripts/wait-for-github-actions.py
+  - python3 -B -m unittest discover -b -s scripts/tests -p test_travis_gradle_retry.py
+  - python3 -B scripts/run-travis-gradle-tests.py && python3 scripts/wait-for-github-actions.py
 
 # Run even when the test task fails, so disk exhaustion can be distinguished from
 # ordinary test failures. Never dump dependency contents or credentials.
