@@ -10,6 +10,7 @@ import org.ikasan.studio.ui.viewmodel.IkasanPaletteElementViewHandler;
 public class PaletteItem {
     private IkasanPaletteElementViewHandler ikasanPaletteElementViewHandler;
     private boolean category = false;
+    private boolean collapsed;
 
     /**
      * Create a Category Palette Item i.e. one that merely displays a title and does not move

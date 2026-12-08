@@ -28,8 +28,8 @@ Every immediate child of `studio/metapack/` must contain `metapack.json` alongsi
 ```
 
 - New packs use schema 2. `packVersion` is the independent artifact revision;
-  `generatorApiVersion` must be supported by the target generator (currently 1–5).
-  Templates using per-component harness adapters require API 4; optional `mavenPlugins` defaults require API 5.
+  `generatorApiVersion` must be supported by the target generator (currently 1–6).
+  Templates using per-component harness adapters require API 4; optional `mavenPlugins` defaults require API 5. Optional component `paletteGroup` labels require API 6.
   Schema 1 remains a legacy loading format.
 - `id` must exactly match the meta-pack directory name.
 - `ikasanVersion` is the exact tested release, never a range or an `x` version.

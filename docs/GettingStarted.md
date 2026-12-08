@@ -64,6 +64,13 @@ You now have a saved visual model and generated application. Keep `jar/generated
 
 ## More room for the canvas
 
+Use **Search components** at the top of the Palette to find components by name, category or group.
+Click a category heading (or select it and press Enter or Space) to collapse or expand it. Searching
+opens matching categories without losing the previous collapsed state. Packs that define multiple
+component groups offer an **All** filter and the individual groups, such as **Core** and **Shared**.
+Clear the search or select **All** to return to a broader view. Drag matching components onto the
+canvas as usual.
+
 Use **Hide panels** at the top-right of the designer to hide Properties and Palette.
 The same button becomes **Show panels**, restoring their previous width and selected tab.
 Pending property edits are preserved; hiding the panels does not apply them.

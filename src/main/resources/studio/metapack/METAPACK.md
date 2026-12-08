@@ -111,6 +111,15 @@ The compiler default retains Studio's existing 3.8.0 baseline, while Surefire 3.
 existing generated flow-test build. These are Studio defaults, not a claim that all Ikasan archetypes
 use those exact plugin versions.
 
+Generator API 6 introduces the optional component descriptor field `paletteGroup`. It affects only
+palette filtering, not component identity, generation or runtime configuration. For example, add
+`"paletteGroup": "Shared"` to descriptors for your shared library and set `generatorApiVersion` to 6
+in the pack manifest. Components without the field are grouped under Core, so existing complete packs
+remain valid and retain their existing components. Any non-blank group label of up to 80 characters
+(without surrounding whitespace or control characters) is supported; the palette offers All and the
+pack's distinct groups when more than one group exists. Use consistent spelling and casing. Advance the
+pack revision when releasing a changed descriptor; API 5 and earlier packs need no edits.
+
 Component metadata normally names required Maven dependencies without versions. The imported BOM supplies one
 coherent, Ikasan-tested dependency set. A direct version is an exceptional compatibility override and must be
 declared and explained in the manifest.

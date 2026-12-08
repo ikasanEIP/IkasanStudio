@@ -14,7 +14,7 @@ import org.ikasan.studio.core.metapack.model.MetaPackManifest.MavenPlugin;
 /** Enforces the version contract before a meta-pack can be exposed to Studio. */
 public final class MetaPackValidator {
     /** Increment only when the pack-facing generator contract changes incompatibly. */
-    public static final int GENERATOR_API_VERSION = 5;
+    public static final int GENERATOR_API_VERSION = 6;
     private MetaPackValidator() { }
 
     public static void validate(String directoryName, MetaPackManifest manifest,

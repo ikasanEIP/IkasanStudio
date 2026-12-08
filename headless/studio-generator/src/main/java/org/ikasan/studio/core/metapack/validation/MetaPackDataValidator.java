@@ -60,6 +60,14 @@ final class MetaPackDataValidator {
             ComponentMeta component = entry.getValue();
             String path = "component '" + entry.getKey() + "'";
             required(problems, path + ".name", component.getName());
+            String paletteGroup = component.getPaletteGroup();
+            if (paletteGroup != null) {
+                if (generatorApi < 6) add(problems, path + ".paletteGroup", "requires generatorApiVersion 6");
+                if (paletteGroup.isBlank() || !paletteGroup.equals(paletteGroup.strip()) || paletteGroup.length() > 80
+                        || paletteGroup.codePoints().anyMatch(Character::isISOControl)) {
+                    add(problems, path + ".paletteGroup", "must be a non-blank display label of at most 80 characters without control characters or surrounding whitespace");
+                }
+            }
             if (!Objects.equals(entry.getKey(), component.getName())) add(problems, path, "library key must equal component name");
             required(problems, path + ".componentType", component.getComponentType());
             if (component.getImplementingClass() == null) add(problems, path + ".implementingClass", "is required; use an empty string when intentionally absent");

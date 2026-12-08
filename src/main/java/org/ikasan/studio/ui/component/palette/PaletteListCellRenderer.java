@@ -5,6 +5,7 @@ package org.ikasan.studio.ui.component.palette;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.util.ui.JBUI;
 import org.ikasan.studio.ui.model.PaletteItem;
+import org.ikasan.studio.ui.StudioBundle;
 
 import javax.swing.*;
 import java.awt.*;
@@ -25,13 +26,17 @@ public class PaletteListCellRenderer extends DefaultListCellRenderer {
         if (value instanceof PaletteItem paletteItem) {
             IkasanPaletteElementViewHandler handler = paletteItem.getIkasanPaletteElementViewHandler();
             setText(paletteItem.isCategory() ? handler.getComponentMeta().getName() : handler.getText());
-            setIcon(paletteItem.isCategory() ? null : handler.getDisplayIcon());
+            setIcon(paletteItem.isCategory()
+                    ? UIManager.getIcon(paletteItem.isCollapsed() ? "Tree.collapsedIcon" : "Tree.expandedIcon")
+                    : handler.getDisplayIcon());
             setFont(paletteItem.isCategory() ? list.getFont().deriveFont(Font.BOLD) : list.getFont());
             // Keep the look-and-feel's selection colours and focus border, including high contrast.
             setBorder(BorderFactory.createCompoundBorder(getBorder(),
                     paletteItem.isCategory() ? JBUI.Borders.empty(5, 3, 4, 3) : JBUI.Borders.emptyBottom(4)));
             setToolTipText(getText());
             getAccessibleContext().setAccessibleName(getText());
+            getAccessibleContext().setAccessibleDescription(paletteItem.isCategory()
+                    ? StudioBundle.message(paletteItem.isCollapsed() ? "palette.CategoryCollapsed" : "palette.CategoryExpanded") : null);
         } else {
             LOG.warn("STUDIO: The PaletteListCellRenderer should contain a PaletteItem but did contain " + value);
         }

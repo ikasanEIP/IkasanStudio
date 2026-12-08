@@ -5,6 +5,8 @@ version's notes, or the Unreleased notes while that version is being prepared.
 
 ## [Unreleased]
 
+- Search the component palette by name, category or group; collapse or expand categories with mouse or keyboard. External meta-packs can declare optional `paletteGroup` labels (generator API 6) for filtering, while existing packs retain their components and compatibility.
+
 - Keep generated AI guidance agent-neutral: retain `AGENTS.md` and the shared `.agents/` workflow without creating vendor-specific `.claude/` discovery files. Preserve existing project configuration.
 
 - Set up a standard Maven Java project directly from Studio without downloading an Ikasan archetype. Select the version and JDK, then set up the reactor and deployment files directly; preserve existing sources, tests and dependencies, with exact backups and rollback.

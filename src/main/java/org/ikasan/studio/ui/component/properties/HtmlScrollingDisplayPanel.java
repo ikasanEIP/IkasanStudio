@@ -60,6 +60,6 @@ public class HtmlScrollingDisplayPanel extends JBPanel {
         // By saving the caret position, once the text is added we can present the scroll box as it was.
         int caretPosition = paletteHelpTextArea.getCaretPosition();
         paletteHelpTextArea.setText(text);
-        paletteHelpTextArea.setCaretPosition(caretPosition);
+        paletteHelpTextArea.setCaretPosition(Math.min(caretPosition, paletteHelpTextArea.getDocument().getLength()));
     }
 }

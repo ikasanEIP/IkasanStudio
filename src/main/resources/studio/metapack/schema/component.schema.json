@@ -6,6 +6,7 @@
   "required": ["name", "implementingClass"],
   "properties": {
     "name": { "type": "string", "minLength": 1 },
+    "paletteGroup": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Generator API 6: optional palette group display label; absent means Core." },
     "additionalKey": { "type": "string" },
     "componentType": { "type": "string" },
     "implementingClass": { "type": "string" },

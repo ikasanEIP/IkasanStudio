@@ -43,6 +43,25 @@ class MetaPackValidatorTest {
                 .hasMessageContaining("duplicate Maven plugin");
     }
 
+    @Test void paletteGroupRequiresApiSixAndIsReadFromDescriptor() throws Exception {
+        ComponentMeta decoded = new ObjectMapper().readValue("{\"name\":\"Example\",\"paletteGroup\":\"Shared\"}", ComponentMeta.class);
+        Assertions.assertEquals("Shared", decoded.getPaletteGroup());
+        Map<String, ComponentMeta> components = validComponents();
+        components.values().iterator().next().setPaletteGroup(decoded.getPaletteGroup());
+        MetaPackValidator.validate("SyntheticValidator", revisionManifest("1.0.0", 6), components);
+        assertThatThrownBy(() -> MetaPackValidator.validate("SyntheticValidator", revisionManifest("1.0.0", 5), components))
+                .hasMessageContaining("paletteGroup: requires generatorApiVersion 6");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", " Shared", "Shared ", "Shared\nOther"})
+    void rejectsInvalidPaletteGroup(String group) {
+        Map<String, ComponentMeta> components = validComponents();
+        components.values().iterator().next().setPaletteGroup(group);
+        assertThatThrownBy(() -> MetaPackValidator.validate("SyntheticValidator", revisionManifest("1.0.0", 6), components))
+                .hasMessageContaining("paletteGroup");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"LATEST", "[3,4)", "${team.version}", "3.+", ""})
     void rejectsUnresolvedOrDynamicPluginDefaults(String version) {
@@ -155,7 +174,7 @@ class MetaPackValidatorTest {
 
     @ParameterizedTest
     @NullSource
-    @ValueSource(ints = {0, 6})
+    @ValueSource(ints = {0, 7})
     void rejectsMissingOrIncompatibleGeneratorApi(Integer api) {
         assertThatThrownBy(() -> MetaPackValidator.validate("SyntheticValidator", revisionManifest("1.0.0", api), Map.of()))
                 .hasMessageContaining("generatorApiVersion");
