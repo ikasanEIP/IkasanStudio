@@ -1,6 +1,9 @@
 package org.ikasan.studio.intellij.metapack;
 
 import com.intellij.openapi.actionSystem.*;
+import com.intellij.openapi.application.Application;
+import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.ui.Messages;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory;
 import com.intellij.openapi.progress.*;
@@ -44,8 +47,18 @@ public final class InstallMetaPackAction extends DumbAwareAction {
                     }
                 }
                 @Override public void onSuccess() {
-                    if (!project.isDisposed()) StudioUIUtils.displayIdeaInfoMessage(project,
-                            StudioBundle.message("metaPack.Installed", installed.id(), installed.packVersion()));
+                    if (project.isDisposed()) return;
+                    String message = StudioBundle.message("metaPack.Installed", installed.id(), installed.packVersion());
+                    StudioUIUtils.displayIdeaInfoMessage(project, message);
+                    Application application = ApplicationManager.getApplication();
+                    String title = StudioBundle.message("metaPack.RestartRequired");
+                    if (application.isRestartCapable()) {
+                        if (Messages.showYesNoDialog(project, message, title,
+                                StudioBundle.message("metaPack.RestartNow"), StudioBundle.message("metaPack.RestartLater"),
+                                Messages.getInformationIcon()) == Messages.YES) application.restart();
+                    } else {
+                        Messages.showInfoMessage(project, message, title);
+                    }
                 }
                 @Override public void onThrowable(@NotNull Throwable failure) {
                     LOG.warn("Meta-pack installation failed", failure);

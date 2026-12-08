@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.swing.*;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
@@ -37,6 +38,7 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
     private final JBList<MetaPackStore.Entry> packs = new JBList<>(model);
     private final JBTextArea note = new JBTextArea();
     private Map<String, String> unavailable = Map.of();
+    private Set<String> activePacks = Set.of();
     private final JButton update = button("metaPack.Update", this::chooseUpdate);
     private final JButton remove = button("metaPack.Remove", this::remove);
     private final JButton restore = button("metaPack.Restore", this::restore);
@@ -53,6 +55,7 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
             String text = entry.id() + " (" + entry.revision() + ")";
             if (entry.pending() != null) text += " — " + StudioBundle.message("metaPack.Pending." + entry.pending());
             if (entry.problem() != null) text += " — " + entry.problem();
+            if (awaitingActivation(entry, unavailable, activePacks)) text += " — " + StudioBundle.message("metaPack.Pending.activation");
             return renderer.getListCellRendererComponent(list, text, index, selected, focus);
         });
         update.setToolTipText(StudioBundle.message("metaPack.UpdateTooltip"));
@@ -82,9 +85,11 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
     void reload() {
         perform(() -> {
             PackList result = MetaPackUiTasks.run(project, StudioBundle.message("metaPack.Loading"),
-                    () -> new PackList(MetaPackStore.list(directory), ComponentLibrary.getUnavailableMetaPacks()));
+                    () -> new PackList(MetaPackStore.list(directory), ComponentLibrary.getUnavailableMetaPacks(),
+                            Set.copyOf(ComponentLibrary.getMetapackList())));
             List<Entry> entries = result.entries();
             unavailable = result.unavailable();
+            activePacks = result.activePacks();
             String selected = packs.getSelectedValue() == null ? null : packs.getSelectedValue().id();
             model.clear(); entries.forEach(model::addElement);
             for (int i = 0; i < model.size(); i++) if (model.get(i).id().equals(selected)) packs.setSelectedIndex(i);
@@ -92,7 +97,7 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
             updateButtons();
         });
     }
-    private record PackList(List<Entry> entries, Map<String, String> unavailable) { }
+    private record PackList(List<Entry> entries, Map<String, String> unavailable, Set<String> activePacks) { }
 
     static String noteKey(Entry selected, Map<String, String> unavailable) {
         if (selected == null) return "metaPack.ManageNote";
@@ -105,9 +110,16 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
         return "metaPack.ManageNote";
     }
 
+    static boolean awaitingActivation(Entry entry, Map<String, String> unavailable, Set<String> activePacks) {
+        return entry != null && entry.pending() == null && entry.problem() == null
+                && !activePacks.contains(entry.id())
+                && !unavailable.containsKey(entry.id()) && !unavailable.containsKey(entry.file().toString());
+    }
+
     private void updateButtons() {
         Entry selected = packs.getSelectedValue();
-        note.setText(StudioBundle.message(noteKey(selected, unavailable)));
+        note.setText(StudioBundle.message(awaitingActivation(selected, unavailable, activePacks)
+                ? "metaPack.ManageActivationNote" : noteKey(selected, unavailable)));
         note.setCaretPosition(0);
         boolean usable = selected != null && selected.problem() == null;
         boolean pending = usable && selected.pending() != null;

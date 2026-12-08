@@ -153,7 +153,7 @@ Use a Studio build containing this installer implementation. The first implement
 1. Build and test the custom pack, including generated-application checks above.
 2. In IntelliJ with a project open, choose **Tools → Ikasan Studio → Install Meta-Pack…** (also available in Find Action).
 3. Select the binary pack JAR, not its sources JAR. Only install packs from trusted authors: templates produce application code.
-4. Wait for validation and the installation notification, then restart IntelliJ IDEA.
+4. Wait for validation, then choose **Restart IDE Now** in the installation confirmation (or **Later** to restart manually). Until restart, **Manage Meta-Packs…** marks the pack as activation pending restart; it cannot yet appear in the version chooser.
 5. Configure a new Studio module and select the custom pack ID. Existing models retain their original pack ID. Merely installing a pack does not migrate projects.
 6. Exercise discovery, palette/icons, properties, generation and closing/reopening the project in the sandbox before distributing the pack to colleagues.
 
