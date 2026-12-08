@@ -60,8 +60,8 @@ setters and configuration types. A subclass does not imply the base builder cons
 Runtime libraries belong in generated project dependencies; the pack JAR remains resource-only.
 Keep confidential code and metadata inside your organisation's approved environment.
 See the [authoring guide](https://github.com/ikasanEIP/IkasanStudio/blob/main/src/main/resources/studio/metapack/METAPACK.md) and the
-[restricted-workstation kit](https://github.com/ikasanEIP/IkasanStudio/blob/main/tools/metapack-authoring-kit/README.md). That kit remains
-an Ikasan 4/JDK 17 starter; this directory is the independent released Ikasan 5 example.
+[restricted-workstation kit](https://github.com/ikasanEIP/IkasanStudio/blob/main/tools/metapack-authoring-kit/README.md). The kit supports a separate Ikasan 5.1.0/API 6 target using the current official baseline, with
+JDK 17 authoring and JDK 25 generated applications; this directory is the independent released example.
 
 The unmodified 5.1.0 runtime has reproduced transaction rollback failures under injected
 JMS/FTP/SFTP errors. The pack does not patch those libraries. See the

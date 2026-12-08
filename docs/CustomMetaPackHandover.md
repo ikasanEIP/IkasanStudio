@@ -41,6 +41,15 @@ generated-factory compilation and packaged-JAR installer validation. A matching 
 is included by default. Generated ZIPs/logs stay under ignored `build/metapack-authoring-kit/`; the
 instructions and reproducible builder are committed under `tools/metapack-authoring-kit/`.
 
+A separate [Ikasan 5.1.0/API 6 authoring kit](../downloads/metapack-authoring-kit-v5/README.md)
+is available via `build_kit.py --target v5`. It includes the current V5 baseline, public example
+`VdiExampleIkasan5`, JDK 17 authoring dependencies, engine and test-kit binaries/sources, schemas,
+palette grouping example and a matching development plugin. Its verifier proves offline authoring,
+model/flow rendering and separate-JVM install/restart discovery, including a separately tested
+portable Maven repository for alternative approved mirror IDs. Generated applications target JDK 25;
+full generated-application compile/runtime acceptance remains separate. Existing private packs can
+use the kit's isolated Maven repository without replacing their source, ID or private libraries.
+
 The kit contains no private shared components and does not provision future private dependencies or
 certify runtime delivery. Private adaptations and packs stay inside work; use Copilot on private code
 only under the organisation's approved processing policy. A local IDE is not a local-inference guarantee.

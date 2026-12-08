@@ -1,5 +1,8 @@
 # Meta-pack authoring kit downloads
 
+This is the existing Ikasan 4.1.6 authoring kit. For Ikasan 5.1.0/JDK 25 applications and
+generator API 6, use the [separate V5 kit](../metapack-authoring-kit-v5/README.md).
+
 Download **both** ZIP files from this directory using GitHub's **Download raw file** button:
 
 1. `ikasan-metapack-authoring-kit-part1.zip`

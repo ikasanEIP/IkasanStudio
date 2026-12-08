@@ -70,6 +70,60 @@ class KitTests(unittest.TestCase):
                         urllib.request.urlopen(base + "/" + path)
                 self.assertEqual({"selected.pom"}, mirror.requests)
 
+    def test_gradle_cache_fallback_matches_only_requested_artifact(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            maven = root / "maven"
+            gradle = root / "gradle"
+            artifact = gradle / "com.example" / "lib" / "2" / "hash" / "lib-2.jar"
+            artifact.parent.mkdir(parents=True)
+            artifact.write_bytes(b"public artifact")
+            with builder.ArtifactMirror(maven, gradle) as mirror:
+                base = "http://127.0.0.1:" + str(mirror.server.server_port)
+                relative = "/com/example/lib/2/lib-2.jar"
+                with urllib.request.urlopen(base + relative) as response:
+                    self.assertEqual(artifact.read_bytes(), response.read())
+                with urllib.request.urlopen(base + relative + ".sha1") as response:
+                    self.assertEqual(hashlib.sha1(artifact.read_bytes()).hexdigest(), response.read().decode())
+                self.assertIsNone(mirror.cached_file("com/example/lib/1/lib-1.jar"))
+
+    def test_portable_repository_retains_mirror_provenance_and_marks_only_artifacts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repository = Path(directory)
+            version = repository / "com/example/lib/1"
+            version.mkdir(parents=True)
+            metadata = version / "_remote.repositories"
+            metadata.write_text("lib-1.jar>vdi-kit=\n")
+            (version / "lib-1.jar").write_bytes(b"artifact")
+            (version / "lib-1.pom").write_bytes(b"pom")
+            (version / "lib-1.jar.sha1").write_bytes(b"checksum")
+            builder.mark_repository_portable(repository)
+            builder.mark_repository_portable(repository)
+            self.assertEqual(["lib-1.jar>vdi-kit=", "lib-1.jar>=", "lib-1.pom>="], metadata.read_text().splitlines())
+
+    def test_v5_starter_uses_current_baseline_and_distinct_id(self):
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "starter"
+            revision = builder.prepare_v5_starter(destination)
+            official = builder.ROOT / "headless/studio-pack-v5-release/src/main/resources/studio/metapack/V5.1.0"
+            pack = destination / "src/main/resources/studio/metapack" / builder.V5_ID
+            baseline = json.loads((official / "metapack.json").read_text())
+            manifest = json.loads((pack / "metapack.json").read_text())
+            self.assertEqual(revision, baseline["packVersion"])
+            self.assertEqual(builder.V5_ID, manifest["id"])
+            self.assertEqual(6, manifest["generatorApiVersion"])
+            self.assertEqual("5.1.0", manifest["ikasanVersion"])
+            self.assertEqual("25", manifest["javaVersion"])
+            for key in ("compatibilityOverrides", "dependencyManagement", "mavenPlugins"):
+                self.assertEqual(baseline[key], manifest[key])
+            self.assertEqual({p.relative_to(official) for p in official.rglob("*") if p.is_file()},
+                             {p.relative_to(pack) for p in pack.rglob("*") if p.is_file()})
+            for template in official.rglob("*.ftl"):
+                self.assertEqual(template.read_bytes(), (pack / template.relative_to(official)).read_bytes())
+            descriptor = pack / "library/Producer/components/DevNullProducer/component-meta_en_GB.json"
+            self.assertEqual("Example", json.loads(descriptor.read_text())["paletteGroup"])
+            self.assertFalse((pack.parent / "ExampleIkasan5").exists())
+
     def test_public_copy_excludes_build_ide_and_python_cache(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

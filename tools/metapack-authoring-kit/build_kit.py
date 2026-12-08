@@ -20,6 +20,10 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path(__file__).resolve().parent
 ARTIFACTS = ("studio-generator", "studio-test-kit", "studio-pack-v4")
+V5_ARTIFACTS = ("studio-generator", "studio-test-kit", "studio-pack-v5-release")
+V5_ID = "VdiExampleIkasan5"
+V5_REVISION = "1.0.0"
+V5_JAR = "vdi-ikasan5-metapack-" + V5_REVISION + ".jar"
 NS = "{http://maven.apache.org/POM/4.0.0}"
 # Pin lifecycle plugins too: Maven releases have different lifecycle defaults.
 PLUGINS = {"maven-clean-plugin": "3.4.1", "maven-resources-plugin": "3.3.1",
@@ -47,6 +51,10 @@ def prepare_starter(destination):
             path.write_text(path.read_text(encoding="utf-8").replace("ExampleIkasan4", "SharedIkasan4"), encoding="utf-8")
     original = destination / "example-pack/src/main/resources/studio/metapack/ExampleIkasan4"
     original.rename(original.with_name("SharedIkasan4"))
+    pin_lifecycle_plugins(destination)
+
+
+def pin_lifecycle_plugins(destination):
     ET.register_namespace("", NS[1:-1])
     for pom in destination.rglob("pom.xml"):
         tree = ET.parse(pom)
@@ -54,8 +62,12 @@ def prepare_starter(destination):
         build = project.find(NS + "build")
         if build is None:
             build = ET.SubElement(project, NS + "build")
-        management = ET.SubElement(build, NS + "pluginManagement")
-        plugins = ET.SubElement(management, NS + "plugins")
+        management = build.find(NS + "pluginManagement")
+        if management is None:
+            management = ET.SubElement(build, NS + "pluginManagement")
+        plugins = management.find(NS + "plugins")
+        if plugins is None:
+            plugins = ET.SubElement(management, NS + "plugins")
         for artifact, version in PLUGINS.items():
             plugin = ET.SubElement(plugins, NS + "plugin")
             ET.SubElement(plugin, NS + "artifactId").text = artifact
@@ -64,8 +76,48 @@ def prepare_starter(destination):
         tree.write(pom, encoding="utf-8", xml_declaration=True)
 
 
-def seed_studio_artifacts(repository):
-    for artifact in ARTIFACTS:
+def prepare_v5_starter(destination):
+    # Reuse the independent Maven host/probes, but copy the *current* official V5 resources,
+    # not the older independent example's baseline. The kit has its own ID and coordinates.
+    copy_public_tree(ROOT / "ikasan-studio-ancillary/ikasan5-metapack", destination)
+    resources = destination / "src/main/resources/studio/metapack"
+    shutil.rmtree(resources / "ExampleIkasan5")
+    baseline = ROOT / "headless/studio-pack-v5-release/src/main/resources/studio/metapack/V5.1.0"
+    pack = resources / V5_ID
+    copy_public_tree(baseline, pack)
+    for path in pack.rglob("*.json"):
+        original = path.read_text(encoding="utf-8")
+        updated = original.replace('"V5.1.0"', '"' + V5_ID + '"')
+        if updated != original:
+            path.write_text(updated, encoding="utf-8")
+    manifest_path = pack / "metapack.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    baseline_revision = manifest["packVersion"]
+    if manifest["generatorApiVersion"] > 6:
+        raise ValueError("Review the V5 kit contract against the new official baseline API before rebuilding")
+    manifest.update(id=V5_ID, packVersion=V5_REVISION, generatorApiVersion=6)
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    # One public standard component demonstrates grouping; no shared-library implementation is added.
+    descriptor = pack / "library/Producer/components/DevNullProducer/component-meta_en_GB.json"
+    metadata = json.loads(descriptor.read_text(encoding="utf-8"))
+    metadata["paletteGroup"] = "Example"
+    descriptor.write_text(json.dumps(metadata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    pom = destination / "pom.xml"
+    tree = ET.parse(pom)
+    tree.getroot().find(NS + "artifactId").text = "vdi-ikasan5-metapack"
+    tree.getroot().find(NS + "version").text = V5_REVISION
+    ET.register_namespace("", NS[1:-1])
+    tree.write(pom, encoding="utf-8", xml_declaration=True)
+    for path in (destination / "src/test").rglob("*.java"):
+        updated = path.read_text(encoding="utf-8").replace("ExampleIkasan5", V5_ID).replace("ikasan5-metapack-1.0.4.jar", V5_JAR)
+        path.write_text(updated, encoding="utf-8")
+    shutil.copy2(SOURCE / "v5-starter/PackContractTest.java", destination / "src/test/java/org/ikasan/metapack/PackContractTest.java")
+    pin_lifecycle_plugins(destination)
+    return baseline_revision
+
+
+def seed_studio_artifacts(repository, artifacts=ARTIFACTS):
+    for artifact in artifacts:
         module = ROOT / "headless" / artifact
         pom = module / "build/publications/library/pom-default.xml"
         version = ET.parse(pom).getroot().findtext(NS + "version")
@@ -80,9 +132,11 @@ def seed_studio_artifacts(repository):
 
 class ArtifactMirror:
     """Serve only requested Maven artifacts. Never copy user settings, credentials or the entire cache."""
-    def __init__(self, cache):
+    def __init__(self, cache, gradle_cache=None):
         self.cache = cache.resolve()
+        self.gradle_cache = gradle_cache.resolve() if gradle_cache is not None else None
         self.requests = set()
+        self.downloaded_checksums = {}
         mirror = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -97,19 +151,26 @@ class ArtifactMirror:
                         self.send_error(404)
                         return
                     if relative.endswith((".sha1", ".md5")):
-                        base = candidate.with_suffix("")
-                        if base.is_file():
-                            algorithm = "sha1" if relative.endswith(".sha1") else "md5"
+                        suffix = candidate.suffix
+                        base = mirror.cached_file(relative[:-len(suffix)])
+                        algorithm = "sha1" if suffix == ".sha1" else "md5"
+                        if base is not None:
                             data = hashlib.new(algorithm, base.read_bytes()).hexdigest().encode()
                         else:
-                            self.send_error(404)
-                            return
-                    elif candidate.is_file() and candidate.suffix in (".jar", ".pom", ".xml", ".module"):
-                        data = candidate.read_bytes()
+                            data = mirror.downloaded_checksums.get((relative[:-len(suffix)], algorithm))
+                            if data is None:
+                                self.send_error(404)
+                                return
                     else:
-                        url = "https://repo.maven.apache.org/maven2/" + urllib.parse.quote(relative, safe="/")
-                        with urllib.request.urlopen(url, timeout=30) as response:
-                            data = response.read()
+                        cached = mirror.cached_file(relative)
+                        if cached is not None:
+                            data = cached.read_bytes()
+                        else:
+                            url = "https://repo.maven.apache.org/maven2/" + urllib.parse.quote(relative, safe="/")
+                            with urllib.request.urlopen(url, timeout=30) as response:
+                                data = response.read()
+                            for algorithm in ("sha1", "md5"):
+                                mirror.downloaded_checksums[(relative, algorithm)] = hashlib.new(algorithm, data).hexdigest().encode()
                     mirror.requests.add(relative)
                     self.send_response(200)
                     self.send_header("Content-Length", str(len(data)))
@@ -120,6 +181,29 @@ class ArtifactMirror:
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+
+    def cached_file(self, relative):
+        candidate = (self.cache / relative).resolve()
+        if not candidate.is_relative_to(self.cache) or candidate.name in ("settings.xml", "settings-security.xml"):
+            return None
+        if candidate.suffix not in (".jar", ".pom", ".xml", ".module"):
+            return None
+        if candidate.is_file():
+            return candidate
+        # Gradle's module cache is a useful fallback for recently updated public dependencies.
+        # Look up exactly the requested Maven group/artifact/version/file, never copy a cache tree.
+        parts = Path(relative).parts
+        if self.gradle_cache is None or len(parts) < 4 or ".." in parts:
+            return None
+        group, artifact, version, name = ".".join(parts[:-3]), *parts[-3:]
+        module = self.gradle_cache / group / artifact / version
+        candidates = []
+        if module.is_dir():
+            for hash_directory in module.iterdir():
+                candidate = hash_directory / name
+                if candidate.is_file() and candidate.resolve().is_relative_to(self.gradle_cache):
+                    candidates.append(candidate.resolve())
+        return candidates[0] if len(candidates) == 1 else None
 
     def __enter__(self):
         self.thread.start()
@@ -135,6 +219,17 @@ def clean_repository(repository):
     for path in repository.rglob("*"):
         if path.is_file() and (path.name.endswith((".lastUpdated", ".lock")) or path.name == "resolver-status.properties"):
             path.unlink()
+
+
+def mark_repository_portable(repository):
+    # Only the isolated, public kit repository is touched. Maven's enhanced local
+    # repository manager otherwise keys downloads to the bootstrap mirror ID, so
+    # those same verified bytes could be unavailable with a VDI's approved settings.
+    for metadata in repository.rglob("_remote.repositories"):
+        contents = metadata.read_text(encoding="utf-8").splitlines()
+        markers = [path.name + ">=" for path in sorted(metadata.parent.iterdir())
+                   if path.is_file() and path.suffix in (".jar", ".pom")]
+        metadata.write_text("\n".join(contents + [marker for marker in markers if marker not in contents]) + "\n", encoding="utf-8")
 
 
 def inventory(root):
@@ -155,6 +250,10 @@ def archive_kit(root, archive):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--target", choices=("v4", "v5"), default="v4", help="Build the V4 or V5 public authoring kit.")
+    parser.add_argument("--gradle-artifact-cache", type=Path,
+                        default=Path(os.environ.get("GRADLE_USER_HOME", Path.home() / ".gradle")) / "caches/modules-2/files-2.1",
+                        help="Read-through fallback for requested Maven coordinates in the Gradle module cache.")
     parser.add_argument("--maven", default=os.environ.get("MAVEN", "mvn"))
     parser.add_argument("--artifact-cache", type=Path, default=Path.home() / ".m2/repository",
                         help="Read-through artifact cache only; user settings are never read or copied.")
@@ -163,25 +262,38 @@ def main():
     maven = shutil.which(args.maven)
     if maven is None:
         parser.error("Maven is required; pass --maven /path/to/mvn")
-    build = ROOT / "build/metapack-authoring-kit"
+    v5 = args.target == "v5"
+    artifacts = V5_ARTIFACTS if v5 else ARTIFACTS
+    kit_name = "ikasan5-metapack-authoring-kit" if v5 else "ikasan-metapack-authoring-kit"
+    build = ROOT / "build" / ("metapack-authoring-kit-v5" if v5 else "metapack-authoring-kit")
     build.mkdir(parents=True, exist_ok=True)
-    kit = build / "ikasan-metapack-authoring-kit"
+    kit = build / kit_name
     if kit.exists():
-        parser.error("Output already exists. Preserve or remove build/metapack-authoring-kit/ikasan-metapack-authoring-kit before rebuilding.")
+        parser.error("Output already exists. Preserve or remove " + str(kit) + " before rebuilding.")
     kit.mkdir()
     copy_public_tree(SOURCE / "content", kit / "content-temp")
     for path in (kit / "content-temp").iterdir():
         shutil.move(str(path), kit / path.name)
     (kit / "content-temp").rmdir()
     shutil.copy2(SOURCE / "verify.py", kit / "verify.py")
-    prepare_starter(kit / "starter")
+    if v5:
+        for path in (SOURCE / "content-v5").rglob("*"):
+            if path.is_file():
+                destination = kit / path.relative_to(SOURCE / "content-v5")
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, destination)
+        baseline_revision = prepare_v5_starter(kit / "starter")
+    else:
+        prepare_starter(kit / "starter")
+        baseline_revision = json.loads((ROOT / "src/main/resources/studio/metapack/V4.1.6/metapack.json").read_text(encoding="utf-8"))["packVersion"]
     shutil.copy2(kit / "docs/STARTER.md", kit / "starter/README.md")
     copy_public_tree(kit / ".github", kit / "starter/.github")
     docs = kit / "reference"
     docs.mkdir()
     for name in ("CustomMetaPackHandover.md", "IndependentMetaPackArtifacts.md", "IkasanRuntimeJson.md", "TestingEngineAndMetaPacks.md"):
         shutil.copy2(ROOT / "docs" / name, docs / name)
-    shutil.copy2(ROOT / "ikasan-studio-ancillary/example-metapack/README.md", docs / "ExampleMetaPack.md")
+    example = "ikasan5-metapack" if v5 else "example-metapack"
+    shutil.copy2(ROOT / "ikasan-studio-ancillary" / example / "README.md", docs / "ExampleMetaPack.md")
     shutil.copy2(ROOT / "headless/README.md", docs / "HeadlessEngine.md")
     for name in ("METAPACK.md", "METAPACK_COMPLIANCE.md"):
         shutil.copy2(ROOT / "src/main/resources/studio/metapack" / name, docs / name)
@@ -189,23 +301,38 @@ def main():
     for name in ("LICENSE", "LICENSE.md", "LICENSE.txt", "NOTICE"):
         if (ROOT / name).is_file():
             shutil.copy2(ROOT / name, kit / name)
-    tasks = [":" + artifact + ":" + task for artifact in ARTIFACTS
+    tasks = [":" + artifact + ":" + task for artifact in artifacts
              for task in ("jar", "sourcesJar", "generatePomFileForLibraryPublication")]
     run([ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew"), "-p", "headless", "--offline", *tasks], log=build / "studio-artifacts.log")
     repository = kit / "dependency-repository"
-    seed_studio_artifacts(repository)
-    with ArtifactMirror(args.artifact_cache) as mirror:
+    seed_studio_artifacts(repository, artifacts)
+    with ArtifactMirror(args.artifact_cache, args.gradle_artifact_cache) as mirror:
         settings = build / "bootstrap-settings.xml"
         settings.write_text((kit / "settings.xml").read_text().replace(
             "https://repo.maven.apache.org/maven2", "http://127.0.0.1:" + str(mirror.server.server_port)), encoding="utf-8")
         run([maven, "-B", "-nsu", "-s", settings, "-gs", settings, "-Dmaven.repo.local=" + str(repository),
              "-Djava.awt.headless=true", "clean", "install"], cwd=kit / "starter", log=build / "bootstrap.log")
         requested = sorted(mirror.requests)
+    if v5:
+        mark_repository_portable(repository)
+        # A different approved Maven settings/mirror ID must still resolve the
+        # shipped artifacts offline. Use a fresh copy, never the maintainer cache.
+        portable_repo = build / "portable-repository-test"
+        shutil.copytree(repository, portable_repo)
+        alternate_settings = build / "portable-settings.xml"
+        alternate_settings.write_text((kit / "settings.xml").read_text(encoding="utf-8").replace("vdi-kit", "alternative-approved-mirror"), encoding="utf-8")
+        run([maven, "-B", "-o", "-nsu", "-s", alternate_settings, "-gs", alternate_settings,
+             "-Dmaven.repo.local=" + str(portable_repo), "-Djava.awt.headless=true", "clean", "verify"],
+            cwd=kit / "starter", log=build / "portable-repository.log")
     samples = kit / "samples"
     samples.mkdir()
-    shutil.copy2(kit / "starter/example-pack/target/example-pack-0.1.0-SNAPSHOT.jar", samples / "shared-ikasan4-example-pack.jar")
-    shutil.copy2(kit / "starter/example-runtime/target/example-runtime-0.1.0-SNAPSHOT.jar", samples / "example-runtime-0.1.0-SNAPSHOT.jar")
-    shutil.copy2(kit / "starter/example-pack/target/samples/model.json", samples / "model.json")
+    if v5:
+        shutil.copy2(kit / "starter/target" / V5_JAR, samples / V5_JAR)
+        shutil.copy2(kit / "starter/target/demo-render/model.json", samples / "model.json")
+    else:
+        shutil.copy2(kit / "starter/example-pack/target/example-pack-0.1.0-SNAPSHOT.jar", samples / "shared-ikasan4-example-pack.jar")
+        shutil.copy2(kit / "starter/example-runtime/target/example-runtime-0.1.0-SNAPSHOT.jar", samples / "example-runtime-0.1.0-SNAPSHOT.jar")
+        shutil.copy2(kit / "starter/example-pack/target/samples/model.json", samples / "model.json")
     if not args.without_plugin:
         run([ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew"), "buildPlugin", "verifyReleaseArchive",
              "-PstudioSandboxDirectory=build/authoring-kit-sandbox", "--offline"], log=build / "plugin.log")
@@ -233,9 +360,16 @@ def main():
         dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip())
     except (OSError, subprocess.CalledProcessError):
         revision, dirty = None, None  # Source ZIPs have no Git metadata; file hashes still identify delivered bytes.
+    manifest_files = list((kit / "starter").rglob("metapack.json"))
+    # V4 assembly contains copied baseline resources only under target, which is removed above.
+    if len(manifest_files) != 1:
+        raise ValueError("Expected exactly one starter manifest")
+    manifest = json.loads(manifest_files[0].read_text(encoding="utf-8"))
     receipt = {"createdUtc": datetime.now(timezone.utc).isoformat(), "studioCommit": revision,
-               "workingTreeHadChanges": dirty, "ikasanVersion": "4.1.6", "packId": "SharedIkasan4",
-               "generatorApiVersion": 3, "jdk": 17, "containsPrivateComponents": False,
+               "workingTreeHadChanges": dirty, "ikasanVersion": manifest["ikasanVersion"], "packId": manifest["id"],
+               "packVersion": manifest["packVersion"], "baselinePackVersion": baseline_revision,
+               "generatorApiVersion": manifest["generatorApiVersion"], "jdk": 17,
+               "generatedApplicationJdk": int(manifest["javaVersion"]), "containsPrivateComponents": False,
                "pluginIncluded": not args.without_plugin, "requestedArtifactPaths": requested,
                "validation": "isolated repository bootstrap; offline verification required before packaging"}
     (kit / "build-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
@@ -249,10 +383,11 @@ def main():
     if (kit / "work").exists():
         shutil.rmtree(kit / "work")
     clean_repository(repository)
-    receipt["validation"] = "PASS: isolated-repository bootstrap and offline clean install, generated-factory compilation, pack contracts and packaged-JAR installer validation"
+    receipt["validation"] = ("PASS: isolated-repository bootstrap, offline clean install, offline verification with a different Maven mirror ID, pack contracts, deterministic rendering, separate-JVM installation/restart discovery and palette group validation; generated JDK 25 application compilation/runtime not verified" if v5 else
+                             "PASS: isolated-repository bootstrap and offline clean install, generated-factory compilation, pack contracts and packaged-JAR installer validation")
     (kit / "build-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     (kit / "inventory.json").write_text(json.dumps({"files": inventory(kit)}, indent=2) + "\n", encoding="utf-8")
-    archive = build / "ikasan-metapack-authoring-kit.zip"
+    archive = build / (kit_name + ".zip")
     archive_kit(kit, archive)
     (archive.with_suffix(".zip.sha256")).write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + "  " + archive.name + "\n", encoding="utf-8")
     print("Created", archive, flush=True)
@@ -262,5 +397,5 @@ if __name__ == "__main__":
     try:
         main()
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        print("Kit build failed: " + str(error) + ". See build/metapack-authoring-kit/*.log.", file=sys.stderr)
+        print("Kit build failed: " + str(error) + ". See build/metapack-authoring-kit*/ logs.", file=sys.stderr)
         sys.exit(1)
