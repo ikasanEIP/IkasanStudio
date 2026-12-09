@@ -57,6 +57,10 @@ public final class MetaPackResources {
         return new SourceIndex(Map.copyOf(result), Map.copyOf(problems));
     }
 
+    static boolean isBundled(String id) {
+        return bundled().getResource("studio/metapack/" + id + "/metapack.json") != null;
+    }
+
     public static void initialize() { /* Class initialization fixes the sources for this session. */ }
 
     public static Map<String, String> installationProblems() { return SOURCES.problems(); }

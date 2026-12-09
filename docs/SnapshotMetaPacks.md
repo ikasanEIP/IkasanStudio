@@ -7,7 +7,7 @@ V5.0.1-SNAPSHOT pack and its bundled activation payload have been removed.
 For independently installed packs targeting experimental Ikasan runtimes, enable
 **Settings → Tools → Ikasan Studio → Allow snapshot meta-packs**. This makes installed
 snapshot runtimes available when creating or importing modules. The setting does
-not download or install a pack. Use **Tools → Ikasan Studio → Install Meta-Pack…**
+not download or install a pack. Use **Tools → Ikasan Studio → Manage Meta-Packs… → Install from JAR…**
 and follow its restart guidance when installing external packs.
 
 Disabling the setting hides snapshot runtimes from new selections; installed

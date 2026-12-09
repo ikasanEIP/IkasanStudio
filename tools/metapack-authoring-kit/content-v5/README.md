@@ -34,7 +34,7 @@ mvn -B -o -nsu -s ../settings.xml -gs ../settings.xml -Dmaven.repo.local=../work
 
 The JAR is `starter/target/vdi-ikasan5-metapack-1.0.0.jar`. A prebuilt copy and public model are in
 `samples/`. Install the matching development plugin from `plugin/` if included, then install the
-pack through **Tools → Ikasan Studio → Install Meta-Pack…** and restart the IDE. Select
+pack through **Tools → Ikasan Studio → Manage Meta-Packs… → Install from JAR…** and restart the IDE. Select
 `VdiExampleIkasan5` in a scratch project alongside V5.1.0. The palette has **All**, **Core**, and
 **Example**: the public Dev Null Producer alone is tagged Example as a grouping demonstration.
 

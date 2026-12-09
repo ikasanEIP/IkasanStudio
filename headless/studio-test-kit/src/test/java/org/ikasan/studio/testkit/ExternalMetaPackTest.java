@@ -31,6 +31,7 @@ import org.ikasan.studio.core.StudioBuildException;
 import org.ikasan.studio.core.metapack.ComponentLibrary;
 import org.ikasan.studio.core.metapack.loading.*;
 import org.ikasan.studio.core.metapack.loading.MetaPackArchive;
+import org.ikasan.studio.core.metapack.loading.MetaPackInstaller.PackIdConflictException;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.Candidate;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.Entry;
 import org.ikasan.studio.core.metapack.model.MetaPackManifest;
@@ -52,15 +53,23 @@ class ExternalMetaPackTest {
         assertEquals("AcmePack", manifest.id());
         assertTrue(Files.exists(installed.resolve("AcmePack.jar")));
         assertFalse(ComponentLibrary.getMetapackList().contains("AcmePack"));
-        assertThrows(IOException.class, () -> MetaPackInstaller.install(source, installed, () -> { }));
+        PackIdConflictException conflict = assertThrows(PackIdConflictException.class,
+                () -> MetaPackInstaller.install(source, installed, () -> { }));
+        assertEquals(PackIdConflictException.Kind.INSTALLED_EXTERNAL, conflict.kind());
+        assertEquals("AcmePack", conflict.packId());
         inFreshSession(installed, "AcmePack", false);
+        assertEquals("ACTIVE_EXTERNAL", freshCall(installed, "installConflict", new Class<?>[]{Path.class, Path.class}, source, installed));
+        assertArrayEquals(Files.readAllBytes(source), Files.readAllBytes(installed.resolve("AcmePack.jar")));
     }
 
     @Test
     void rejectsInvalidTemplatesAndConflictingBundledIdsWithoutPublishingFiles() throws Exception {
         Path installed = temporary.resolve("installed");
         assertThrows(Exception.class, () -> MetaPackInstaller.install(customPack("BrokenPack", true), installed, () -> { }));
-        assertThrows(IOException.class, () -> MetaPackInstaller.install(customPack("V4.1.6", false), installed, () -> { }));
+        PackIdConflictException conflict = assertThrows(PackIdConflictException.class,
+                () -> MetaPackInstaller.install(customPack("V4.1.6", false), installed, () -> { }));
+        assertEquals(PackIdConflictException.Kind.BUNDLED, conflict.kind());
+        assertEquals("V4.1.6", conflict.packId());
         try (Stream<Path> files = Files.list(installed)) { assertEquals(List.of(".management.lock"), files.map(p -> p.getFileName().toString()).toList()); }
     }
 
@@ -296,6 +305,13 @@ class ExternalMetaPackTest {
     }
 
     public static class RestartProbe {
+        @SuppressWarnings("unused")
+        public static String installConflict(Path source, Path installed) throws Exception {
+            PackIdConflictException conflict = assertThrows(PackIdConflictException.class,
+                    () -> MetaPackInstaller.install(source, installed, () -> { }));
+            return conflict.kind().name();
+        }
+
         @SuppressWarnings("unused")
         public static Map<String, String> activate() { return MetaPackResources.installationProblems(); }
         @SuppressWarnings("unused")

@@ -13,7 +13,7 @@ A teammate can develop and test a complete meta-pack in a separate Java/Gradle r
 | Separate project consumption | Gradle composite build or locally published Maven artifacts |
 | Remote artifact publication | Not configured; requires repository and release setup |
 | Custom component overlays / base-pack inheritance | Not implemented; supply a complete pack |
-| Installing an external JAR through Studio | Tools → Ikasan Studio → Install Meta-Pack…; activation after IDE restart |
+| Installing an external JAR through Studio | Tools → Ikasan Studio → Manage Meta-Packs… → Install from JAR…; activation after IDE restart |
 | Project revision guard | Saved documents record the revision; mismatches block loading until restoration or explicit adoption |
 | Managed lifecycle | Updates, removal, cancellation and restoring retained revisions through Manage Meta-Packs |
 | Concurrent revisions of the same ID | Not implemented; one active revision per ID in each IDE session |
@@ -160,7 +160,7 @@ Before handover, generate minimal and representative full applications, resolve 
 Use a Studio build containing this installer implementation. The first implementation accepts complete resource-only pack JARs, one pack per JAR, with schema-2 manifests. It rejects classes, service registrations, conflicting IDs, invalid metadata, missing baseline templates and template syntax errors. Standard JAR directory entries are optional.
 
 1. Build and test the custom pack, including generated-application checks above.
-2. In IntelliJ with a project open, choose **Tools → Ikasan Studio → Install Meta-Pack…** (also available in Find Action).
+2. In IntelliJ with a project open, choose **Tools → Ikasan Studio → Manage Meta-Packs… → Install from JAR…**. The existing **Install Meta-Pack…** action remains available through Find Action or an existing keyboard shortcut, but is no longer a separate Tools menu item.
 3. Select the binary pack JAR, not its sources JAR. Only install packs from trusted authors: templates produce application code.
 4. Wait for validation, then choose **Restart IDE Now** in the installation confirmation (or **Later** to restart manually). Until restart, **Manage Meta-Packs…** marks the pack as activation pending restart; it cannot yet appear in the version chooser.
 5. Configure a new Studio module and select the custom pack ID. Existing models retain their original pack ID. Merely installing a pack does not migrate projects.
@@ -177,7 +177,7 @@ Open **Tools → Ikasan Studio → Manage Meta-Packs…** with a project open. T
 - **Cancel Pending Change** cancels a scheduled update or removal before restart.
 - **Restore Previous Revision…** selects a retained JAR and schedules rollback using the same review and validation path. Removed packs with retained backups also appear in this dialog; restoring one installs its retained JAR for activation after restart.
 
-Restart IntelliJ IDEA after scheduling a change. The current session keeps using its current JAR. Before activation, Studio checks the recorded SHA-256 values of the current and candidate files, saves the previous JAR under `.history/<id>/`, then applies the operation. A stale or altered pending artifact leaves the current pack in place and produces a diagnostic. `.pending/` contains operations awaiting activation; `.management.lock` coordinates filesystem changes across IDE instances. Use the UI rather than editing those files or replacing active JARs manually.
+Choose **Restart IDE Now** in Manage Meta-Packs after scheduling a change, or close the dialog and restart IntelliJ IDEA later. The current session keeps using its current JAR. Before activation, Studio checks the recorded SHA-256 values of the current and candidate files, saves the previous JAR under `.history/<id>/`, then applies the operation. A stale or altered pending artifact leaves the current pack in place and produces a diagnostic. `.pending/` contains operations awaiting activation; `.management.lock` coordinates filesystem changes across IDE instances. Use the UI rather than editing those files or replacing active JARs manually.
 
 Pending changes are processed when pack resources are first initialized in the next session. An IDE configuration shared by several running IDE processes must be restarted consistently; separate configurations remain independent. Filesystem checks catch changes made after review; this is not a mechanism for live pack replacement.
 

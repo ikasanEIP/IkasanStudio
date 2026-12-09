@@ -18,6 +18,26 @@ import java.util.stream.Stream;
 public final class MetaPackInstaller {
     private MetaPackInstaller() { }
 
+    /** Structured conflict information so callers can offer the appropriate recovery workflow. */
+    public static final class PackIdConflictException extends IOException {
+        public enum Kind { BUNDLED, ACTIVE_EXTERNAL, INSTALLED_EXTERNAL }
+        private final String packId;
+        private final Kind kind;
+
+        public PackIdConflictException(String packId, Kind kind) {
+            super(switch (kind) {
+                case BUNDLED -> "Pack ID " + packId + " is bundled; choose a distinct ID or update Studio";
+                case ACTIVE_EXTERNAL -> "Pack ID " + packId + " is already available; update the existing external pack instead";
+                case INSTALLED_EXTERNAL -> "Pack ID " + packId + " is already installed; check its status and activate or update the existing pack";
+            });
+            this.packId = packId;
+            this.kind = kind;
+        }
+
+        public String packId() { return packId; }
+        public Kind kind() { return kind; }
+    }
+
     public static MetaPackManifest validate(MetaPackArchive archive) throws Exception {
         return MetaPackResources.inspect(archive, () -> {
             ComponentLibraryLoader loader = new ComponentLibraryLoader();
@@ -62,13 +82,14 @@ public final class MetaPackInstaller {
                 throw new IOException("The candidate changed after review; review again");
             MetaPackStore.requireImmutableRevision(directory, manifest, MetaPackStore.sha256(staged));
             if (MetaPackResources.resource("studio/metapack/" + archive.id() + "/metapack.json") != null) {
-                throw new IOException("Pack ID " + archive.id() + " is already available; existing packs cannot be replaced");
+                throw new PackIdConflictException(archive.id(), MetaPackResources.isBundled(archive.id())
+                        ? PackIdConflictException.Kind.BUNDLED : PackIdConflictException.Kind.ACTIVE_EXTERNAL);
             }
             // Also inspect pending installations, which are deliberately absent from the session-fixed index.
             try (Stream<Path> files = Files.list(directory)) {
                 for (Path file : files.filter(p -> p.getFileName().toString().endsWith(".jar")).toList()) {
                     if (MetaPackArchive.open(file).id().equals(archive.id())) {
-                        throw new IOException("Pack ID " + archive.id() + " is already installed; restart IntelliJ IDEA to use it");
+                        throw new PackIdConflictException(archive.id(), PackIdConflictException.Kind.INSTALLED_EXTERNAL);
                     }
                 }
             }

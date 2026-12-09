@@ -5,6 +5,12 @@ version's notes, or the Unreleased notes while that version is being prepared.
 
 ## [Unreleased]
 
+- Offer Restart IDE Now directly in Manage Meta-Packs whenever an installation, update or removal is pending; keep Close available so developers can defer restart.
+
+- Explain how to update an already installed external meta-pack instead of reinstalling it, distinguish activation-pending and bundled pack conflicts, and retain overwrite protection.
+
+- Install new external meta-packs directly from Manage Meta-Packs, with validation, restart confirmation and activation status. Remove the separate Install Meta-Pack Tools menu item while retaining its Find Action/keymap shortcut.
+
 - Search the component palette by name, category or group; collapse or expand categories with mouse or keyboard. External meta-packs can declare optional `paletteGroup` labels (generator API 6) for filtering, while existing packs retain their components and compatibility.
 
 - Keep generated AI guidance agent-neutral: retain `AGENTS.md` and the shared `.agents/` workflow without creating vendor-specific `.claude/` discovery files. Preserve existing project configuration.

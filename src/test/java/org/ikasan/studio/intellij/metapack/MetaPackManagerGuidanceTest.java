@@ -1,6 +1,9 @@
 package org.ikasan.studio.intellij.metapack;
 
+import java.io.IOException;
 import java.nio.file.Path;
+import org.ikasan.studio.core.metapack.loading.MetaPackInstaller.PackIdConflictException;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.Entry;
@@ -11,6 +14,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 class MetaPackManagerGuidanceTest {
     private static Entry entry(String id, String pending, String problem) {
         return new Entry(id, "1.0.0", Path.of(id + ".jar"), pending, problem, "checksum");
+    }
+
+    @Test void installedPackConflictExplainsUpdateWithoutUninstalling() {
+        String message = MetaPackInstallWorkflow.failureMessage(new PackIdConflictException("SharedIkasan5", PackIdConflictException.Kind.ACTIVE_EXTERNAL));
+        assertThat(message).contains("SharedIkasan5", "Manage Meta-Packs", "Update from JAR", "Confirm", "restart", "do not need to uninstall");
+    }
+
+    @Test void onDiskConflictExplainsActivationAndUpdate() {
+        String message = MetaPackInstallWorkflow.failureMessage(new PackIdConflictException("CustomPack", PackIdConflictException.Kind.INSTALLED_EXTERNAL));
+        assertThat(message).contains("CustomPack", "Manage Meta-Packs", "activation is pending", "restart", "Update from JAR");
+    }
+
+    @Test void bundledConflictDoesNotOfferAnExternalUpdate() {
+        String message = MetaPackInstallWorkflow.failureMessage(new PackIdConflictException("V5.1.0", PackIdConflictException.Kind.BUNDLED));
+        assertThat(message).contains("V5.1.0", "updating the Studio plugin", "distinct pack ID").doesNotContain("Update from JAR");
+    }
+
+    @Test void unrelatedInstallFailurePreservesDiagnostic() {
+        assertThat(MetaPackInstallWorkflow.failureMessage(new IOException("invalid manifest"))).contains("invalid manifest");
     }
 
     @Test void retiredSnapshotGetsClearRemovalGuidance() {
@@ -44,6 +66,19 @@ class MetaPackManagerGuidanceTest {
         assertThat(MetaPackManagerDialog.awaitingActivation(selected, Map.of(), Set.of("CustomPack"))).isFalse();
         assertThat(MetaPackManagerDialog.awaitingActivation(selected, Map.of("CustomPack", "invalid"), Set.of())).isFalse();
         assertThat(MetaPackManagerDialog.awaitingActivation(entry("CustomPack", "remove", null), Map.of(), Set.of())).isFalse();
+    }
+
+    @Test void restartAppliesAllValidPendingChangesIndependentlyOfSelection() {
+        Entry active = entry("Active", null, null);
+        Set<String> activePacks = Set.of("Active", "Updating", "Removing");
+        assertThat(MetaPackManagerDialog.hasPendingRestart(List.of(active), Map.of(), activePacks)).isFalse();
+        assertThat(MetaPackManagerDialog.hasPendingRestart(List.of(active, entry("Updating", "update", null)), Map.of(), activePacks)).isTrue();
+        assertThat(MetaPackManagerDialog.hasPendingRestart(List.of(active, entry("Removing", "remove", null)), Map.of("Removing", "unavailable"), activePacks)).isTrue();
+        assertThat(MetaPackManagerDialog.hasPendingRestart(List.of(active, entry("New", null, null)), Map.of(), activePacks)).isTrue();
+        assertThat(MetaPackManagerDialog.hasPendingRestart(List.of(active, entry("Removed", "removed", null)), Map.of(), activePacks)).isFalse();
+        assertThat(MetaPackManagerDialog.hasPendingRestart(List.of(active, entry("Invalid", "invalid", "broken")), Map.of(), activePacks)).isFalse();
+        assertThat(MetaPackManagerDialog.hasPendingRestart(List.of(active, entry("Unavailable", null, null)), Map.of("Unavailable", "broken"), activePacks)).isFalse();
+        assertThat(MetaPackManagerDialog.hasPendingRestart(List.of(), Map.of(), Set.of())).isFalse();
     }
 
     @Test void invalidPackDoesNotOfferAnUnavailableRemoveAction() {

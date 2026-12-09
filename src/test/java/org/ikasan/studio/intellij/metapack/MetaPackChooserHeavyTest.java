@@ -1,6 +1,10 @@
 package org.ikasan.studio.intellij.metapack;
 
 import com.intellij.openapi.actionSystem.AnActionEvent;
+import com.intellij.openapi.actionSystem.ActionManager;
+import com.intellij.openapi.actionSystem.ActionGroup;
+import com.intellij.openapi.actionSystem.AnAction;
+import java.util.Arrays;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.impl.LaterInvocator;
 import com.intellij.openapi.fileChooser.FileChooser;
@@ -13,6 +17,8 @@ import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.DefaultListModel;
+import javax.swing.Action;
+import javax.swing.JButton;
 import javax.swing.JList;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.Entry;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore;
@@ -22,10 +28,49 @@ import org.mockito.MockedStatic;
 import static org.mockito.Mockito.*;
 
 public class MetaPackChooserHeavyTest extends HeavyPlatformTestCase {
+    public void testToolsMenuOnlyContainsManagerButRetainsInstallAction() {
+        ActionManager manager = ActionManager.getInstance();
+        AnAction install = manager.getAction("IkasanStudio.InstallMetaPack");
+        AnAction manage = manager.getAction("IkasanStudio.ManageMetaPacks");
+        assertNotNull(install);
+        assertNotNull(manage);
+        ActionGroup tools = (ActionGroup) manager.getAction("IkasanStudio.Tools");
+        assertNotNull(tools);
+        assertTrue(Arrays.asList(tools.getChildren(null)).contains(manage));
+        assertFalse(Arrays.asList(tools.getChildren(null)).contains(install));
+    }
+
+    @SuppressWarnings("unchecked")
+    public void testManagerOffersRestartOnlyWhenChangesArePending() throws Exception {
+        MetaPackManagerDialog dialog = new MetaPackManagerDialog(getProject());
+        try {
+            Action restart = (Action) field(dialog, "restartAction");
+            assertTrue(Arrays.asList(dialog.createActions()).contains(restart));
+            assertEquals(StudioBundle.message("metaPack.RestartNow"), restart.getValue(Action.NAME));
+            assertFalse(restart.isEnabled());
+            DefaultListModel<Entry> model = (DefaultListModel<Entry>) field(dialog, "model");
+            model.addElement(new Entry("Updating", "1.0.0", Path.of("custom.jar"), "update", null, "hash"));
+            ((JList<?>) field(dialog, "packs")).setSelectedIndex(0);
+            assertEquals(ApplicationManager.getApplication().isRestartCapable(), restart.isEnabled());
+            model.clear();
+            assertFalse(restart.isEnabled());
+        } finally { dialog.close(DialogWrapper.CANCEL_EXIT_CODE); }
+    }
+
     public void testInstallUsesWarmedChooserWhileModal() {
         AnActionEvent event = mock(AnActionEvent.class);
         when(event.getProject()).thenReturn(getProject());
         assertWarmedChooser(() -> new InstallMetaPackAction().actionPerformed(event), "metaPack.ChooseJar");
+    }
+
+    public void testManagerInstallIsEnabledWithoutSelectionAndUsesWarmedChooser() throws Exception {
+        MetaPackManagerDialog dialog = new MetaPackManagerDialog(getProject());
+        try {
+            JButton install = (JButton) field(dialog, "install");
+            assertTrue(install.isEnabled());
+            assertFalse(((JButton) field(dialog, "update")).isEnabled());
+            assertWarmedChooser(install::doClick, "metaPack.ChooseJar");
+        } finally { dialog.close(DialogWrapper.CANCEL_EXIT_CODE); }
     }
 
     @SuppressWarnings("unchecked")
