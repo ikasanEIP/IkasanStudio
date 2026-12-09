@@ -7,7 +7,7 @@ V5.0.1-SNAPSHOT pack and its bundled activation payload have been removed.
 For independently installed packs targeting experimental Ikasan runtimes, enable
 **Settings → Tools → Ikasan Studio → Allow snapshot meta-packs**. This makes installed
 snapshot runtimes available when creating or importing modules. The setting does
-not download or install a pack. Use **Tools → Ikasan Studio → Manage Meta-Packs… → Install from JAR…**
+not download or install a pack. Use **Tools → Ikasan Studio → Versions & Meta-Packs → Manage Meta-Packs… → Install from JAR…**
 and follow its restart guidance when installing external packs.
 
 Disabling the setting hides snapshot runtimes from new selections; installed
@@ -24,7 +24,7 @@ verification evidence and runtime limitations, and
 If an outdated `V5.0.1-SNAPSHOT` installation is reported, the warning offers
 **Remove after Restart…** directly. Confirm only if no project still needs the pack,
 then restart IntelliJ IDEA. Studio retains a copy for recovery. The full maintenance
-dialog is a separate, explicit choice under **Tools → Ikasan Studio → Manage Meta-Packs…**.
+dialog is a separate, explicit choice under **Tools → Ikasan Studio → Versions & Meta-Packs → Manage Meta-Packs…**.
 For other unavailable packs, the warning offers access to that manager. Validation
 details remain below the recovery instructions.
 

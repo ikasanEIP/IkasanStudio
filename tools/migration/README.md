@@ -1,7 +1,7 @@
 # Ikasan Studio offline migration tools
 
 These tools are bundled with Ikasan Studio. Export them using
-**Tools → Ikasan Studio → Export Offline Migration Tools…**. No additional download is
+**Tools → Ikasan Studio → Versions & Meta-Packs → Export Offline Migration Tools…**. No additional download is
 needed to export or perform migration. Keep `lib/`, `meta-packs/` and `meta-packs.json` alongside `bin/` in an IDE export. A configured project’s exact custom pack is included automatically, using the saved model selection.
 
 Requirements: Java 17+ for migration; Python 3.9+ and Maven for verification. Maven needs

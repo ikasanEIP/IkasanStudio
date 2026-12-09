@@ -1,6 +1,6 @@
 # Generated verification baselines
 
-**Tools → Ikasan Studio → Generate/Refresh Verification Tests…**, also available on the
+**Tools → Ikasan Studio → Testing → Generate/Refresh Verification Tests…**, also available on the
 module's canvas context menu, creates Studio-owned tests in `generated/src/test/java/org/ikasan/studio/verification`.
 Baseline metadata and instructions live in `generated/src/test/resources/studio-verification`.
 The existing `generated` Maven module runs them; no additional module is needed. Commit the

@@ -38,7 +38,7 @@ public final class ModelMigration {
     private static final Set<String> STRUCTURAL = Set.of("flows", "consumer", "flowElements", "transitions",
             "exceptionResolver", "decorators", "componentType", "implementingClass", "additionalKey", "wiretapManagementEnabled");
 
-    static final String RESTORE_NOTE = "To revert this migration, use Tools → Ikasan Studio → Restore Previous Ikasan Migration…\n";
+    static final String RESTORE_NOTE = "To revert this migration, use Tools → Ikasan Studio → Versions & Meta-Packs → Restore Previous Ikasan Migration…\n";
     static final String REPORT_NOTES = "\nNOTE:\n" + RESTORE_NOTE;
 
     private ModelMigration() { }

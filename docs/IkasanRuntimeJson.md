@@ -2,7 +2,7 @@
 
 Studio can import the module metadata JSON exported by core Ikasan or the Dashboard, with a separate, optional configuration JSON document. Existing Studio `model.json` imports continue to work.
 
-For a guided runtime → local source → environment workflow, use **Tools → Ikasan Studio → Import Module…**. See [source-assisted module import](SourceAssistedModuleImport.md) for bespoke-class selection, bean contracts, dependency review and remaining verification.
+For a guided runtime → local source → environment workflow, use **Tools → Ikasan Studio → Import & Export → Import Module…**. See [source-assisted module import](SourceAssistedModuleImport.md) for bespoke-class selection, bean contracts, dependency review and remaining verification.
 
 ## Where the documents come from
 
@@ -130,7 +130,7 @@ Fetched imports preserve declared flow startup settings, just like file-based ru
 
 Runtime REST imports do not fetch the original application properties or discover every
 key used by bespoke classes. Select **Import properties files after the model has been
-generated** in the import dialog, or use **Tools → Ikasan Studio → Import Configuration…**
+generated** in the import dialog, or use **Tools → Ikasan Studio → Import & Export → Import Configuration…**
 later. Supply the original properties files, review their changes, and import settings for local development. Settings are saved to
 `user/src/main/resources/studio-local.properties` outside `generated/`. See [local configuration import](ProjectFilesAndRecovery.md#import-local-configuration)
 for local Run/Debug setup, value comparison and replacement rules.
@@ -138,7 +138,7 @@ The Java implementations and Spring wiring still need to be supplied separately.
 
 ## Export three separate files
 
-Choose **Tools → Ikasan Studio → Export Ikasan Model Documents…**, then select a destination folder.
+Choose **Tools → Ikasan Studio → Import & Export → Export Ikasan Model Documents…**, then select a destination folder.
 Studio creates a new `ikasan-model-documents` subfolder containing:
 
 - `module.json`: the Ikasan-shaped module topology.

@@ -40,12 +40,12 @@ to generate its full Maven application. Pack tests do not replace application ru
 
 1. Build and launch the normal Studio plugin, preferably using a disposable IDE profile.
 2. Confirm **V5.1.0** is available but **ExampleIkasan5** is absent.
-3. Choose **Tools → Ikasan Studio → Manage Meta-Packs… → Install from JAR…**, select the example JAR and restart.
+3. Choose **Tools → Ikasan Studio → Versions & Meta-Packs → Manage Meta-Packs… → Install from JAR…**, select the example JAR and restart.
 4. Select **ExampleIkasan5**, or import `target/demo-render/model.json` into a new Studio project.
 5. Set the project SDK, Maven importer/runner and Application Run/Debug JRE to **JDK 25**.
    Generate and test the application against the released 5.1.0 dependencies.
 6. Reopen the project to demonstrate persistence. Manage the installed example through
-   **Tools → Ikasan Studio → Manage Meta-Packs…**.
+   **Tools → Ikasan Studio → Versions & Meta-Packs → Manage Meta-Packs…**.
 
 The original demonstration branch was designed to show V5 absent before installation. This
 released example uses a separate ID instead, so it works with the current plugin without

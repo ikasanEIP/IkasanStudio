@@ -20,10 +20,10 @@ class UserImportMigrationTest {
         assertTrue(report.endsWith("""
                 NOTE:
                 Files with Unicode escapes are left unchanged.
-                To revert this migration, use Tools → Ikasan Studio → Restore Previous Ikasan Migration…
+                To revert this migration, use Tools → Ikasan Studio → Versions & Meta-Packs → Restore Previous Ikasan Migration…
                 """));
         assertTrue(UserImportMigration.report(original, List.of()).contains("search and replace\nNone.\n"));
-        assertTrue(original.endsWith("To revert this migration, use Tools → Ikasan Studio → Restore Previous Ikasan Migration…\n"));
+        assertTrue(original.endsWith("To revert this migration, use Tools → Ikasan Studio → Versions & Meta-Packs → Restore Previous Ikasan Migration…\n"));
     }
 
     @Test void editsOnlyImportsAndPreservesCrLfAndLiterals() {

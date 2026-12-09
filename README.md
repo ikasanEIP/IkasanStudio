@@ -124,7 +124,7 @@ Commit the model and your implementations together. Do not delete the whole `gen
 
 Start with the [AI support overview](docs/AiSupportOverview.md) for architecture, connection routes and how project guidance helps the assistant.
 
-Choose **Tools → Ikasan Studio → Connect AI to Ikasan Studio…** for supported IntelliJ MCP setup or a manual client configuration using the bundled Java adapter. An AI client can read the live model and catalogue and submit supported changes. File-based proposals are also available.
+Choose **Tools → Ikasan Studio → AI Assistance → Connect AI to Ikasan Studio…** for supported IntelliJ MCP setup or a manual client configuration using the bundled Java adapter. An AI client can read the live model and catalogue and submit supported changes. File-based proposals are also available.
 
 Studio validates proposals and applies them according to its approval settings. **Always ask for approval** is off by default; **Confirm deletes** is on by default. Potential replacement of developer-owned code requires review. Consult [Studio AI bridge](docs/StudioAiBridge.md) for connection steps, supported operations, settings, status checks and undo behaviour.
 
@@ -232,7 +232,7 @@ To package while another sandbox is running, use `./gradlew buildPlugin -Pstudio
 | `ikasan-studio-ancillary/`                             | Separately versioned Maven archetype and IDE mediator                          |
 | `src/test/java/`, `src/testHarness/java/`              | Root automated tests and the separate visual harness suite                     |
 
-The root Gradle build includes `headless/` as a composite build. Core generation is shared by the plugin and standalone consumers. Meta-packs adapt the version-neutral model to specific Ikasan APIs; adding a pack requires packaging and contract validation, not just a new resource directory. The standalone migration CLI shares this engine and can be exported through **Tools → Ikasan Studio → Export Offline Migration Tools…**; see [command-line migration and verification](docs/CommandLineMigration.md). Complete custom meta-pack JARs can be installed through **Tools → Ikasan Studio → Manage Meta-Packs… → Install from JAR…** (or **Install Meta-Pack…** in Find Action), with activation after an IDE restart; see the [handover](docs/CustomMetaPackHandover.md#install-into-studio). External updates/removal/rollback are available through **Manage Meta-Packs…**. Offline tools exports include the saved project’s required custom pack, with revision/checksum checks and standalone validation/rendering commands. Saved model revision locks protect against unintended pack changes. A public meta-pack marketplace, component overlays and concurrent revisions of the same pack ID are not currently provided.
+The root Gradle build includes `headless/` as a composite build. Core generation is shared by the plugin and standalone consumers. Meta-packs adapt the version-neutral model to specific Ikasan APIs; adding a pack requires packaging and contract validation, not just a new resource directory. The standalone migration CLI shares this engine and can be exported through **Tools → Ikasan Studio → Versions & Meta-Packs → Export Offline Migration Tools…**; see [command-line migration and verification](docs/CommandLineMigration.md). Complete custom meta-pack JARs can be installed through **Tools → Ikasan Studio → Versions & Meta-Packs → Manage Meta-Packs… → Install from JAR…** (or **Install Meta-Pack…** in Find Action), with activation after an IDE restart; see the [handover](docs/CustomMetaPackHandover.md#install-into-studio). External updates/removal/rollback are available through **Manage Meta-Packs…**. Offline tools exports include the saved project’s required custom pack, with revision/checksum checks and standalone validation/rendering commands. Saved model revision locks protect against unintended pack changes. A public meta-pack marketplace, component overlays and concurrent revisions of the same pack ID are not currently provided.
 
 ### Manual archetype fallback
 
@@ -255,7 +255,7 @@ On Windows shells that split Maven property arguments, quote each complete `-Dna
 
 Use the repository's [bug report](https://github.com/ikasanEIP/IkasanStudio/issues/new?template=bug_report.yml) or [feature request](https://github.com/ikasanEIP/IkasanStudio/issues/new?template=feature_request.yml) template. Include the plugin version/commit, full IDE build, operating system, selected pack and reproduction steps.
 
-**Tools → Ikasan Studio → Collect Ikasan Studio Diagnostics…** creates a local ZIP; it does not upload it. Review its contents and remove sensitive information before attaching anything. See [Diagnostics and privacy](docs/DiagnosticsAndPrivacy.md) for collection and error-reporting behaviour.
+**Tools → Ikasan Studio → Diagnostics → Collect Ikasan Studio Diagnostics…** creates a local ZIP; it does not upload it. Review its contents and remove sensitive information before attaching anything. See [Diagnostics and privacy](docs/DiagnosticsAndPrivacy.md) for collection and error-reporting behaviour.
 
 Report suspected vulnerabilities privately using [SECURITY.md](SECURITY.md). Participation is governed by the [Code of Conduct](CODE_OF_CONDUCT.md).
 

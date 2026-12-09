@@ -1,7 +1,7 @@
 # Import diagnostic reports
 
 On restricted workstations, use **Import diagnostic report…** in the import or fetch dialog,
-or **Tools → Ikasan Studio → Import diagnostic report…** after closing it. Find Action also
+or **Tools → Ikasan Studio → Diagnostics → View import diagnostic report…** after closing it. Find Action also
 provides access, including during indexing. This report is separate from the existing diagnostics ZIP.
 
 ## Sending a useful screenshot

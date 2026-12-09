@@ -28,6 +28,11 @@ Choose **File → New → Project → Java**, with **Maven** as the build system
 
 Wait for Maven import, then click the squid icon on the far-right stripe or use **Tools → Ikasan Studio → Set up Ikasan Studio Project…**. In the Studio editor, choose **Set up project** if prompted.
 
+**Tools → Ikasan Studio** keeps Open and Set up at the top. Other actions are grouped under
+**Import & Export**, **Testing**, **Versions & Meta-Packs**, **AI Assistance**, **Model Tools** and
+**Diagnostics**. You can also locate any individual action through IntelliJ Find Action. The Studio
+settings page and canvas context menus are unchanged.
+
 ## 2. Configure the module
 
 Select the Ikasan version, application Java package, HTTP port and matching installed JDK: Java 11 for V3.3.9, Java 17 for V4.1.6 or Java 25 for V5.1.0. Click **Set up project** to apply setup directly. Studio creates the Maven reactor, boot application, model and deployment files, then reloads Maven and opens the designer. On the empty canvas, choose **Create a new flow** or **Import a module…** to open the full import wizard. Dragging a Flow from the palette also works. Normal dependency downloads still require access to your Maven repositories.
@@ -77,7 +82,7 @@ Pending property edits are preserved; hiding the panels does not apply them.
 
 ### Importing an existing model
 
-For module metadata and separate configuration JSON downloaded from core Ikasan or the Dashboard, select runtime import in the same dialog. See [Importing Ikasan runtime JSON](IkasanRuntimeJson.md) for component choices and settings that need review. **Tools → Ikasan Studio → Import Module…** also guides [bespoke source and local configuration import](SourceAssistedModuleImport.md) from the original checkout.
+For module metadata and separate configuration JSON downloaded from core Ikasan or the Dashboard, select runtime import in the same dialog. See [Importing Ikasan runtime JSON](IkasanRuntimeJson.md) for component choices and settings that need review. **Tools → Ikasan Studio → Import & Export → Import Module…** also guides [bespoke source and local configuration import](SourceAssistedModuleImport.md) from the original checkout.
 
 Importing `model.json` from **Create your Ikasan module** regenerates Studio-owned files
 and aligns the root Maven POM with the imported meta-pack: Java 11 for V3.3.9 or Java 17

@@ -53,7 +53,7 @@ not runtime certification. A MANUAL flow awaiting an endpoint is incomplete, not
 
 Use prompt 05. Review the JAR to confirm there are no implementation classes or unrelated packs.
 Verify the actual archive using the inherited archive test, install it through Tools → Ikasan Studio
-→ Manage Meta-Packs… → Install from JAR…, restart the IDE and select the custom pack in a scratch project. Test managed
+→ Versions & Meta-Packs → Manage Meta-Packs… → Install from JAR…, restart the IDE and select the custom pack in a scratch project. Test managed
 updates/revision locks before adopting a new revision. Increment packVersion for every release;
 retain previous JARs and record hashes. Runtime library and pack are separate internal deliverables.
 

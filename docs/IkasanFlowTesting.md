@@ -5,7 +5,7 @@ Paths in this guide are relative to the application reactor: `jar/` in new proje
 For Studio-owned tests requiring no completion, see [Generated verification baselines](GeneratedVerification.md).
 These provide automatic structural checks; the business tests below remain developer-owned.
 
-Use **Tools → Ikasan Studio → Generate Flow Test…**, or right-click a flow and choose
+Use **Tools → Ikasan Studio → Testing → Generate Flow Test…**, or right-click a flow and choose
 **Generate Flow Test…**, to create a reusable Ikasan test scaffold. Custom component unit
 tests can still live in `user/src/test/java`. Application-level flow tests live in a separate,
 developer-owned `user-flow-tests` Maven module: `generated` already depends on `user`, so putting

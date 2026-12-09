@@ -49,7 +49,7 @@ later delivery in the same application, then explicitly stop the flow.
 ## Try it in Studio
 
 1. Run `mvn install` so generated applications can resolve `example-runtime` locally.
-2. Use **Tools → Ikasan Studio → Manage Meta-Packs… → Install from JAR…** and select
+2. Use **Tools → Ikasan Studio → Versions & Meta-Packs → Manage Meta-Packs… → Install from JAR…** and select
    `example-pack/target/example-pack-0.1.0-SNAPSHOT.jar`. Restart the IDE.
 3. Create a Studio application with the separate Studio project archetype and select
    `ExampleIkasan4`. Recreate the sample flow above or use the generated sample model

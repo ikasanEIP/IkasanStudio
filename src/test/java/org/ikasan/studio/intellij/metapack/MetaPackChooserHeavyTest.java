@@ -34,7 +34,7 @@ public class MetaPackChooserHeavyTest extends HeavyPlatformTestCase {
         AnAction manage = manager.getAction("IkasanStudio.ManageMetaPacks");
         assertNotNull(install);
         assertNotNull(manage);
-        ActionGroup tools = (ActionGroup) manager.getAction("IkasanStudio.Tools");
+        ActionGroup tools = (ActionGroup) manager.getAction("IkasanStudio.Tools.VersionsMetaPacks");
         assertNotNull(tools);
         assertTrue(Arrays.asList(tools.getChildren(null)).contains(manage));
         assertFalse(Arrays.asList(tools.getChildren(null)).contains(install));

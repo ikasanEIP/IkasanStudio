@@ -13,8 +13,7 @@ No tests, all skipped tests or missing fresh test reports produce **INCOMPLETE**
 
 ## Obtain the tools
 
-For Marketplace installations, choose **Tools → Ikasan Studio → Export Offline Migration
-Tools…**, select a local parent folder, and open `README.md` in the new
+For Marketplace installations, choose **Tools → Ikasan Studio → Versions & Meta-Packs → Export Offline Migration Tools…**, select a local parent folder, and open `README.md` in the new
 `ikasan-studio-offline-tools` folder. It includes the launchers, verifier, dependencies and
 bundled packs shipped with that plugin build. For a configured Studio project, it also includes the exact selected custom pack JAR and its revision/checksum inventory. No website access or extra download is
 needed. Export runs in the background and can be cancelled; existing folders are never

@@ -13,7 +13,7 @@ A teammate can develop and test a complete meta-pack in a separate Java/Gradle r
 | Separate project consumption | Gradle composite build or locally published Maven artifacts |
 | Remote artifact publication | Not configured; requires repository and release setup |
 | Custom component overlays / base-pack inheritance | Not implemented; supply a complete pack |
-| Installing an external JAR through Studio | Tools → Ikasan Studio → Manage Meta-Packs… → Install from JAR…; activation after IDE restart |
+| Installing an external JAR through Studio | Tools → Ikasan Studio → Versions & Meta-Packs → Manage Meta-Packs… → Install from JAR…; activation after IDE restart |
 | Project revision guard | Saved documents record the revision; mismatches block loading until restoration or explicit adoption |
 | Managed lifecycle | Updates, removal, cancellation and restoring retained revisions through Manage Meta-Packs |
 | Concurrent revisions of the same ID | Not implemented; one active revision per ID in each IDE session |
@@ -160,7 +160,7 @@ Before handover, generate minimal and representative full applications, resolve 
 Use a Studio build containing this installer implementation. The first implementation accepts complete resource-only pack JARs, one pack per JAR, with schema-2 manifests. It rejects classes, service registrations, conflicting IDs, invalid metadata, missing baseline templates and template syntax errors. Standard JAR directory entries are optional.
 
 1. Build and test the custom pack, including generated-application checks above.
-2. In IntelliJ with a project open, choose **Tools → Ikasan Studio → Manage Meta-Packs… → Install from JAR…**. The existing **Install Meta-Pack…** action remains available through Find Action or an existing keyboard shortcut, but is no longer a separate Tools menu item.
+2. In IntelliJ with a project open, choose **Tools → Ikasan Studio → Versions & Meta-Packs → Manage Meta-Packs… → Install from JAR…**. The existing **Install Meta-Pack…** action remains available through Find Action or an existing keyboard shortcut, but is no longer a separate Tools menu item.
 3. Select the binary pack JAR, not its sources JAR. Only install packs from trusted authors: templates produce application code.
 4. Wait for validation, then choose **Restart IDE Now** in the installation confirmation (or **Later** to restart manually). Until restart, **Manage Meta-Packs…** marks the pack as activation pending restart; it cannot yet appear in the version chooser.
 5. Configure a new Studio module and select the custom pack ID. Existing models retain their original pack ID. Merely installing a pack does not migrate projects. For an existing project targeting the same runtime and Java baseline, use **Change Meta-Pack…** to preview and apply a compatible switch; see [changing meta-packs](IkasanVersionMigration.md#change-meta-pack-without-upgrading-the-runtime).
@@ -170,7 +170,7 @@ Installation copies the validated JAR into `<IDE configuration directory>/ikasan
 
 ### Update, remove or restore an external pack
 
-Open **Tools → Ikasan Studio → Manage Meta-Packs…** with a project open. This lists external installations and their pending operations; bundled packs remain managed by plugin releases.
+Open **Tools → Ikasan Studio → Versions & Meta-Packs → Manage Meta-Packs…** with a project open. This lists external installations and their pending operations; bundled packs remain managed by plugin releases.
 
 - **Update from JAR…** validates the candidate and shows the installed and proposed revisions before scheduling it. The pack ID and target Ikasan runtime must remain the same; use a new pack ID and explicit migration for another runtime. The update must have a different `packVersion`. A previously retained revision cannot be reused with different artifact bytes.
 - **Remove after Restart…** schedules removal and explains the impact on projects using the pack.
@@ -190,7 +190,7 @@ If the available pack revision differs from a saved lock, Studio rejects the mod
 Two recovery routes are available:
 
 1. Restore the required pack revision in **Manage Meta-Packs…**, restart and reload the project. Reinstall an exact supplied artifact if there is no retained copy.
-2. After reviewing the pack change, choose **Tools → Ikasan Studio → Adopt Installed Meta-Pack Revision…**. Save open project files and apply/discard pending property edits first. Studio validates the existing model against the installed revision and shows the old/new lock for confirmation. Applying the review changes only the revision field semantically, retains the exact previous file as `model.json.bak.1` and reloads through normal background initialization. A changed source file or invalid model cancels adoption.
+2. After reviewing the pack change, choose **Tools → Ikasan Studio → Versions & Meta-Packs → Adopt Installed Meta-Pack Revision…**. Save open project files and apply/discard pending property edits first. Studio validates the existing model against the installed revision and shows the old/new lock for confirmation. Applying the review changes only the revision field semantically, retains the exact previous file as `model.json.bak.1` and reloads through normal background initialization. A changed source file or invalid model cancels adoption.
 
 Adoption does not regenerate application files. Regenerate and inspect the output, resolve dependencies, build and test against the real runtime before running it. Structural validation cannot establish business/API compatibility. Backups with an unavailable revision remain protected by the same loading guard; restore that pack revision before using such a model backup.
 

@@ -1,6 +1,6 @@
 # Import a module from runtime metadata and a source checkout
 
-**Tools → Ikasan Studio → Import Module…** guides the transfer into an existing Studio
+**Tools → Ikasan Studio → Import & Export → Import Module…** guides the transfer into an existing Studio
 Maven project. It combines runtime acquisition, local source review and local
 configuration. This workflow needs no AI service, Copilot connection or internet-based
 source analysis. Use a fresh destination project when evaluating an existing application.
@@ -192,7 +192,7 @@ bean contracts, dependency decisions, discovered property-file paths and remaini
 The properties themselves remain in their imported configuration files, not in this report.
 Reports can contain customer class names and source paths; keep them with the project.
 
-**Tools → Ikasan Studio → Import Source Code…** reopens source review for an already
+**Tools → Ikasan Studio → Import & Export → Import Source Code…** reopens source review for an already
 imported/generated module. **Import Configuration…** remains available independently.
 
 ## Verify the reconstructed application

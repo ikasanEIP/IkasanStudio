@@ -2,11 +2,11 @@
 
 Migration accepts both legacy flat Studio models and the [Ikasan document container](IkasanRuntimeJson.md#studios-persisted-model). Both IDE and CLI migrations write the container format. `studio.metaPack` selects the generator and `module.ikasanVersion` records the framework version; `module.version` remains the application version. Recovery snapshots retain the exact previous model representation.
 
-Studio can migrate a saved project between **V3.3.9 and V4.1.6 in either direction**. Use **Tools → Ikasan Studio → Migrate Ikasan Version…** (also available through Find Action). You can also right-click the module in the designer and choose **Migrate Ikasan Version…**. Configured modules show their version as read-only in Properties.
+Studio can migrate a saved project between **V3.3.9 and V4.1.6 in either direction**. Use **Tools → Ikasan Studio → Versions & Meta-Packs → Migrate Ikasan Version…** (also available through Find Action). You can also right-click the module in the designer and choose **Migrate Ikasan Version…**. Configured modules show their version as read-only in Properties.
 
 ## Change meta-pack without upgrading the runtime
 
-Use **Tools → Ikasan Studio → Change Meta-Pack…** (also available in Find Action and the module's
+Use **Tools → Ikasan Studio → Versions & Meta-Packs → Change Meta-Pack…** (also available in Find Action and the module's
 canvas context menu) to switch between installed packs targeting the **exact same Ikasan runtime and
 Java version**. For example, a V5.1.0/JDK 25 project can switch to a compatible `SharedIkasan5` pack.
 This is distinct from upgrading Ikasan and from adopting a new revision of the same pack ID.
@@ -73,7 +73,7 @@ A model conversion does not prove equivalent runtime behaviour. Unsupported vers
 
 ## Restore versus migrate back
 
-**Tools → Ikasan Studio → Restore Previous Ikasan Migration…** previews restoration of the latest completed snapshot. It restores exact original file contents, removes files introduced by the migration, and leaves unrelated files alone. Team instructions added to `AGENTS.md` after migration are retained. Review carefully: subsequent edits to the affected generated files and root POM are replaced. A new snapshot preserves the state before restoration, so the restoration itself can be reversed. All snapshots remain in the history directory. IDE SDK settings are not stored in these file snapshots; the restore review asks for a JDK matching the restored version and applies it using the same process.
+**Tools → Ikasan Studio → Versions & Meta-Packs → Restore Previous Ikasan Migration…** previews restoration of the latest completed snapshot. It restores exact original file contents, removes files introduced by the migration, and leaves unrelated files alone. Team instructions added to `AGENTS.md` after migration are retained. Review carefully: subsequent edits to the affected generated files and root POM are replaced. A new snapshot preserves the state before restoration, so the restoration itself can be reversed. All snapshots remain in the history directory. IDE SDK settings are not stored in these file snapshots; the restore review asks for a JDK matching the restored version and applies it using the same process.
 
 To keep new flows and other subsequent model edits while returning to the previous Ikasan version, use **Migrate…** again and choose that version. This runs reverse conversion rules against the current model; it does not restore an old copy.
 
@@ -140,7 +140,7 @@ same engine as Studio. Close the project in IntelliJ before applying CLI changes
 
 ### Reusable flow tests
 
-**Tools → Ikasan Studio → Generate Flow Test…** creates developer-owned tests in a separate
+**Tools → Ikasan Studio → Testing → Generate Flow Test…** creates developer-owned tests in a separate
 `user-flow-tests` module. Complete the scenarios before migration and run them again afterwards.
 Their Ikasan framework dependency inherits `version.ikasan`; migration preserves the source
 and module entry. See [flow testing](IkasanFlowTesting.md) for setup and limitations.
