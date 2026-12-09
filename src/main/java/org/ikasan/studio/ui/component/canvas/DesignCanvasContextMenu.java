@@ -217,6 +217,11 @@ public class DesignCanvasContextMenu {
             migrate.setEnabled(module.isInitialised());
             migrate.addActionListener(event -> MigrationController.open(project, false));
             menu.add(migrate);
+            JMenuItem changePack = new JMenuItem(StudioBundle.message("action.IkasanStudio.ChangeMetaPack.text"));
+            changePack.setToolTipText(StudioBundle.message("action.IkasanStudio.ChangeMetaPack.description"));
+            changePack.setEnabled(module.isInitialised());
+            changePack.addActionListener(event -> MigrationController.openPackChange(project));
+            menu.add(changePack);
             menu.addSeparator();
 
             menu.add(createLaunchBlueConsoleMenuItem(project));

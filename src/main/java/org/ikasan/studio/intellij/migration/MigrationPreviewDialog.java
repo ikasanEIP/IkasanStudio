@@ -7,6 +7,7 @@ import com.intellij.diff.requests.SimpleDiffRequest;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.projectRoots.ProjectJdkTable;
 import com.intellij.openapi.projectRoots.Sdk;
+import com.intellij.openapi.roots.ProjectRootManager;
 import com.intellij.openapi.ui.ComboBox;
 import com.intellij.openapi.ui.ValidationInfo;
 import com.intellij.ui.JBSplitter;
@@ -27,19 +28,23 @@ final class MigrationPreviewDialog extends StudioDialogWrapper {
             new ComboBox<>();
     private final int requiredJava;
     private final boolean canApply;
+    private final boolean packChange;
     private final String report;
     private final List<MigrationWorkspace.Change> changes;
     private final Project project;
     private final JBCheckBox compile = new JBCheckBox(StudioBundle.message("checkbox.BuildTheProjectAfterApplying"), true);
 
-    MigrationPreviewDialog(Project project, String title, String report, List<MigrationWorkspace.Change> changes, boolean canApply, int requiredJava) {
+    MigrationPreviewDialog(Project project, String title, String report, List<MigrationWorkspace.Change> changes, boolean canApply, int requiredJava, boolean packChange) {
         super(project);
         this.project = project;
         this.requiredJava = requiredJava;
         this.canApply = canApply;
+        this.packChange = packChange;
         for (Sdk sdk : ProjectJdkTable.getInstance().getAllJdks()) {
             if (MigrationJdk.matches(sdk, requiredJava)) jdks.addItem(sdk);
         }
+        Sdk current = ProjectRootManager.getInstance(project).getProjectSdk();
+        if (packChange && MigrationJdk.matches(current, requiredJava)) jdks.setSelectedItem(current);
         jdks.setRenderer(new DefaultListCellRenderer() {
             @Override public Component getListCellRendererComponent(JList<?> list, Object value, int index,
                                                                     boolean selected, boolean focus) {
@@ -51,7 +56,7 @@ final class MigrationPreviewDialog extends StudioDialogWrapper {
         this.report = report;
         this.changes = changes;
         setTitle(title);
-        setOKButtonText(StudioBundle.message("button.ApplyMigration"));
+        setOKButtonText(StudioBundle.message(packChange ? "button.ApplyMetaPackChange" : "button.ApplyMigration"));
         init();
         setOKActionEnabled(canApply && jdks.getItemCount() > 0);
         compile.setEnabled(canApply);
@@ -80,7 +85,7 @@ final class MigrationPreviewDialog extends StudioDialogWrapper {
         summary.setEditable(false);
         summary.setLineWrap(true);
         summary.setWrapStyleWord(true);
-        tabs.addTab(StudioBundle.message("tab.MigrationReport"), new JBScrollPane(summary));
+        tabs.addTab(StudioBundle.message(packChange ? "tab.MetaPackChangeReport" : "tab.MigrationReport"), new JBScrollPane(summary));
         List<MigrationWorkspace.Change> changed = changes.stream().filter(c -> !Objects.equals(c.before(), c.after())).toList();
         if (!changed.isEmpty()) {
             JBList<String> paths = new JBList<>(changed.stream().map(MigrationWorkspace.Change::path).toArray(String[]::new));
@@ -104,7 +109,7 @@ final class MigrationPreviewDialog extends StudioDialogWrapper {
         }
         panel.add(tabs, BorderLayout.CENTER);
         if (!canApply) {
-            panel.add(new JBLabel(StudioBundle.message("migration.preview.blocked")), BorderLayout.NORTH);
+            panel.add(new JBLabel(StudioBundle.message(packChange ? "metaPackChange.preview.blocked" : "migration.preview.blocked")), BorderLayout.NORTH);
         } else if (jdks.getItemCount() == 0) {
             panel.add(new JBLabel(StudioBundle.message("message.ConfigureJdkInProjectStructure", requiredJava)), BorderLayout.NORTH);
         }
@@ -120,7 +125,7 @@ final class MigrationPreviewDialog extends StudioDialogWrapper {
         label.setLabelFor(jdks);
         preparation.add(label, row);
         preparation.add(jdks, row);
-        preparation.add(new JBLabel(StudioBundle.message("label.MigrationPreparationNotice", requiredJava)), row);
+        preparation.add(new JBLabel(StudioBundle.message(packChange ? "label.MetaPackChangePreparationNotice" : "label.MigrationPreparationNotice", requiredJava)), row);
         row.insets = JBUI.emptyInsets();
         preparation.add(compile, row);
         if (canApply) panel.add(preparation, BorderLayout.SOUTH);

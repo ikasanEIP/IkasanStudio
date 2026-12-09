@@ -51,7 +51,7 @@ See the [complete feature matrix](docs/Features.md) for implemented capabilities
 - Generate structural verification baselines and developer-owned business flow tests for regression and migration checks.
 - Run and debug modules through IntelliJ, inspect their module-local Blue Console, and exercise supported endpoints with development harnesses.
 - Use type guidance and converter recipes when connecting components with different payload types.
-- Copy flows between projects and preview migrations between supported Ikasan versions.
+- Copy flows between projects, preview migrations between supported Ikasan versions, and switch compatible installed meta-packs without changing the runtime.
 - Connect an AI client to the live design or import structured proposals, with validation, undo and developer-code protection.
 
 Studio helps with integration structure and repetitive implementation work. Application-specific stubs still need business logic and tests; generated code and suggested conversions do not establish that an integration works against its external systems.

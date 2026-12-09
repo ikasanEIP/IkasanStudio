@@ -14,6 +14,7 @@ import com.intellij.openapi.project.DumbService;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.projectRoots.JavaSdk;
 import com.intellij.openapi.projectRoots.Sdk;
+import com.intellij.openapi.roots.ProjectRootManager;
 import com.intellij.openapi.ui.Messages;
 import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
@@ -36,6 +37,7 @@ import org.ikasan.studio.core.migration.ModelMigration.Plan;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
 import org.ikasan.studio.core.persistence.json.StudioJson;
 import org.ikasan.studio.intellij.project.GeneratedProjectSynchronizer;
+import org.ikasan.studio.intellij.settings.IkasanStudioSettings;
 import org.ikasan.studio.ui.StudioBundle;
 import org.ikasan.studio.ui.UiContext;
 import org.jetbrains.idea.maven.project.MavenProjectsManager;
@@ -48,9 +50,18 @@ public final class MigrationController {
     private record Preview(String report, List<MigrationWorkspace.Change> changes, Module module, boolean canApply) { }
 
     public static void open(Project project, boolean restore) {
+        open(project, restore, false);
+    }
+
+    public static void openPackChange(Project project) {
+        open(project, false, true);
+    }
+
+    private static void open(Project project, boolean restore, boolean packChange) {
         if (project.isDisposed()) return;
         UiContext context = project.getService(UiContext.class);
-        String title = restore ? StudioBundle.message("dialog.RestorePreviousIkasanMigration") : StudioBundle.message("dialog.MigrateIkasanVersion");
+        String title = restore ? StudioBundle.message("dialog.RestorePreviousIkasanMigration")
+                : StudioBundle.message(packChange ? "dialog.ChangeMetaPack" : "dialog.MigrateIkasanVersion");
         boolean acquired = false;
         Path appliedSnapshot = null;
         try {
@@ -73,16 +84,26 @@ public final class MigrationController {
                 Module live = context.getIkasanModule();
                 if (live == null || !live.isInitialised()) throw new IllegalStateException(StudioBundle.message("message.ConfigureAndSaveTheModuleFirst"));
                 String current = live.getMetaVersion();
-                if (!ModelMigration.SUPPORTED_VERSIONS.contains(current)) throw new IllegalStateException(StudioBundle.message("message.SupportedMigrationPathsAreV339V416"));
-                String[] choices = ModelMigration.SUPPORTED_VERSIONS.stream().filter(v -> !v.equals(current)).toArray(String[]::new);
-                MigrationTargetDialog chooser = new MigrationTargetDialog(project, current, choices);
+                String[] choices;
+                if (packChange) {
+                    boolean allowSnapshots = IkasanStudioSettings.areSnapshotMetaPacksAllowed();
+                    choices = background(project, title, () -> ModelMigration.compatiblePackTargets(current, allowSnapshots).toArray(String[]::new));
+                    if (choices.length == 0) {
+                        Messages.showInfoMessage(project, StudioBundle.message("message.NoCompatibleMetaPacks", current), title);
+                        return;
+                    }
+                } else {
+                    if (!ModelMigration.SUPPORTED_VERSIONS.contains(current)) throw new IllegalStateException(StudioBundle.message("message.SupportedMigrationPathsAreV339V416"));
+                    choices = ModelMigration.SUPPORTED_VERSIONS.stream().filter(v -> !v.equals(current)).toArray(String[]::new);
+                }
+                MigrationTargetDialog chooser = new MigrationTargetDialog(project, current, choices, packChange);
                 if (!chooser.showAndGet()) return;
                 target = chooser.targetVersion();
                 updateImports = chooser.updateUserImports();
             }
             String selectedTarget = target;
             boolean selectedUpdateImports = updateImports;
-            Preview preview = background(project, "Preparing migration preview", () -> {
+            Preview preview = background(project, packChange ? title : "Preparing migration preview", () -> {
                 if (restore) {
                     Snapshot snapshot = MigrationWorkspace.latest(root);
                     List<Change> changes = MigrationWorkspace.prepareRestore(root, snapshot);
@@ -96,7 +117,7 @@ public final class MigrationController {
                         StudioJson.newObjectMapper().readTree(ModelTemplate.create(context.getIkasanModule())))) {
                     throw new IllegalStateException(StudioBundle.message("message.TheCanvasAndSavedModelDiffer"));
                 }
-                Plan plan = ModelMigration.analyse(source, selectedTarget);
+                Plan plan = packChange ? ModelMigration.analysePackChange(source, selectedTarget) : ModelMigration.analyse(source, selectedTarget);
                 if (!plan.canApply()) return new Preview(plan.report(), List.of(), null, false);
                 String sourcePom = Files.readString(root.resolve(pomPath));
                 Map<String,String> artifacts = MigrationArtifacts.render(root, plan, sourcePom);
@@ -123,13 +144,13 @@ public final class MigrationController {
             String snapshotId = MigrationWorkspace.newSnapshotId();
             String savedReport = MigrationWorkspace.reportWithSaveLocation(preview.report(),
                     root.resolve(MigrationWorkspace.HISTORY).resolve(snapshotId + ".json"));
-            MigrationPreviewDialog dialog = new MigrationPreviewDialog(project, title, savedReport, preview.changes(), preview.canApply(), requiredJava);
+            MigrationPreviewDialog dialog = new MigrationPreviewDialog(project, title, savedReport, preview.changes(), preview.canApply(), requiredJava, packChange);
             if (!dialog.showAndGet()) return;
             if (project.isDisposed()) return;
             Module migratedModule = Objects.requireNonNull(preview.module(), "Applicable migration must have a target module");
             checkUnsaved(project);
             Sdk selectedJdk = dialog.selectedJdk();
-            Path snapshot = background(project, "Applying Ikasan migration", () -> {
+            Path snapshot = background(project, packChange ? title : "Applying Ikasan migration", () -> {
                 if (selectedJdk == null || selectedJdk.getHomePath() == null
                         || !JavaSdk.getInstance().isValidSdkHome(selectedJdk.getHomePath())) {
                     throw new IllegalStateException(StudioBundle.message("message.TheSelectedJdkIsUnavailable", requiredJava));
@@ -137,9 +158,11 @@ public final class MigrationController {
                 return MigrationWorkspace.commit(root, preview.changes(), savedReport, snapshotId);
             });
             appliedSnapshot = snapshot;
-            MigrationJdk.apply(project, dialog.selectedJdk(), requiredJava);
+            if (!packChange || !Objects.equals(ProjectRootManager.getInstance(project).getProjectSdk(), selectedJdk)) {
+                MigrationJdk.apply(project, selectedJdk, requiredJava);
+            }
             context.setIkasanModule(migratedModule);
-            background(project, "Refreshing migrated project", () -> {
+            background(project, packChange ? title : "Refreshing migrated project", () -> {
                 VirtualFile base = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(root);
                 if (base != null) base.refresh(false, true);
                 return null;
@@ -173,7 +196,7 @@ public final class MigrationController {
                                             : errors == 0 ? StudioBundle.message("message.BuildPassed")
                                             : StudioBundle.message("message.BuildFailedWithNErrors", errors);
                                     NotificationGroupManager.getInstance().getNotificationGroup("Ikasan Studio")
-                                            .createNotification(StudioBundle.message("message.IkasanMigrationResult", result),
+                                            .createNotification(StudioBundle.message(packChange ? "message.MetaPackChangeBuildResult" : "message.IkasanMigrationResult", result),
                                                     StudioBundle.message("message.RecoverySnapshotRunApplicationTests", snapshot),
                                                     errors == 0 && !aborted ? NotificationType.INFORMATION : NotificationType.WARNING)
                                             .notify(project);
@@ -181,7 +204,7 @@ public final class MigrationController {
                             });
                         }));
             } else if (maven != null) maven.forceUpdateAllProjectsOrFindAllAvailablePomFiles();
-            Messages.showInfoMessage(project, StudioBundle.message("message.MigrationApplied", snapshot)
+            Messages.showInfoMessage(project, StudioBundle.message(packChange ? "message.MetaPackChangeApplied" : "message.MigrationApplied", snapshot)
                     + (dialog.shouldCompile() ? StudioBundle.message("message.ABuildWillRunAfterMavenImport") : ""), title);
         } catch (Exception failure) {
             LOG.warn("Ikasan migration could not complete", failure);

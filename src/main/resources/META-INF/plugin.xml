@@ -60,6 +60,8 @@
             <separator/>
             <action id="IkasanStudio.MigrateVersion"
                     class="org.ikasan.studio.intellij.migration.MigrateIkasanVersionAction"/>
+            <action id="IkasanStudio.ChangeMetaPack"
+                    class="org.ikasan.studio.intellij.migration.ChangeMetaPackAction"/>
             <action id="IkasanStudio.ExportModelDocuments"
                     class="org.ikasan.studio.intellij.project.ExportIkasanModelAction"/>
             <action id="IkasanStudio.ImportModuleWizard"

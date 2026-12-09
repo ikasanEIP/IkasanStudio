@@ -36,6 +36,14 @@ import org.ikasan.studio.core.metapack.loading.MetaPackStore.Candidate;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.Entry;
 import org.ikasan.studio.core.metapack.model.MetaPackManifest;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
+import org.ikasan.studio.core.model.ikasan.instance.Flow;
+import org.ikasan.studio.core.model.ikasan.instance.FlowElementFactory;
+import org.ikasan.studio.core.generator.ModelTemplate;
+import org.ikasan.studio.core.migration.ModelMigration;
+import org.ikasan.studio.core.migration.ModelMigration.Plan;
+import org.ikasan.studio.core.migration.MigrationArtifacts;
+import org.ikasan.studio.core.migration.MigrationWorkspace;
+import org.ikasan.studio.core.persistence.json.IkasanModelDocuments;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -243,29 +251,60 @@ class ExternalMetaPackTest {
         assertEquals(1, MetaPackStore.history(directory, "InterruptedPack").size());
     }
 
+    @Test
+    void previewsAndAppliesSameRuntimePackChangeWithoutLosingModelOrUserFiles() throws Exception {
+        Path directory = temporary.resolve("pack-switch");
+        MetaPackInstaller.install(customPack("CustomV5", false, "1.2.3", "V5.1.0", Variant.COMPLETE), directory, () -> { });
+        MetaPackInstaller.install(customPack("MissingProducerV5", false, "1.0.0", "V5.1.0", Variant.WITHOUT_PRODUCER), directory, () -> { });
+        MetaPackInstaller.install(customPack("ChangedContractV5", false, "1.0.0", "V5.1.0", Variant.CHANGED_VALIDATION), directory, () -> { });
+        Path workspace = Files.createDirectory(temporary.resolve("workspace"));
+        freshCall(directory, "verifyPackChange", new Class<?>[]{Path.class}, workspace);
+    }
+
     private Path customPack(String id, boolean broken) throws Exception {
         return customPack(id, broken, "0.1.0-SNAPSHOT");
     }
 
     private Path customPack(String id, boolean broken, String revision) throws Exception {
+        return customPack(id, broken, revision, "V4.1.6", Variant.COMPLETE);
+    }
+
+    private enum Variant { COMPLETE, WITHOUT_PRODUCER, CHANGED_VALIDATION }
+
+    private Path customPack(String id, boolean broken, String revision, String baseline, Variant variant) throws Exception {
         Path output = temporary.resolve(id + "-" + revision + "-source.jar");
-        URL resource = getClass().getClassLoader().getResource("studio/metapack/V4.1.6/metapack.json");
+        URL resource = getClass().getClassLoader().getResource("studio/metapack/" + baseline + "/metapack.json");
         JarURLConnection connection = (JarURLConnection) Objects.requireNonNull(resource).openConnection();
         connection.setUseCaches(false);
         try (JarFile input = connection.getJarFile(); JarOutputStream jar = new JarOutputStream(Files.newOutputStream(output))) {
             for (JarEntry entry : Collections.list(input.entries())) {
-                if (entry.isDirectory() || !entry.getName().startsWith("studio/metapack/V4.1.6/")) continue;
-                String name = entry.getName().replace("V4.1.6", id);
+                if (entry.isDirectory() || !entry.getName().startsWith("studio/metapack/" + baseline + "/")) continue;
+                if (variant == Variant.WITHOUT_PRODUCER && entry.getName().contains("/Producer/components/DevNullProducer/")) continue;
+                String name = entry.getName().replace(baseline, id);
                 jar.putNextEntry(new JarEntry(name)); // Deliberately omit all directory entries.
                 byte[] bytes;
                 try (InputStream stream = input.getInputStream(entry)) { bytes = stream.readAllBytes(); }
                 if (name.endsWith(".json")) bytes = new String(bytes, StandardCharsets.UTF_8)
-                        .replace("V4.1.6", id).getBytes(StandardCharsets.UTF_8);
+                        .replace("\"" + baseline + "\"", "\"" + id + "\"").getBytes(StandardCharsets.UTF_8);
                 if (name.endsWith("/metapack.json")) {
                     ObjectMapper mapper = new ObjectMapper();
                     ObjectNode manifest = (ObjectNode) mapper.readTree(bytes);
                     manifest.put("packVersion", revision);
+                    if ("V5.1.0".equals(baseline)) manifest.put("generatorApiVersion", 6);
                     bytes = mapper.writeValueAsBytes(manifest);
+                }
+                if ("V5.1.0".equals(baseline) && name.endsWith("/DevNullProducer/component-meta_en_GB.json")) {
+                    ObjectMapper mapper = new ObjectMapper();
+                    ObjectNode descriptor = (ObjectNode) mapper.readTree(bytes);
+                    descriptor.put("paletteGroup", "Example");
+                    bytes = mapper.writeValueAsBytes(descriptor);
+                }
+                if (variant == Variant.CHANGED_VALIDATION && name.endsWith("/EventGeneratingConsumer/component-meta_en_GB.json")) {
+                    ObjectMapper mapper = new ObjectMapper();
+                    ObjectNode descriptor = (ObjectNode) mapper.readTree(bytes);
+                    ((ObjectNode) descriptor.path("allowableProperties").path("endpointEventProvider"))
+                            .put("validation", "^[A-Z][A-Za-z]*$");
+                    bytes = mapper.writeValueAsBytes(descriptor);
                 }
                 if (broken && name.endsWith("applicationTemplate_en.ftl")) bytes = "<#if".getBytes(StandardCharsets.UTF_8);
                 jar.write(bytes);
@@ -290,9 +329,14 @@ class ExternalMetaPackTest {
         }
         urls.add(configuration.toUri().toURL());
         try (URLClassLoader session = new URLClassLoader(urls.toArray(URL[]::new), ClassLoader.getPlatformClassLoader())) {
+            Thread thread = Thread.currentThread();
+            ClassLoader original = thread.getContextClassLoader();
             try {
+                // FreeMarker's Java static models resolve against the context classloader.
+                thread.setContextClassLoader(session);
                 return Class.forName(RestartProbe.class.getName(), true, session).getMethod(method, parameters).invoke(null, args);
             } catch (InvocationTargetException e) { throw new AssertionError(e.getCause()); }
+            finally { thread.setContextClassLoader(original); }
         }
     }
 
@@ -306,7 +350,7 @@ class ExternalMetaPackTest {
 
     public static class RestartProbe {
         @SuppressWarnings("unused")
-        public static String installConflict(Path source, Path installed) throws Exception {
+        public static String installConflict(Path source, Path installed) {
             PackIdConflictException conflict = assertThrows(PackIdConflictException.class,
                     () -> MetaPackInstaller.install(source, installed, () -> { }));
             return conflict.kind().name();
@@ -329,6 +373,79 @@ class ExternalMetaPackTest {
                 assertTrue(failure.getMessage().contains("locked to revision")); return true;
             }
         }
+        @SuppressWarnings("unused")
+        public static void verifyPackChange(Path workspace) throws Exception {
+            List<String> targets = ModelMigration.compatiblePackTargets("V5.1.0", false);
+            assertEquals(List.of("ChangedContractV5", "CustomV5", "MissingProducerV5"), targets);
+            String id = "V5.1.0";
+            Flow flow = Flow.flowBuilder().metapackVersion(id).name("Example Flow").build();
+            flow.setConsumer(FlowElementFactory.createFlowElement(id,
+                    ComponentLibrary.getIkasanComponentByKeyMandatory(id, "Event Generating Consumer"), flow, flow.getFlowRoute(), "Input"));
+            flow.getFlowRoute().getFlowElements().add(FlowElementFactory.createFlowElement(id,
+                    ComponentLibrary.getIkasanComponentByKeyMandatory(id, "Dev Null Producer"), flow, flow.getFlowRoute(), "Output"));
+            Module module = Module.moduleBuilder().version(id).name("Example").applicationPackageName("org.example")
+                    .port("8080").h2PortNumber("8092").h2WebPortNumber("8093").flows(List.of(flow)).build();
+            String source = ModelTemplate.create(module);
+            ObjectMapper json = new ObjectMapper();
+            Plan forward = ModelMigration.analysePackChange(source, "CustomV5");
+            assertTrue(forward.canApply(), forward.report());
+            assertTrue(forward.packChange());
+            assertEquals(source, forward.sourceJson());
+            assertEquals("CustomV5", json.readTree(forward.targetJson()).path("studio").path("metaPack").asText());
+            assertEquals("1.2.3", json.readTree(forward.targetJson()).path("studio").path("metaPackRevision").asText());
+            assertEquals("5.1.0", json.readTree(forward.targetJson()).path("module").path("ikasanVersion").asText());
+            Plan back = ModelMigration.analysePackChange(forward.targetJson(), id);
+            assertTrue(back.canApply(), back.report());
+            assertEquals(IkasanModelDocuments.toLegacy(json.readTree(source)).path("flows"),
+                    IkasanModelDocuments.toLegacy(json.readTree(back.targetJson())).path("flows"));
+            assertFalse(ModelMigration.analysePackChange(source, "V4.1.6").canApply());
+            assertFalse(ModelMigration.analysePackChange(source, id).canApply());
+            Plan missing = ModelMigration.analysePackChange(source, "MissingProducerV5");
+            assertFalse(missing.canApply());
+            assertTrue(missing.report().contains("Dev Null Producer"), missing.report());
+            Plan changed = ModelMigration.analysePackChange(source, "ChangedContractV5");
+            assertFalse(changed.canApply());
+            assertTrue(changed.report().contains("endpointEventProvider"), changed.report());
+            assertFalse(ModelMigration.analyse(source, "CustomV5").canApply()); // runtime migration is still restricted
+            String pom = "<project><modelVersion>4.0.0</modelVersion><groupId>example</groupId><artifactId>demo</artifactId><version>1</version><properties><team.setting>keep</team.setting></properties></project>";
+            verifyPackChangeWorkspace(workspace, forward, pom, source, false);
+            Path nested = Files.createDirectory(workspace.resolve("nested"));
+            Files.createDirectories(nested.resolve("jar/generated"));
+            Files.createDirectories(nested.resolve("jar/user"));
+            Files.createDirectories(nested.resolve("distribution"));
+            Files.writeString(nested.resolve("jar/.ikasan-studio-application"), "");
+            Files.writeString(nested.resolve("pom.xml"), pom);
+            Files.writeString(nested.resolve("jar/generated/pom.xml"), pom);
+            Files.writeString(nested.resolve("jar/user/pom.xml"), pom);
+            Files.writeString(nested.resolve("distribution/pom.xml"), pom);
+            verifyPackChangeWorkspace(nested, forward, pom, source, true);
+        }
+
+        private static void verifyPackChangeWorkspace(Path workspace, Plan forward, String pom, String source, boolean nested) throws Exception {
+            ObjectMapper json = new ObjectMapper();
+            String prefix = nested ? "jar/" : "";
+            Map<String,String> artifacts = MigrationArtifacts.render(workspace, forward, pom);
+            assertTrue(artifacts.get(prefix + "pom.xml").contains("<version.ikasan>5.1.0</version.ikasan>"));
+            assertTrue(artifacts.get(prefix + "pom.xml").contains("<team.setting>keep</team.setting>"));
+            assertTrue(artifacts.keySet().stream().noneMatch(path -> path.startsWith(prefix + "user/")));
+            Path model = workspace.resolve(prefix + MigrationArtifacts.MODEL);
+            Files.createDirectories(model.getParent());
+            Files.writeString(model, source);
+            Files.writeString(workspace.resolve(prefix + "pom.xml"), pom);
+            Path user = workspace.resolve(prefix + "user/src/main/java/org/example/Keep.java");
+            Files.createDirectories(user.getParent());
+            Files.writeString(user, "package org.example; class Keep {}\n");
+            List<MigrationWorkspace.Change> changes = MigrationWorkspace.prepare(workspace, artifacts);
+            MigrationWorkspace.commit(workspace, changes, forward.report(), MigrationWorkspace.newSnapshotId());
+            assertEquals("CustomV5", json.readTree(Files.readString(model)).path("studio").path("metaPack").asText());
+            assertEquals("package org.example; class Keep {}\n", Files.readString(user));
+            List<MigrationWorkspace.Change> restore = MigrationWorkspace.prepareRestore(workspace, MigrationWorkspace.latest(workspace));
+            MigrationWorkspace.commit(workspace, restore, "Restore pack change", MigrationWorkspace.newSnapshotId());
+            assertEquals(source, Files.readString(model));
+            assertEquals(pom, Files.readString(workspace.resolve(prefix + "pom.xml")));
+            assertEquals("package org.example; class Keep {}\n", Files.readString(user));
+        }
+
         @SuppressWarnings("unused") // Invoked reflectively in an isolated session classloader above.
         public static void verify(String id, boolean rejected) throws Exception {
             if (rejected) {

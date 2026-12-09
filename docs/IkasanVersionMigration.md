@@ -4,6 +4,33 @@ Migration accepts both legacy flat Studio models and the [Ikasan document contai
 
 Studio can migrate a saved project between **V3.3.9 and V4.1.6 in either direction**. Use **Tools → Ikasan Studio → Migrate Ikasan Version…** (also available through Find Action). You can also right-click the module in the designer and choose **Migrate Ikasan Version…**. Configured modules show their version as read-only in Properties.
 
+## Change meta-pack without upgrading the runtime
+
+Use **Tools → Ikasan Studio → Change Meta-Pack…** (also available in Find Action and the module's
+canvas context menu) to switch between installed packs targeting the **exact same Ikasan runtime and
+Java version**. For example, a V5.1.0/JDK 25 project can switch to a compatible `SharedIkasan5` pack.
+This is distinct from upgrading Ikasan and from adopting a new revision of the same pack ID.
+
+1. Install the alternate pack through Manage Meta-Packs and restart IntelliJ. Save the source
+   project, finish pending property edits, stop the running module and commit or back up your files.
+2. Choose **Change Meta-Pack…** and select the target. Only available alternatives with the same
+   runtime/Java baseline are shown, respecting the snapshot runtime setting.
+3. Choose **Preview change**. Studio checks existing component identities, runtime bindings,
+   property contracts, defaults, exception actions and lossless model round-tripping. Missing or
+   incompatible used components block the operation; a similar display name is not enough.
+4. Review the proposed model (including its new pack revision lock), generated files and Maven POM
+   differences. Studio does not rewrite developer imports or implementations. The current matching
+   project JDK is preferred; choosing a different JDK also updates the relevant IDE settings.
+5. Choose **Apply change**. Studio creates the normal transactional recovery snapshot, updates the
+   model and palette, regenerates managed files and requests Maven import/build. Review, compile and
+   test the application; matching metadata is not proof of equivalent template/runtime behaviour.
+
+Use **Restore Previous Ikasan Migration…** to restore the original files from the recovery snapshot.
+Switching back by selecting the former pack is only possible if the current model uses components
+and configuration supported by it. Neither this workflow nor the existing runtime migration can
+move a V3/V4 project directly to V5 or an Ikasan 5 custom pack. That requires a separately supported
+runtime migration. The offline CLI migration choices remain V3.3.9 ↔ V4.1.6.
+
 ## Workflow
 
 1. Commit or back up the project and stop the running module. Save open project files and apply or discard pending Studio property edits. Wait for source generation and indexing to finish. The canvas must agree with the saved model.

@@ -145,7 +145,8 @@ class DesignerCanvasTest {
                 .filter(JMenuItem.class::isInstance).map(JMenuItem.class::cast).map(JMenuItem::getText).toList();
         assertThat(moduleLabels).contains(StudioBundle.message("button.ImportModelJson"),
                 StudioBundle.message("menu.SaveImage"), StudioBundle.message("label.Load"),
-                StudioBundle.message("action.IkasanStudio.MigrateVersion.text"));
+                StudioBundle.message("action.IkasanStudio.MigrateVersion.text"),
+                StudioBundle.message("action.IkasanStudio.ChangeMetaPack.text"));
 
         assertThat(moduleLabels).contains(StudioBundle.message("exclusions.action"));
         List<String> moduleOnlyLabels = moduleLabels.stream()

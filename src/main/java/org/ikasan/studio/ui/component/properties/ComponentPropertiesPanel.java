@@ -1463,7 +1463,7 @@ public class ComponentPropertiesPanel extends PropertiesPanel {
             ComboBox<Object> choice = componentPropertyEditRow.getInputField().getPropertyChoiceValueField();
             if (choice != null) {
                 choice.setEnabled(false);
-                choice.setToolTipText("Use Tools → Ikasan Studio → Migrate Ikasan Version… to review a version change.");
+                choice.setToolTipText(StudioBundle.message("tooltip.ConfiguredMetaPack"));
             }
             if (componentPropertyEditRow.getDefaultValueButton() != null) componentPropertyEditRow.getDefaultValueButton().setEnabled(false);
         }

@@ -14,27 +14,30 @@ import org.ikasan.studio.ui.StudioDialogWrapper;
 final class MigrationTargetDialog extends StudioDialogWrapper {
     private final JCheckBox updateImports = new JBCheckBox(StudioBundle.message("migration.updateUserImports"), true);
     private final String current;
+    private final boolean packChange;
     private final ComboBox<String> versions;
 
-    MigrationTargetDialog(Project project, String current, String[] targets) {
+    MigrationTargetDialog(Project project, String current, String[] targets, boolean packChange) {
         super(project);
         this.current = current;
+        this.packChange = packChange;
         versions = new ComboBox<>(targets);
-        setTitle(StudioBundle.message("dialog.MigrateIkasanVersion"));
-        setOKButtonText(StudioBundle.message("button.PreviewMigration"));
+        setTitle(StudioBundle.message(packChange ? "dialog.ChangeMetaPack" : "dialog.MigrateIkasanVersion"));
+        setOKButtonText(StudioBundle.message(packChange ? "button.PreviewMetaPackChange" : "button.PreviewMigration"));
         init();
     }
-    boolean updateUserImports() { return updateImports.isSelected(); }
+    boolean updateUserImports() { return !packChange && updateImports.isSelected(); }
     String targetVersion() { return (String) versions.getSelectedItem(); }
     @Override public JComponent getPreferredFocusedComponent() { return versions; }
     @Override protected JComponent createStudioContent() {
         JPanel panel = new JPanel(new BorderLayout(JBUI.scale(8), JBUI.scale(8)));
-        panel.add(new JBLabel(StudioBundle.message("label.CurrentVersion", current)), BorderLayout.NORTH);
-        JBLabel target = new JBLabel(StudioBundle.message("label.TargetIkasanVersion"));
+        panel.add(new JBLabel(StudioBundle.message(packChange ? "label.CurrentMetaPack" : "label.CurrentVersion", current)), BorderLayout.NORTH);
+        JBLabel target = new JBLabel(StudioBundle.message(packChange ? "label.TargetMetaPack" : "label.TargetIkasanVersion"));
         target.setLabelFor(versions);
         panel.add(target, BorderLayout.WEST);
         panel.add(versions, BorderLayout.CENTER);
-        panel.add(updateImports, BorderLayout.SOUTH);
+        if (packChange) panel.add(new JBLabel(StudioBundle.message("label.MetaPackChangeNotice")), BorderLayout.SOUTH);
+        else panel.add(updateImports, BorderLayout.SOUTH);
         return panel;
     }
 }

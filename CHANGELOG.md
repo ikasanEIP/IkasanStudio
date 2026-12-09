@@ -5,6 +5,8 @@ version's notes, or the Unreleased notes while that version is being prepared.
 
 ## [Unreleased]
 
+- Add Change Meta-Pack… for validated switches between installed packs targeting the same Ikasan runtime and Java baseline, including standard V5.1.0 to a compatible external V5 pack. Preview file changes, retain developer code and revision locks, and use normal migration recovery snapshots; cross-runtime migration scope remains unchanged.
+
 - Offer Restart IDE Now directly in Manage Meta-Packs whenever an installation, update or removal is pending; keep Close available so developers can defer restart.
 
 - Explain how to update an already installed external meta-pack instead of reinstalling it, distinguish activation-pending and bundled pack conflicts, and retain overwrite protection.
