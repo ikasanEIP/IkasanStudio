@@ -5,6 +5,8 @@ version's notes, or the Unreleased notes while that version is being prepared.
 
 ## [Unreleased]
 
+- Bundle Markdown guides for 32 core components and model elements in each official pack, preserving concise inline guidance and detailed usage examples. Advance V3/V4 to 0.1.3-SNAPSHOT and V5.1.0 to 1.0.11 (generator API 7); existing revision-locked projects require explicit adoption. Runtime dependencies and generation templates are unchanged.
+
 - Support optional pack-local Markdown component documentation (generator API 7), with read-only editor tabs, tables, highlighted code, local images, search and copy. Keep existing short descriptions and older packs compatible.
 
 - Organise the Ikasan Studio Tools menu into Import & Export, Testing, Versions & Meta-Packs, AI Assistance, Model Tools and Diagnostics. Keep Open and Set up directly accessible and preserve action IDs and shortcuts. Update navigation guidance.

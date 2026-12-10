@@ -1,6 +1,7 @@
 package org.ikasan.studio.ui.component.properties;
 
 import com.intellij.ide.BrowserUtil;
+import com.intellij.icons.AllIcons;
 import com.intellij.openapi.project.Project;
 import com.intellij.ui.components.ActionLink;
 import org.ikasan.studio.core.metapack.model.ComponentMeta;
@@ -41,9 +42,14 @@ public class HtmlScrollingDisplayPanel extends JBPanel {
             JLabel descriptionLabel = new JLabel(title);
             descriptionLabel.setFont(new Font(getFont().getFontName(), Font.BOLD, getFont().getSize()));
             descriptionLabel.setForeground(Styling.IKASAN_ORANGE);
-            descriptionLabel.setHorizontalAlignment(SwingConstants.CENTER);
+            descriptionLabel.setHorizontalAlignment(SwingConstants.LEADING);
             helpDescriptionHeaderPanel.add(descriptionLabel, BorderLayout.CENTER);
         }
+        // The primary in-IDE help action should stand out from the external web reference.
+        documentationLink.setFont(documentationLink.getFont().deriveFont(Font.BOLD));
+        documentationLink.setIcon(AllIcons.Actions.Help);
+        documentationLink.setIconTextGap(JBUI.scale(4));
+        documentationLink.setToolTipText(StudioBundle.message("componentDoc.OpenTooltip"));
         documentationLink.setVisible(false);
         documentationLink.addActionListener(event -> openDocumentation.run());
         helpDescriptionHeaderPanel.add(documentationLink, BorderLayout.EAST);
@@ -53,7 +59,7 @@ public class HtmlScrollingDisplayPanel extends JBPanel {
         paletteHelpTextArea.setBorder(null);
         paletteHelpTextArea.setContentType("text/html");
         // This panel is display-only (never meant to accept typed edits) - non-editable is also required for
-        // Swing to fire HyperlinkEvents at all, which is what makes a "More info" link (see
+        // Swing to fire HyperlinkEvents at all, which is what makes a "Web link" (see
         // StudioUIUtils#buildMoreInfoLinkHtml) actually clickable rather than just blue, underlined text.
         paletteHelpTextArea.setEditable(false);
         paletteHelpTextArea.addHyperlinkListener(event -> {

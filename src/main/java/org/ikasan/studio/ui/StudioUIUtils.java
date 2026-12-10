@@ -157,7 +157,7 @@ public class StudioUIUtils {
     }
 
     /**
-     * A "More info" link to a component's webHelpURL, shown at the end of its help text (see
+     * A "Web link" to a component's webHelpURL, shown at the end of its help text (see
      * ComponentPropertiesPanel#getDisplayedHelpTextForSelectedComponent / IkasanPaletteElementViewHandler#
      * getHelpText). Requires the containing panel to be non-editable with a HyperlinkListener wired up (see
      * HtmlScrollingDisplayPanel) - Swing only fires hyperlink events under those conditions, otherwise this
@@ -170,7 +170,9 @@ public class StudioUIUtils {
         if (webHelpURL == null || webHelpURL.isBlank()) {
             return null;
         }
-        return "<p><a href=\"" + escapeHtml(webHelpURL) + "\">More info</a></p>";
+        return "<p><a href=\"" + escapeHtml(webHelpURL) + "\" title=\""
+                + StudioBundle.message("componentDoc.WebLinkTooltip") + "\">"
+                + StudioBundle.message("componentDoc.WebLink") + "</a></p>";
     }
 
     /** Preserve legacy web help, but do not offer the default relative Readme link for API 7 documentation. */

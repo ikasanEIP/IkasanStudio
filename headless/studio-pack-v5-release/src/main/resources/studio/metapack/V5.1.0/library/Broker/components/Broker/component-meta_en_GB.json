@@ -1,5 +1,6 @@
 {
   "name": "Broker",
+  "documentation": "Readme.md",
   "flowBuilderMethod": "broker",
   "generatesUserImplementedClass": "true",
   "helpText_comment": "No component-specific helpText - this component's own description would be identical to the type-level one (see ../component-type-meta_en_GB.json), so it falls through to that instead of duplicating it.",

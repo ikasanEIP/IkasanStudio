@@ -23,7 +23,7 @@ to both repositories is required for the first build.
 
 `example-runtime` contains SampleTextConverter, UppercaseConverter and LoggingProducer.
 `example-pack` contains descriptors, icons, manifest and contract tests. Its build unpacks
-the pinned `studio-pack-v4:0.1.2-SNAPSHOT` baseline, then adds the example resources under
+the pinned `studio-pack-v4:0.1.3-SNAPSHOT` baseline, then adds the example resources under
 its own ID. This is build-time composition: the output JAR contains the complete pack;
 Studio has no runtime inheritance or overlay mechanism. Templates are copied without
 filtering, preserving FreeMarker syntax. No Java classes or runtime dependencies are
@@ -50,7 +50,7 @@ later delivery in the same application, then explicitly stop the flow.
 
 1. Run `mvn install` so generated applications can resolve `example-runtime` locally.
 2. Use **Tools → Ikasan Studio → Versions & Meta-Packs → Manage Meta-Packs… → Install from JAR…** and select
-   `example-pack/target/example-pack-0.1.0-SNAPSHOT.jar`. Restart the IDE.
+   `example-pack/target/example-pack-0.1.1-SNAPSHOT.jar`. Restart the IDE.
 3. Create a Studio application with the separate Studio project archetype and select
    `ExampleIkasan4`. Recreate the sample flow above or use the generated sample model
    as its `generated/src/main/model/model.json` before opening Studio.
@@ -75,7 +75,7 @@ are development bootstrap versions, not immutable releases. Record the Studio co
 and exact baseline revision when releasing your pack; publish your runtime library
 alongside it. Keep developer implementation classes out of the resource-only pack.
 
-The example manifest declares generator API **5**, matching the copied V4 baseline.
+The example manifest declares generator API **7**, matching the copied V4 baseline.
 When adopting a newer baseline, review its generator API requirement as well as its
 templates and descriptors. The contract tests reject an example declaration below
 the copied baseline, even if a particular sample flow does not use every new feature.

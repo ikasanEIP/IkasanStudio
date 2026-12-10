@@ -1,5 +1,6 @@
 {
   "name": "Module",
+  "documentation": "Readme.md",
   "helpText": "",
   "componentType": "org.ikasan.spec.module.Module",
   "generatesUserImplementedClass": true,
@@ -65,7 +66,7 @@
     },
     "protocol": {
       "propertyName": "protocol",
-      "helpText": "<p>This is typically left as default / unset.</p><p>The protocol attribute on a Module is the HTTP scheme used to reach the module’s REST endpoint — i.e., “http” or “https”.</p><p>Together with host, port, and context, it forms the full base URL of the module so that the Ikasan Dashboard and other services know how to communicate with it.</p><p>How it gets set (in ModuleBuilder):</p><ol type=\"1\"><li>First checks the Spring property public.service.protocol (useful when behind a reverse proxy/load balancer that terminates TLS).</li><li>Falls back to server.protocol (Spring Boot’s own SSL setting).</li><li>Defaults to “http” if neither is set.</li></ol><p>So in practice, if your module is deployed behind HTTPS you’d set:</p><p>public.service.protocol=https</p><p>and the module will advertise itself as HTTPS to the Dashboard, even if the internal Spring Boot server is still plain HTTP.</p>",
+      "helpText": "HTTP scheme advertised by the module (http or https). Normally leave unset; public.service.protocol can advertise HTTPS behind a TLS-terminating proxy.",
       "defaultValue": "https"
     },
     "useEmbeddedH2": {

@@ -5,7 +5,7 @@ the maintained Maven example and the Studio changes it depends on. Generated ZIP
 repositories, logs and reports live under ignored target-specific `build/metapack-authoring-kit*/` directories.
 Do not add private shared-component sources, JARs, descriptors, configuration or credentials here.
 
-For GitHub-only transfer to a restricted VDI, use the V5 download in
+For GitHub-only transfer to a restricted VDI, use the captured API 6 V5 download in
 [`downloads/metapack-authoring-kit-v5/`](../../downloads/metapack-authoring-kit-v5/README.md), or the
 legacy V4 two-ZIP bundle in
 [`downloads/metapack-authoring-kit/`](../../downloads/metapack-authoring-kit/README.md).
@@ -18,7 +18,7 @@ Two independent targets are supported:
 | Target | Runtime / generated application JDK | Authoring JDK | Starter |
 | --- | --- | --- | --- |
 | `--target v4` (default) | Ikasan 4.1.6 / JDK 17 | 17 | `SharedIkasan4`, maintained Maven example |
-| `--target v5` | Ikasan 5.1.0 / JDK 25 LTS | 17 | `VdiExampleIkasan5`, API 6; current official V5 baseline and independent Maven test host |
+| `--target v5` | Ikasan 5.1.0 / JDK 25 LTS | 17 | `VdiExampleIkasan5`, API 7; current official V5 baseline and independent Maven test host |
 
 Both are complete resource packs. The examples are public teaching components, **not** implementations
 of any organisation's shared library. V5 demonstrates `paletteGroup` by tagging the standard Dev Null
@@ -50,7 +50,7 @@ applicable; included JAR notices are retained. Check organisational approval for
 
 The builder then runs the consumer verifier **offline**, including pack contracts and packaged-JAR
 installer validation. V4 also compiles generated Java; V5 verifies model/flow/scaffold rendering,
-API 6 grouping and separate-JVM install/restart discovery. V5 also proves the public repository
+API 6 grouping, API 7 bundled documentation and separate-JVM install/restart discovery. V5 also proves the public repository
 works offline with an alternate Maven settings mirror ID. JDK 25 application compilation and runtime
 acceptance are separate checks; the V5 kit includes authoring dependencies, not the full runtime dependency graph. Failure leaves diagnostics under the target-specific build directory;
 it does not produce a successful final archive. Existing output directories cause a refusal rather

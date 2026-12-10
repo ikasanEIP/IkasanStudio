@@ -1,5 +1,6 @@
 {
   "name": "Exception Resolver",
+  "documentation": "Readme.md",
   "helpText": "",
   "webHelpURL": "https://github.com/ikasanEIP/ikasan/blob/ikasaneip-3.3.9/ikasaneip/hospital/Readme.md",
   "implementingClass" : "org.ikasan.exceptionResolver.MatchingExceptionResolver",

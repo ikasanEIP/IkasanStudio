@@ -2,12 +2,16 @@
 
 Meta-pack authors can ship full component documentation alongside the component descriptor.
 Studio keeps the short description and property guidance visible while designing a flow.
-For a documented component, **Component documentation…** in the palette description,
-properties description or canvas context menu opens a separate read-only editor tab.
+For a documented component, **Full description…** in the palette Summary,
+properties Summary or canvas context menu opens a separate read-only editor tab.
 
 The tab supports Markdown headings, lists, tables, fenced code (with syntax highlighting
 for recognised languages), local images, links, text selection/copy and search. It works
 offline and does not create files in the application project.
+
+## Bundled reference examples
+
+All three official packs include guides for 32 core components and model elements. Start with Generic Consumer, Scheduled Consumer, Default List Splitter, Converter or Spring JMS Consumer to see the pattern. Read their component-local `Readme.md` files and descriptors in the selected pack. The guides preserve version-specific guidance (including the V3 logging limitation and JMS/JAXB namespace). Compact descriptions and critical warnings remain in the properties panel.
 
 ## Authoring contract
 

@@ -3,7 +3,7 @@
 ## 1. Establish the baseline
 
 Run the unmodified verifier first. Record build-receipt.json, the SHA-256 and the installed Studio
-build. The public example targets Ikasan 5.1.0/JDK 25 (authoring JDK 17, generator API 6). Confirm the shared library actually targets
+build. The public example targets Ikasan 5.1.0/JDK 25 (authoring JDK 17, generator API 7). Confirm the shared library actually targets
 that release. Choose a stable internal pack ID/coordinates before creating real Studio projects.
 Keep upstream baseline revision and intentional changes in an internal BASELINE.md.
 
@@ -32,7 +32,7 @@ runtime adapter. Never change the base builder name and assume that creates the 
 
 Add the actual private library dependency to the generated application's descriptor and the authoring
 project's test classpath. Configure its version/BOM handling explicitly. Choose private coordinates if starting a new pack; keep an existing private pack ID stable. Tag actual
-shared descriptors with `"paletteGroup": "Shared"`; the manifest must declare API 6 or higher.
+shared descriptors with `"paletteGroup": "Shared"`; the manifest must declare API 7 or higher.
 
 Run verify.py --build-only. It still runs offline. A newly introduced library or Maven plugin requires
 explicit approved provisioning into work/maven-repository. Do not weaken tests or change expected

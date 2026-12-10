@@ -25,7 +25,7 @@ public class ComponentPropertiesTabPanel extends JBPanel {
     final JBSplitter paletteSplitPane;
 
     ComponentPropertiesPanel componentPropertiesPanel;
-    HtmlScrollingDisplayPanel htmlScrollingDisplayPanel = new HtmlScrollingDisplayPanel(StudioBundle.message("dialog.Description"), null);
+    HtmlScrollingDisplayPanel htmlScrollingDisplayPanel = new HtmlScrollingDisplayPanel(StudioBundle.message("componentDoc.Summary"), null);
     public ComponentPropertiesTabPanel(ComponentPropertiesPanel componentPropertiesPanel) {
         super();
         this.componentPropertiesPanel = componentPropertiesPanel;

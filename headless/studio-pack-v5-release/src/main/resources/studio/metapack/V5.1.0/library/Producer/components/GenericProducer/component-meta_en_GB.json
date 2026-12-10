@@ -1,5 +1,6 @@
 {
   "name": "Generic Producer",
+  "documentation": "Readme.md",
   "generatesUserImplementedClass": "true",
   "helpText": "<p>This generic variant uses the component interface and requires you to supply its concrete implementation, for example a subclassed Ikasan component or a reusable framework component.</p>",
   "webHelpURL": "https://github.com/ikasanEIP/ikasan/blob/ikasaneip-5.1.0/ikasaneip/component/Readme.md",

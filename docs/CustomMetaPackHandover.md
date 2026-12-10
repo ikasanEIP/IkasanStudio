@@ -44,7 +44,7 @@ instructions and reproducible builder are committed under `tools/metapack-author
 The current generator supports API 7 for [component documentation](ComponentDocumentation.md). The following captured kit remains an API 6 baseline; republish the current headless generator and test-kit for API 7 pack authoring.
 
 A separate [Ikasan 5.1.0/API 6 authoring kit](../downloads/metapack-authoring-kit-v5/README.md)
-is available via `build_kit.py --target v5`. It includes the current V5 baseline, public example
+is available as a captured download. The maintained `build_kit.py --target v5` now builds an API 7 kit using the current V5 baseline, public example
 `VdiExampleIkasan5`, JDK 17 authoring dependencies, engine and test-kit binaries/sources, schemas,
 palette grouping example and a matching development plugin. Its verifier proves offline authoring,
 model/flow rendering and separate-JVM install/restart discovery, including a separately tested

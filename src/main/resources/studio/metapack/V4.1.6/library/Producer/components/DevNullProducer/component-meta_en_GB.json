@@ -2,6 +2,7 @@
   "runtimeImplementingClass": "org.ikasan.component.endpoint.util.producer.DevNull",
   "flowTestObservationOnly": true,
   "name": "Dev Null Producer",
+  "documentation": "Readme.md",
   "helpText": "<p>Discards every payload without further processing.</p>",
   "webHelpURL": "https://github.com/ikasanEIP/ikasan/blob/ikasaneip-4.1.6/ikasaneip/component/Readme.md",
   "builderFactory" : "org.ikasan.builder.BuilderFactory",

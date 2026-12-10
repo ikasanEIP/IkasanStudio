@@ -12,7 +12,7 @@ The Maven reactor retains these public example coordinates until you choose your
 
 - `org.example.metapack:example-metapack:0.1.0-SNAPSHOT` — reactor.
 - `org.example.metapack:example-runtime:0.1.0-SNAPSHOT` — public teaching implementations.
-- `org.example.metapack:example-pack:0.1.0-SNAPSHOT` — complete resource-only SharedIkasan4 pack.
+- `org.example.metapack:example-pack:0.1.1-SNAPSHOT` — complete resource-only SharedIkasan4 pack.
 
 The scheduled sample flow is Every five seconds → Example Sample Text Converter → Example Uppercase
 Converter → Example Logging Producer. Its model is generated at `example-pack/target/samples/model.json`.

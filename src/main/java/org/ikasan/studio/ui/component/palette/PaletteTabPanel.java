@@ -64,7 +64,7 @@ public class PaletteTabPanel extends JBPanel {
     final JBSplitter paletteSplitPane;
     @SuppressWarnings("rawtypes")
     JBPanel paletteBodyPanel;
-    HtmlScrollingDisplayPanel htmlScrollingDisplayPanel = new HtmlScrollingDisplayPanel(StudioBundle.message("dialog.Description"), null);
+    HtmlScrollingDisplayPanel htmlScrollingDisplayPanel = new HtmlScrollingDisplayPanel(StudioBundle.message("componentDoc.Summary"), null);
 
 
     /**

@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.List;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.ikasan.studio.core.metapack.ComponentLibrary;
+import org.ikasan.studio.core.metapack.loading.ComponentDocumentation;
 import org.ikasan.studio.core.metapack.model.MetaPackManifest;
 import org.ikasan.studio.core.model.ikasan.instance.Flow;
 import org.ikasan.studio.core.model.ikasan.instance.FlowElementFactory;
@@ -36,15 +37,20 @@ class PackContractTest extends MetaPackContract {
                 document.getElementsByTagName("version").item(0).getTextContent());
     }
 
-    @Test void loadsIndependentlyWithApiSixAndReleasedRuntime() throws Exception {
+    @Test void loadsIndependentlyWithApiSevenAndReleasedRuntime() throws Exception {
         assertEquals(List.of(packId()), ComponentLibrary.getMetapackList(false));
         MetaPackManifest manifest = ComponentLibrary.getMetaPackManifest(packId());
         assertEquals(2, manifest.schemaVersion());
-        assertEquals(6, manifest.generatorApiVersion());
+        assertEquals(7, manifest.generatorApiVersion());
         assertEquals("5.1.0", manifest.ikasanVersion());
         assertEquals("25", manifest.javaVersion());
         assertThrows(ClassNotFoundException.class,
                 () -> Class.forName("com.intellij.openapi.application.ApplicationManager"));
+    }
+
+    @Test void copiedComponentDocumentationIsAvailable() throws Exception {
+        assertTrue(ComponentDocumentation.load(packId(), ComponentLibrary.getIkasanComponentByKeyMandatory(
+                packId(), "Default List Splitter")).markdown().contains("| Same list | 3 | CC |"));
     }
 
     @Test void paletteGroupIsReadWithoutChangingCoreComponents() throws Exception {

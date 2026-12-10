@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import javax.swing.JEditorPane;
 import org.ikasan.studio.core.metapack.ComponentLibrary;
+import org.ikasan.studio.core.metapack.loading.ComponentDocumentation;
 import org.ikasan.studio.core.metapack.loading.ComponentDocumentation.Document;
 import org.ikasan.studio.core.metapack.model.ComponentMeta;
 import org.ikasan.studio.ui.component.properties.HtmlScrollingDisplayPanel;
@@ -79,12 +80,32 @@ public class ComponentDocumentationHeavyTest extends HeavyPlatformTestCase {
         } finally { manager.closeFile(file); }
     }
 
+    public void testBundledGuidesRenderTablesAndHighlightedCode() throws Exception {
+        for (String version : List.of("V3.3.9", "V4.1.6", "V5.1.0")) {
+            ComponentMeta meta = ComponentLibrary.getIkasanComponentByKeyMandatory(version, "Default List Splitter");
+            assertTrue(ComponentDocumentationViewer.available(meta));
+            Document document = ComponentDocumentation.load(version, meta);
+            DocumentationHtml.Rendered rendered = DocumentationHtml.render(document, EditorColorsManager.getInstance().getGlobalScheme());
+            assertTrue(rendered.html().contains("<table"));
+            assertTrue(rendered.html().contains("CC"));
+            ComponentMeta converter = ComponentLibrary.getIkasanComponentByKeyMandatory(version, "Converter");
+            DocumentationHtml.Rendered code = DocumentationHtml.render(ComponentDocumentation.load(version, converter),
+                    EditorColorsManager.getInstance().getGlobalScheme());
+            assertTrue(code.html().contains("<pre>"));
+            assertTrue(code.html().contains("style=\"color:#"));
+        }
+    }
+
     public void testDescriptionLinkTracksCurrentComponent() {
-        HtmlScrollingDisplayPanel panel = new HtmlScrollingDisplayPanel("Description", null);
+        HtmlScrollingDisplayPanel panel = new HtmlScrollingDisplayPanel("Summary", null);
         List<ActionLink> links = new ArrayList<>();
         findLinks(panel, links);
         assertEquals(1, links.size());
         assertFalse(links.get(0).isVisible());
+        assertEquals("Full description…", links.get(0).getText());
+        assertTrue(links.get(0).getFont().isBold());
+        assertNotNull(links.get(0).getIcon());
+        assertTrue(links.get(0).getToolTipText().contains("editor tab"));
         panel.setComponentDocumentation(getProject(), ComponentMeta.builder().name("Documented").documentation("Readme.md").build());
         assertTrue(links.get(0).isVisible());
         panel.setComponentDocumentation(getProject(), ComponentMeta.builder().name("No documentation").build());

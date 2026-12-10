@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PackArchiveIT {
     @Test void packagedArtifactIsAcceptedByTheStudioInstaller() throws Exception {
-        Path jar = Path.of("target/example-pack-0.1.0-SNAPSHOT.jar");
+        Path jar = Path.of("target/example-pack-0.1.1-SNAPSHOT.jar");
         assertEquals("ExampleIkasan4", MetaPackInstaller.validate(MetaPackArchive.open(jar)).id());
         try (JarFile archive = new JarFile(jar.toFile())) {
             assertFalse(archive.stream().anyMatch(entry -> entry.getName().endsWith(".class")));

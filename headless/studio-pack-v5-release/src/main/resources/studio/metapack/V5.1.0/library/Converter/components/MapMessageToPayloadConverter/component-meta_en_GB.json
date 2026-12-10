@@ -1,6 +1,7 @@
 {
   "name": "JMS Map Message To Payload Converter",
-  "helpText": "<p>Converts a JMS MapMessage into an FTP/SFTP Payload. This accepts a JMS message, not a plain Java Map. Content may be String (encoded with the runtime JVM default charset) or byte[] (preserved unchanged); missing or other content types fail conversion. By default content is read from content, and both payload ID and filename from fileName. Configure the ID field as id when using a sender that provides that key. Also reads referencePayload and relativePath; arbitrary message fields are not copied.</p>",
+  "documentation": "Readme.md",
+  "helpText": "<p>Converts a JMS MapMessage (not a plain Java Map) into a file-transfer Payload. Configure the content, ID and filename keys.</p>",
   "webHelpURL": "https://github.com/ikasanEIP/ikasan/blob/ikasaneip-5.1.0/ikasaneip/component/converter/src/main/java/org/ikasan/component/converter/filetransfer/MapMessageToPayloadConverter.java",
   "implementingClass": "org.ikasan.component.converter.filetransfer.MapMessageToPayloadConverter",
   "useImplementingClassInFactory": true,

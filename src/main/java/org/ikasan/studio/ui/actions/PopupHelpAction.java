@@ -49,7 +49,7 @@ public class PopupHelpAction implements ActionListener {
                 htmlScrollingDisplayPanel.setText(helpText);
                 htmlScrollingDisplayPanel.setComponentDocumentation(project, ikasanBasicElement.getComponentMeta());
                 JBPopupFactory.getInstance().createComponentPopupBuilder(htmlScrollingDisplayPanel, htmlScrollingDisplayPanel)
-                        .setTitle(StudioBundle.message("dialog.Description"))
+                        .setTitle(StudioBundle.message("componentDoc.Summary"))
                         .setResizable(true)
                         .setMovable(true)
                         .createPopup()

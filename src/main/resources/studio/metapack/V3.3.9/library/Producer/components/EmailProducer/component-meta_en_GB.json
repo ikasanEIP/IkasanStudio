@@ -5,6 +5,7 @@
   "flowTestRecipientProperties": [["toRecipient", "toRecipients"], ["ccRecipient", "ccRecipients"], ["bccRecipient", "bccRecipients"]],
   "runtimeConfigurationProperties": ["toRecipients", "ccRecipients", "bccRecipients", "extendedMailSessionProperties", "emailBody", "emailFormat", "mailSmtpHost", "mailSmtpPort", "mailSmtpUser", "mailSmtpClass", "user", "mailPopHost", "mailPopPort", "mailPopUser", "mailPopClass", "mailStoreProtocol", "mailDebug", "mailMimeAddressStrict", "hasAttachment", "mailhost", "mailPassword", "mailRuntimeEnvironment", "mailSubject", "from", "transportProtocol"],
   "name": "Email Producer",
+  "documentation": "Readme.md",
   "supportsTestMailServer": true,
   "builderFactory": "org.ikasan.builder.BuilderFactory",
   "flowBuilderMethod": "producer",

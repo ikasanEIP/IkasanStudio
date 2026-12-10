@@ -253,7 +253,8 @@ public class SUISUtilsTest {
     public void test_buildMoreInfoLinkHtml_renders_a_link_to_the_given_url() {
         String actual = StudioUIUtils.buildMoreInfoLinkHtml("https://example.com/help");
         assertThat(actual.contains("href=\"https://example.com/help\""), is(true));
-        assertThat(actual.contains("More info"), is(true));
+        assertThat(actual.contains(">Web link</a>"), is(true));
+        assertThat(actual.contains("Open the component reference in your web browser."), is(true));
     }
 
     @Test

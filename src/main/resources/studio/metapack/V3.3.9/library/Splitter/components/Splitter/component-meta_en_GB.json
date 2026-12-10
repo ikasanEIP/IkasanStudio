@@ -1,5 +1,6 @@
 {
   "name": "Splitter",
+  "documentation": "Readme.md",
   "generatesUserImplementedClass": "true",
   "flowBuilderMethod": "splitter",
   "helpText": "<p>Implement the split operation from <code>fromType</code> to multiple <code>toType</code> payloads.</p><p>The splitter must return at least one payload. A null or empty list causes the flow to fail at runtime.</p>",

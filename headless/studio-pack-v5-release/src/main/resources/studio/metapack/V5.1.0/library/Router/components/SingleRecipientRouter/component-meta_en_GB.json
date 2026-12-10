@@ -1,5 +1,6 @@
 {
   "name": "Single Recipient Router",
+  "documentation": "Readme.md",
   "componentType": "org.ikasan.spec.component.routing.SingleRecipientRouter",
   "helpText": "<p>Use this router to select at most one route, such as routeA or routeB, but not both.</p><p>Configure at least two route names; with only one, there is no choice to make.</p>",
   "webHelpURL": "https://github.com/ikasanEIP/ikasan/blob/ikasaneip-5.1.0/ikasaneip/component/Readme.md",

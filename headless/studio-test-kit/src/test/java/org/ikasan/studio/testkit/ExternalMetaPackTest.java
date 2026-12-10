@@ -311,6 +311,15 @@ class ExternalMetaPackTest {
                             variant == Variant.DOCUMENTED || variant == Variant.MISSING_DOCUMENT || variant == Variant.INVALID_DOCUMENT_PATH ? 7 : 6);
                     bytes = mapper.writeValueAsBytes(manifest);
                 }
+                // Keep the API 6 fixture genuinely legacy even when the source baseline is API 7.
+                if ("V5.1.0".equals(baseline) && name.endsWith("/component-meta_en_GB.json")
+                        && variant != Variant.DOCUMENTED && variant != Variant.MISSING_DOCUMENT
+                        && variant != Variant.INVALID_DOCUMENT_PATH) {
+                    ObjectMapper mapper = new ObjectMapper();
+                    ObjectNode descriptor = (ObjectNode) mapper.readTree(bytes);
+                    descriptor.remove("documentation");
+                    bytes = mapper.writeValueAsBytes(descriptor);
+                }
                 if ("V5.1.0".equals(baseline) && name.endsWith("/DevNullProducer/component-meta_en_GB.json")) {
                     ObjectMapper mapper = new ObjectMapper();
                     ObjectNode descriptor = (ObjectNode) mapper.readTree(bytes);

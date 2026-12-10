@@ -1,5 +1,6 @@
 {
   "name": "Email Converter",
+  "documentation": "Readme.md",
   "flowBuilderMethod": "converter",
   "generatesUserImplementedClass": "true",
   "helpText": "<p>Builds the <code>org.ikasan.component.endpoint.email.producer.EmailPayload</code> required by an <strong>Email Producer</strong>, including the email body and any attachments. Place an Email Producer immediately downstream.</p>",

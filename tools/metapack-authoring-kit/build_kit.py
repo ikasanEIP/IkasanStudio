@@ -22,7 +22,7 @@ SOURCE = Path(__file__).resolve().parent
 ARTIFACTS = ("studio-generator", "studio-test-kit", "studio-pack-v4")
 V5_ARTIFACTS = ("studio-generator", "studio-test-kit", "studio-pack-v5-release")
 V5_ID = "VdiExampleIkasan5"
-V5_REVISION = "1.0.0"
+V5_REVISION = "1.0.1"
 V5_JAR = "vdi-ikasan5-metapack-" + V5_REVISION + ".jar"
 NS = "{http://maven.apache.org/POM/4.0.0}"
 # Pin lifecycle plugins too: Maven releases have different lifecycle defaults.
@@ -93,9 +93,9 @@ def prepare_v5_starter(destination):
     manifest_path = pack / "metapack.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     baseline_revision = manifest["packVersion"]
-    if manifest["generatorApiVersion"] > 6:
+    if manifest["generatorApiVersion"] > 7:
         raise ValueError("Review the V5 kit contract against the new official baseline API before rebuilding")
-    manifest.update(id=V5_ID, packVersion=V5_REVISION, generatorApiVersion=6)
+    manifest.update(id=V5_ID, packVersion=V5_REVISION, generatorApiVersion=7)
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     # One public standard component demonstrates grouping; no shared-library implementation is added.
     descriptor = pack / "library/Producer/components/DevNullProducer/component-meta_en_GB.json"
@@ -290,7 +290,7 @@ def main():
     copy_public_tree(kit / ".github", kit / "starter/.github")
     docs = kit / "reference"
     docs.mkdir()
-    for name in ("CustomMetaPackHandover.md", "IndependentMetaPackArtifacts.md", "IkasanRuntimeJson.md", "TestingEngineAndMetaPacks.md"):
+    for name in ("CustomMetaPackHandover.md", "IndependentMetaPackArtifacts.md", "IkasanRuntimeJson.md", "TestingEngineAndMetaPacks.md", "ComponentDocumentation.md"):
         shutil.copy2(ROOT / "docs" / name, docs / name)
     example = "ikasan5-metapack" if v5 else "example-metapack"
     shutil.copy2(ROOT / "ikasan-studio-ancillary" / example / "README.md", docs / "ExampleMetaPack.md")
@@ -330,7 +330,7 @@ def main():
         shutil.copy2(kit / "starter/target" / V5_JAR, samples / V5_JAR)
         shutil.copy2(kit / "starter/target/demo-render/model.json", samples / "model.json")
     else:
-        shutil.copy2(kit / "starter/example-pack/target/example-pack-0.1.0-SNAPSHOT.jar", samples / "shared-ikasan4-example-pack.jar")
+        shutil.copy2(kit / "starter/example-pack/target/example-pack-0.1.1-SNAPSHOT.jar", samples / "shared-ikasan4-example-pack.jar")
         shutil.copy2(kit / "starter/example-runtime/target/example-runtime-0.1.0-SNAPSHOT.jar", samples / "example-runtime-0.1.0-SNAPSHOT.jar")
         shutil.copy2(kit / "starter/example-pack/target/samples/model.json", samples / "model.json")
     if not args.without_plugin:
@@ -383,7 +383,7 @@ def main():
     if (kit / "work").exists():
         shutil.rmtree(kit / "work")
     clean_repository(repository)
-    receipt["validation"] = ("PASS: isolated-repository bootstrap, offline clean install, offline verification with a different Maven mirror ID, pack contracts, deterministic rendering, separate-JVM installation/restart discovery and palette group validation; generated JDK 25 application compilation/runtime not verified" if v5 else
+    receipt["validation"] = ("PASS: isolated-repository bootstrap, offline clean install, offline verification with a different Maven mirror ID, pack contracts, deterministic rendering, separate-JVM installation/restart discovery, palette group and bundled documentation validation; generated JDK 25 application compilation/runtime not verified" if v5 else
                              "PASS: isolated-repository bootstrap and offline clean install, generated-factory compilation, pack contracts and packaged-JAR installer validation")
     (kit / "build-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     (kit / "inventory.json").write_text(json.dumps({"files": inventory(kit)}, indent=2) + "\n", encoding="utf-8")

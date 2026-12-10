@@ -3,6 +3,7 @@
   "runtimeConfigurationMappings": {"FTPS": "ftps"},
   "runtimeConfigurationProperties": ["active", "ageOfFiles", "checksum", "chronological", "chunkSize", "chunking", "cleanupJournalOnComplete", "clientID", "connectionTimeout", "cronExpression", "dataTimeout", "destructive", "eager", "filenamePattern", "filterDuplicates", "filterOnFilename", "filterOnLastModifiedDate", "ftpsIsImplicit", "ftpsKeyStoreFilePassword", "ftpsKeyStoreFilePath", "ftpsPort", "ftpsProtocol", "ignoreMisfire", "isRecursive", "maxEagerCallbacks", "maxRetryAttempts", "maxRows", "minAge", "moveOnSuccess", "moveOnSuccessNewPath", "password", "passwordFilePath", "remoteHost", "remotePort", "renameOnSuccess", "renameOnSuccessExtension", "socketTimeout", "sourceDirectory", "systemKey", "timezone", "username", "ftps"],
   "name": "FTP Consumer",
+  "documentation": "Readme.md",
   "producedOutputType": "org.ikasan.filetransfer.Payload",
   "testPayloadAdapter": "ikasan-file-transfer-payload",
   "isFileBasedConsumer": "true",
@@ -396,7 +397,7 @@
     },
     "messageProvider": {
       "propertyName": "messageProvider",
-      "helpText": "Provide the classname that overrides and implements the default MessageProvider interface. The message provider is responsible for providing the message payload. Pre-built implementations you can wire in instead of writing your own: org.ikasan.component.endpoint.quartz.consumer.QuartzMessageProvider, org.ikasan.component.endpoint.quartz.consumer.CallBackMessageProvider, org.ikasan.component.endpoint.filesystem.messageprovider.FileMessageProvider, org.ikasan.component.endpoint.filesystem.messageprovider.CorrelatingFileMessageProvider, org.ikasan.component.endpoint.db.messageprovider.DbMessageProvider, org.ikasan.endpoint.sftp.consumer.SftpMessageProvider, org.ikasan.endpoint.ftp.consumer.FtpMessageProvider.",
+      "helpText": "Override the MessageProvider implementation only when needed; the provider determines the payload. See component documentation for supported providers and usage.",
       "setterProperty": true,
       "userSuppliedClass": true,
       "affectsUserImplementedClass": true,

@@ -24,7 +24,7 @@ for **Ikasan 4.1.6**, using **JDK 17**. You do not need to clone/build Studio, I
 5. If included, install the ZIP under `plugin/` using IntelliJ **Settings → Plugins → gear → Install Plugin
    from Disk**, then restart. This is a local development build; see `build-receipt.json` for provenance.
 6. Use **Tools → Ikasan Studio → Versions & Meta-Packs → Manage Meta-Packs… → Install from JAR…** to install
-   `starter/example-pack/target/example-pack-0.1.0-SNAPSHOT.jar`, then restart. The equivalent prebuilt
+   `starter/example-pack/target/example-pack-0.1.1-SNAPSHOT.jar`, then restart. The equivalent prebuilt
    public example is also included at `samples/shared-ikasan4-example-pack.jar`.
 7. Select `SharedIkasan4` in a scratch Studio project. The built public model example is at
    `starter/example-pack/target/samples/model.json`. Its flow uses standard scheduling and three public

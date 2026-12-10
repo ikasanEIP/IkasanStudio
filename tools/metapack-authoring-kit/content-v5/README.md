@@ -1,4 +1,4 @@
-# Ikasan 5.1.0 — API 6 offline meta-pack authoring kit
+# Ikasan 5.1.0 — API 7 offline meta-pack authoring kit
 
 This public kit supplies a complete **VdiExampleIkasan5** pack, the matching Studio generator and test
 kit, public Maven build dependencies, sources, schemas and authoring guidance. No private shared
@@ -6,7 +6,7 @@ components are included. The example ID is deliberately different from both V5.1
 
 - Meta-pack authoring: **JDK 17**, Maven 3.8.6 or newer Maven 3.x, Python 3.10+.
 - Generated applications: **Ikasan 5.1.0 / JDK 25 LTS**.
-- Descriptor contract: **generator API 6**, including `paletteGroup`.
+- Descriptor contract: **generator API 7**, including `paletteGroup` and bundled `documentation`.
 - Official baseline revision and build provenance: `build-receipt.json`.
 
 ## Verify the public kit on the VDI
@@ -21,7 +21,7 @@ python verify.py --maven /path/to/mvn
 
 On Windows use `py -3 verify.py --maven "C:\path\to\maven\bin\mvn.cmd"` if necessary. The verifier
 checks the SHA-256 inventory, copies the bundled public repository to `work/maven-repository`, and
-runs Maven `clean install` **offline** with neutral settings. Tests check API 6, release/JDK metadata,
+runs Maven `clean install` **offline** with neutral settings. Tests check API 7, release/JDK metadata,
 group membership, deterministic model rendering, resource-only packaging and installation/discovery
 in separate JVMs. No Gradle, Kotlin, IntelliJ SDK, Studio checkout or network is needed for this build.
 
@@ -32,7 +32,7 @@ paths if running from a different directory):
 mvn -B -o -nsu -s ../settings.xml -gs ../settings.xml -Dmaven.repo.local=../work/maven-repository clean install
 ```
 
-The JAR is `starter/target/vdi-ikasan5-metapack-1.0.0.jar`. A prebuilt copy and public model are in
+The JAR is `starter/target/vdi-ikasan5-metapack-1.0.1.jar`. A prebuilt copy and public model are in
 `samples/`. Install the matching development plugin from `plugin/` if included, then install the
 pack through **Tools → Ikasan Studio → Versions & Meta-Packs → Manage Meta-Packs… → Install from JAR…** and restart the IDE. Select
 `VdiExampleIkasan5` in a scratch project alongside V5.1.0. The palette has **All**, **Core**, and
@@ -42,7 +42,7 @@ pack through **Tools → Ikasan Studio → Versions & Meta-Packs → Manage Meta
 
 Do **not** replace the existing pack's source or change its ID. The kit is a public baseline and
 an offline source of the matching `studio-generator` and `studio-test-kit` artifacts, both at
-`0.1.0-SNAPSHOT`. Those Maven coordinates are mutable development artifacts; older API 5 copies
+`0.1.0-SNAPSHOT`. Those Maven coordinates are mutable development artifacts; older API 5 or 6 copies
 with the same coordinates are not equivalent. Use the kit's verified **new** isolated repository
 for the private project, adding private library dependencies through approved internal provisioning.
 
@@ -53,7 +53,7 @@ for the private project, adding private library dependencies through approved in
    `-Dmaven.repo.local=<absolute-path>` with your normal approved Maven settings. Use `-o -nsu` for
    offline builds after all needed private artifacts have been provisioned. Do not use the kit's
    neutral public settings to fetch internal dependencies.
-3. Keep `generatorApiVersion: 6` and `"paletteGroup": "Shared"` on the relevant private descriptors.
+3. Keep `generatorApiVersion: 7` and `"paletteGroup": "Shared"` on the relevant private descriptors.
    Keep the actual 5.1.0 BOM, Java 25 and security overrides; advance the private pack revision when
    changing released content. Verify matching POM/manifest revisions.
 4. Run your private pack's own `mvn clean verify` on JDK 17, then compile and run a representative
@@ -68,7 +68,7 @@ Studio commit. No change to corporate network/proxy settings is required for the
 
 ## Extend the example
 
-Use `docs/WORKFLOW.md`, `docs/GENERATION_RULES.md`, `schemas/`, `reference/`, and the staged
+Use `reference/ComponentDocumentation.md` for source-first Markdown authoring and the bundled core examples. Use `docs/WORKFLOW.md`, `docs/GENERATION_RULES.md`, `schemas/`, `reference/`, and the staged
 `.github/prompts/` (also copied into `starter/`). Choose a stable private ID/coordinates and revision
 before real use. The full copied V5 baseline supports existing standard components; no runtime
 inheritance is implied. Prove factory creation, property binding, instance isolation and generated

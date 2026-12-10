@@ -1,5 +1,6 @@
 {
   "name": "Converter",
+  "documentation": "Readme.md",
   "flowBuilderMethod": "converter",
   "generatesUserImplementedClass": "true",
   "helpText": "<p>Implement the required transformation in the generated converter class. Configure its source and target Java types through the component properties.</p>",

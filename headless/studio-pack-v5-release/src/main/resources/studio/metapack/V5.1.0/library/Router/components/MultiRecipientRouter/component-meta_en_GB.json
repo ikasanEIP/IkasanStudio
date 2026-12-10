@@ -1,7 +1,8 @@
 {
   "name": "Multi Recipient Router",
+  "documentation": "Readme.md",
   "componentType": "org.ikasan.spec.component.routing.MultiRecipientRouter",
-  "helpText": "<p>Use this router to send a payload to one or more routes, such as both routeA and routeB.</p><p>Unlike the Single Recipient Router there is no \"default\" fallback - the router must always return at least one route name, it can never return zero.</p><p>Each matched route runs to completion, in order, before the next one starts. By default, the payload is cloned before being sent down each route (except the last) so routes cannot affect each other by mutating a shared payload.</p>",
+  "helpText": "<p>Routes a payload to one or more named routes, in order. It must return at least one route; there is no default fallback.</p>",
   "webHelpURL": "https://github.com/ikasanEIP/ikasan/blob/ikasaneip-5.1.0/ikasaneip/component/Readme.md",
   "implementingClass": "org.ikasan.component.router.multirecipient.RecipientListRouter",
   "flowBuilderMethod": "multiRecipientRouter",

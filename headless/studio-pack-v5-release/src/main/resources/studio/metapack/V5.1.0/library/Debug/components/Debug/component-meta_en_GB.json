@@ -1,5 +1,6 @@
 {
   "name": "Debug Transition",
+  "documentation": "Readme.md",
   "flowTestPassThroughFilter": true,
   "additionalKey":"DebugTransition",
   "generatesUserImplementedClass": "true",

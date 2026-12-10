@@ -6,7 +6,7 @@ above the starter workspace; attach them explicitly in Chat when needed. No Stud
 checkout is required. Follow the organisation's approved Copilot, source-access and network policies;
 a local IDE and prompt instructions are not data-isolation controls.
 
-- The public starter targets Ikasan 4.1.6/JDK 17 and generator API 1. Preserve that baseline unless
+- The public starter targets Ikasan 4.1.6/JDK 17 and generator API 7. Preserve that baseline unless
   the user explicitly chooses a different runtime and its complete pack is supplied.
 - Keep private library source, internal configuration, coordinates, generated private packs and
   reports inside the approved work environment. Never publish or upload them for external review.
@@ -34,3 +34,5 @@ a local IDE and prompt instructions are not data-isolation controls.
   delivery, idle readiness and later delivery in the same running application without restart/reset.
 - Keep the public kit inventory unchanged as a provenance record. After deliberate starter edits use
   verify.py --build-only; provision new private dependencies only through approved internal mechanisms.
+
+- Review source Markdown with implementation and tests. Preserve approved component documentation and local assets, using the API 7 `documentation` field and concise inline help. See `reference/ComponentDocumentation.md`.

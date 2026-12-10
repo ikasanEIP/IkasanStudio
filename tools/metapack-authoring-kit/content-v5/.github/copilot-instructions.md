@@ -6,7 +6,7 @@ above the starter workspace; attach them explicitly in Chat when needed. No Stud
 checkout is required. Follow the organisation's approved Copilot, source-access and network policies;
 a local IDE and prompt instructions are not data-isolation controls.
 
-- The public starter targets Ikasan 5.1.0/JDK 25 and generator API 6; the authoring build runs on
+- The public starter targets Ikasan 5.1.0/JDK 25 and generator API 7; the authoring build runs on
   JDK 17. Preserve the complete released BOM and verified runtime contract. Use `paletteGroup` for
   deliberate component grouping (e.g. `Shared` for internal library components); untagged means Core.
   Keep the ID of an existing private pack and advance its revision when changing its bytes.
@@ -36,5 +36,7 @@ a local IDE and prompt instructions are not data-isolation controls.
   delivery, idle readiness and later delivery in the same running application without restart/reset.
 - Keep the public kit inventory unchanged as a provenance record. After deliberate starter edits use
   verify.py --build-only; provision new private dependencies only through approved internal mechanisms.
-  Reuse the kit repository for the matching API 6 generator/test-kit; do not rebuild the root Studio
+  Reuse the kit repository for the matching API 7 generator/test-kit; do not rebuild the root Studio
   project or downgrade dependencies to work around missing artifacts.
+
+- Review original component Markdown alongside implementation/tests; preserve approved documentation and assets in the component directory and reference them with API 7 `documentation`. Keep concise inline summaries and critical property warnings. See `reference/ComponentDocumentation.md` and the core examples.

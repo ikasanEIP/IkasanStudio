@@ -7,6 +7,7 @@
   "flowTestFileDelivery": true,
   "supportsTestSftpServer": true,
   "name": "SFTP Producer",
+  "documentation": "Readme.md",
   "helpText": "<p>Delivers files to a remote FTP or SFTP server. A persistent store records metadata about delivered files.</p>",
   "webHelpURL": "https://github.com/ikasanEIP/ikasan/blob/ikasaneip-5.1.0/ikasaneip/component/Readme.md",
   "builderFactory": "org.ikasan.builder.BuilderFactory",

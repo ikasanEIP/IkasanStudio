@@ -1,6 +1,7 @@
 {
   "name": "Message Filter",
-  "helpText": "<p>Implement Ikasan's <b>Filter</b> interface directly and decide whether to pass or discard each payload.</p><p>Prefer this over <b>Default Message Filter</b> unless you specifically want a small, reusable <b>FilterRule</b> instead (see that component) - the two behave almost identically once generated, so pick whichever building block you'd rather write to.</p>",
+  "documentation": "Readme.md",
+  "helpText": "<p>Implement Ikasan’s Filter interface to pass or discard each payload; use Default Message Filter for a simple reusable FilterRule.</p>",
   "webHelpURL": "https://github.com/ikasanEIP/ikasan/blob/ikasaneip-5.1.0/ikasaneip/component/Readme.md",
   "implementingClass": "org.ikasan.spec.component.filter.Filter.Custom",
   "flowBuilderMethod": "filter",

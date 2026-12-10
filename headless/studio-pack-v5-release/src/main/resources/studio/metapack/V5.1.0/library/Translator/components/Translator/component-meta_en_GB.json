@@ -1,5 +1,6 @@
 {
   "name": "Translator",
+  "documentation": "Readme.md",
   "flowBuilderMethod": "translator",
   "generatesUserImplementedClass": "true",
   "helpText": "<p>Implement the required in-place transformation in the generated translator class. The payload type must be mutable.</p>",

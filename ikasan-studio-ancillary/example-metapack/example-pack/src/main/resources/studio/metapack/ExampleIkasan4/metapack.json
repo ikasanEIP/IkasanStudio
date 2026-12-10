@@ -30,6 +30,6 @@
       "reason": "Example component implementation artifact; release alongside this pack."
     }
   ],
-  "packVersion": "0.1.0-SNAPSHOT",
-  "generatorApiVersion": 5
+  "packVersion": "0.1.1-SNAPSHOT",
+  "generatorApiVersion": 7
 }

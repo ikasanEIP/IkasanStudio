@@ -68,12 +68,12 @@ def main():
     subprocess.run(command, cwd=root / "starter", check=True)
     receipt = json.loads((root / "build-receipt.json").read_text(encoding="utf-8"))
     if receipt["ikasanVersion"] == "5.1.0":
-        print("Offline API 6 pack validation, model rendering, palette grouping, and packaged-JAR install/restart probes passed.")
+        print("Offline API 7 pack validation, model rendering, palette grouping, bundled documentation and packaged-JAR install/restart probes passed.")
         print("Install the pack JAR from starter/target into Studio, then restart the IDE.")
         print("Generated JDK 25 applications need separate compilation and runtime verification.")
     else:
         print("Offline pack validation, generated-factory compilation, packaged-JAR validation and local install passed.")
-        print("Install starter/example-pack/target/example-pack-0.1.0-SNAPSHOT.jar into Studio, then restart the IDE.")
+        print("Install starter/example-pack/target/example-pack-0.1.1-SNAPSHOT.jar into Studio, then restart the IDE.")
 
 
 if __name__ == "__main__":
