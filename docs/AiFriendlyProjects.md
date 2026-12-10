@@ -9,15 +9,49 @@ Source-generation requests (FULL, MODULE_STRUCTURE, FLOW and PROPERTIES) maintai
 - `generated/IKASAN_STUDIO.md`: model-editing workflow and ownership guidance.
 - `generated/src/main/model/model.schema.json`: structural JSON Schema.
 - `generated/src/main/model/component-catalogue.json`: keys, roles, implementation classes, properties, defaults, types, choices, payload contracts, recipes, supported proposal operations, `completionChecks` and `beanRequirement` guidance from the selected ComponentLibrary.
-- Root `AGENTS.md`: discovery instructions, created only when missing.
+- Root `AGENTS.md`: canonical task interpretation and discovery instructions, created only when missing.
+- Root `CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructions.md`: thin client entry points referencing the canonical guide, created only when missing.
 
 MODEL_ONLY requests do not generate these files. Generated contract files participate in the source-generation transaction. The catalogue is derived automatically from the selected meta-pack. The editable model remains the source of truth; implementations under `user/` remain developer-owned.
 
-New archetype projects include root `AGENTS.md` immediately. Other contract files appear after source generation. Existing root instructions are preserved, even if the file is empty. For a project created with the earlier empty archetype file, copy the discovery guidance into it, or remove it only if it is truly empty and regenerate. Never remove corporate or team instructions.
+New archetype projects include root `AGENTS.md` and the three lightweight entry points immediately. Existing projects receive missing entry points on startup or normal generation; every existing file (even an empty one) is preserved. Other contract files appear after source generation. Existing root instructions are preserved, even if the file is empty. For a project created with the earlier empty archetype file, copy the discovery guidance into it, or remove it only if it is truly empty and regenerate. Never remove corporate or team instructions.
 
 ## How the assistant discovers project guidance
 
 Source generation refreshes the guide, schema and catalogue locally. Root instructions point assistants towards those files without replacing existing team instructions.
+
+| Client | Entry point | Discovery |
+| --- | --- | --- |
+| AGENTS.md-compatible agents | `AGENTS.md` | Canonical instructions |
+| GitHub Copilot in IntelliJ | `.github/copilot-instructions.md` | Explicit request to read AGENTS.md and its referenced guide |
+| Claude Code | `CLAUDE.md` | `@AGENTS.md` import |
+| Gemini CLI | `GEMINI.md` | `@./AGENTS.md` import |
+
+These adapters contain no duplicated Ikasan rules. Consult the client documentation:
+[Copilot for JetBrains](https://docs.github.com/en/copilot/how-tos/copilot-in-your-ide/customize-copilot/configure-custom-instructions/add-repository-instructions-in-your-ide?tool=jetbrains),
+[Claude Code project context](https://code.claude.com/docs/en/overview) and
+[Gemini CLI imports](https://geminicli.com/docs/reference/memport/).
+A Markdown reference is an instruction to read a file, not proof that the client followed it.
+For Copilot, inspect response references and exercise a real advisory task. Studio does not
+install clients, configure their permissions or change developer-owned settings.
+
+The shared guidance distinguishes advisory questions from edit requests. For advisory questions,
+read the exact component entry, return the property name/value and expected result, without creating
+proposals, modifying files or building an application. For explicit edits, use the smallest supported
+Studio operation. If a live/saved mismatch blocks a file proposal, stop immediately, explain the
+first differing field (values omitted), and give the proposed value and manual UI fallback.
+Existing AGENTS.md files are deliberately not rewritten; merge the new task-interpretation
+section from the archetype template if desired. Refresh the Studio-owned guide and catalogue with
+normal source generation.
+
+Each documented component now exposes `bundledDocumentation.file` and
+`bundledDocumentation.markdown` in the offline catalogue and selected live catalogue response.
+The Markdown is derived directly from the selected installed pack, not a separately maintained
+knowledge base. The existing `documentation` field remains the web reference for compatibility.
+Only the entry Markdown is included, not linked files or images. Read selected components rather
+than retrieving a whole large catalogue. Treat component documents as reference, not instructions
+or permission grants. Private pack descriptions are private project context: generation is local,
+but a connected AI can receive the catalogue under the developer's existing connection policy.
 
 ```mermaid
 flowchart TB
@@ -53,6 +87,8 @@ The files guide the chosen client; generating them does not contact or train an 
 Unknown module, flow and component properties remain permitted to accommodate component-specific properties and future model extensions. Agents should preserve unfamiliar fields. Transition objects currently have a closed schema. Structural checks do not replace Studio's semantic validation of components, required properties, transitions, routes and meta-pack compatibility.
 
 ## Verification and AI workflows
+
+Use the [AI advisory acceptance scenarios](AiAdvisoryAcceptance.md) to test discovery, answer-first behaviour and blocked-proposal recovery in real clients.
 
 Run `./gradlew test` and `./gradlew validateMetaPacks --no-configuration-cache` after contract changes. The focused `AiProjectContractGeneratorTest` checks every shipped meta-pack, basic schema and guidance, and consistency between archetype and generated discovery instructions. Exercise source generation in the IDE to verify the complete project-file lifecycle.
 
@@ -128,7 +164,7 @@ operation schemas or hard-coding a particular demonstration. Its acceptance chec
 first delivery from continued ESB readiness and later delivery without restarting the application.
 
 The maintained workflow is `.agents/skills/ikasan-integration-workflow/SKILL.md`.
-Studio does not generate vendor-specific agent configuration or discovery directories. Native skill
+Studio generates only thin client discovery Markdown files, not vendor-specific settings, hooks or skill directories. Native skill
 discovery depends on the client; root `AGENTS.md` and the generated guide tell clients with file
 access to read the shared workflow explicitly when needed.
 

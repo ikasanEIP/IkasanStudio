@@ -55,9 +55,13 @@ final class DocumentationHtml {
     private DocumentationHtml() { }
 
     static Rendered render(Document document, EditorColorsScheme scheme) {
+        // The platform Markdown parser expects LF: CRLF breaks GFM table delimiters and
+        // closing fenced-code markers. Normalise only the rendering input, not the pack's bytes.
+        String markdown = document.markdown().replace("\r\n", "\n").replace('\r', '\n');
+        if (markdown.startsWith("\uFEFF")) markdown = markdown.substring(1);
         GFMFlavourDescriptor flavour = new GFMFlavourDescriptor();
-        ASTNode tree = new MarkdownParser(flavour).buildMarkdownTreeFromString(document.markdown());
-        String html = new HtmlGenerator(document.markdown(), tree, flavour, false)
+        ASTNode tree = new MarkdownParser(flavour).buildMarkdownTreeFromString(markdown);
+        String html = new HtmlGenerator(markdown, tree, flavour, false)
                 .generateHtml(new HtmlGenerator.DefaultTagRenderer((node, name, attributes) -> attributes, false));
         // Accept only markup needed by a document. No custom CSS, URL-bearing styles, forms, frames,
         // embedded objects, scripts, or event handlers. All remaining links/images are transformed below.

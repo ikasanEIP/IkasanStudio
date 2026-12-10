@@ -91,7 +91,10 @@ class GeneratedProjectSynchronizerFailureInjectionTest {
     void generationCommitRetainsInitiatingModalityAcrossBackgroundWork() {
         Project project = mock(Project.class);
         UiContext context = new UiContext();
-        context.setIkasanModule(mock(Module.class));
+        Module module = mock(Module.class);
+        // The worker now prepares the catalogue from the selected pack before scheduling the commit.
+        when(module.getMetaVersion()).thenReturn("V3.3.9");
+        context.setIkasanModule(module);
         when(project.getService(UiContext.class)).thenReturn(context);
         StudioProjectInitialisationService lifetime = mock(StudioProjectInitialisationService.class);
         when(project.getService(StudioProjectInitialisationService.class)).thenReturn(lifetime);

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.Entry;
+import org.ikasan.studio.core.metapack.loading.MetaPackStore.RevisionConflictException;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -29,6 +30,21 @@ class MetaPackManagerGuidanceTest {
     @Test void bundledConflictDoesNotOfferAnExternalUpdate() {
         String message = MetaPackInstallWorkflow.failureMessage(new PackIdConflictException("V5.1.0", PackIdConflictException.Kind.BUNDLED));
         assertThat(message).contains("V5.1.0", "updating the Studio plugin", "distinct pack ID").doesNotContain("Update from JAR");
+    }
+
+    @Test void sameRevisionExplainsHowToRebuildAndUpdateWithoutUninstalling() {
+        String message = MetaPackInstallWorkflow.failureMessage(new RevisionConflictException(
+                "SharedIkasan5", "0.3.0-SNAPSHOT", RevisionConflictException.Kind.CURRENT));
+        assertThat(message).contains("SharedIkasan5", "0.3.0-SNAPSHOT", "SNAPSHOT",
+                "packVersion", "metapack.json", "Maven POM", "rebuild", "Update from JAR", "restart",
+                "do not need to uninstall");
+    }
+
+    @Test void retainedRevisionExplainsHowToPublishAnUnusedRevision() {
+        String message = MetaPackInstallWorkflow.failureMessage(new RevisionConflictException(
+                "SharedIkasan5", "0.3.0-SNAPSHOT", RevisionConflictException.Kind.HISTORY));
+        assertThat(message).contains("SharedIkasan5", "0.3.0-SNAPSHOT", "retained history",
+                "unused revision", "packVersion", "Maven POM", "rebuild", "restart");
     }
 
     @Test void unrelatedInstallFailurePreservesDiagnostic() {

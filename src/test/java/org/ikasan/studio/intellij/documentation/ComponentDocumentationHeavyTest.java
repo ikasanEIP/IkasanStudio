@@ -80,6 +80,49 @@ public class ComponentDocumentationHeavyTest extends HeavyPlatformTestCase {
         } finally { manager.closeFile(file); }
     }
 
+    public void testWindowsMarkdownLineEndingsRenderLikeUnix() throws Exception {
+        ComponentMeta meta = ComponentLibrary.getIkasanComponentByKeyMandatory("V5.1.0", "Dev Null Producer");
+        String directory = meta.getIconResourceDirectory();
+        String path = directory + "/Readme.md";
+        String markdown = """
+                # Example filter
+
+                ## Configuration options
+
+                | Property | Required | Meaning |
+                | --- | --- | --- |
+                | enabled | Yes | Enable filtering |
+
+                ## Example usage
+
+                ```properties
+                example.enabled=true
+                ```
+
+                A separate explanatory paragraph.
+
+                ```java
+                boolean enabled = true;
+                ```
+
+                ## Input and output types
+
+                The original payload is preserved.
+                """;
+        String expected = DocumentationHtml.render(new Document(directory, path, markdown), null).html();
+        org.jsoup.nodes.Document html = org.jsoup.Jsoup.parse(expected);
+        assertEquals(1, html.select("table").size());
+        assertEquals(2, html.select("pre").size());
+        assertEquals(3, html.select("h2").size());
+        assertFalse(html.select("pre").text().contains("A separate explanatory paragraph"));
+        for (String alternate : List.of(markdown.replace("\n", "\r\n"),
+                markdown.replace("\n", "\r"), "\uFEFF" + markdown,
+                "\uFEFF" + markdown.replace("\n", "\r\n"))) {
+            String rendered = DocumentationHtml.render(new Document(directory, path, alternate), null).html();
+            assertEquals("Line endings and an optional UTF-8 BOM must not alter Markdown rendering", expected, rendered);
+        }
+    }
+
     public void testBundledGuidesRenderTablesAndHighlightedCode() throws Exception {
         for (String version : List.of("V3.3.9", "V4.1.6", "V5.1.0")) {
             ComponentMeta meta = ComponentLibrary.getIkasanComponentByKeyMandatory(version, "Default List Splitter");

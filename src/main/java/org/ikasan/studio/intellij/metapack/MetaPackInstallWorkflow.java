@@ -15,6 +15,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.ikasan.studio.core.metapack.loading.MetaPackInstaller;
 import org.ikasan.studio.core.metapack.loading.MetaPackInstaller.PackIdConflictException;
+import org.ikasan.studio.core.metapack.loading.MetaPackStore.RevisionConflictException;
 import org.ikasan.studio.core.metapack.model.MetaPackManifest;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
 import org.ikasan.studio.ui.StudioBundle;
@@ -64,6 +65,11 @@ final class MetaPackInstallWorkflow {
                 case INSTALLED_EXTERNAL -> "metaPack.InstallConflictOnDisk";
             };
             return StudioBundle.message(key, conflict.packId());
+        }
+        if (failure instanceof RevisionConflictException conflict) {
+            String key = conflict.kind() == RevisionConflictException.Kind.CURRENT
+                    ? "metaPack.RevisionConflictCurrent" : "metaPack.RevisionConflictHistory";
+            return StudioBundle.message(key, conflict.packId(), conflict.revision());
         }
         return StudioBundle.message("metaPack.Failed", failure.getMessage());
     }

@@ -38,7 +38,11 @@ class OfflineModelProposalTest {
                 .hasMessageContaining("saved model has changed");
         live.getFlows().get(0).getConsumer().setName("ChangedInStudio");
         assertThatThrownBy(() -> OfflineModelProposal.prepare(proposal, saved, LiveModelSnapshot.capture(live)))
-                .hasMessageContaining("Studio has changes");
+                .hasMessageContaining("Studio has changes")
+                .hasMessageContaining("/flows/0/consumer/componentName")
+                .hasMessageContaining("values omitted")
+                .hasMessageContaining("hash alone")
+                .hasMessageNotContaining("ChangedInStudio");
     }
 
     @Test void rejectsMalformedUnsupportedAndAmbiguousFiles() throws Exception {

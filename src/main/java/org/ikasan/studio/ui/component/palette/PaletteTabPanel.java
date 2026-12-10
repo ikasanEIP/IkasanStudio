@@ -85,6 +85,7 @@ public class PaletteTabPanel extends JBPanel {
         paletteSplitPane = new JBSplitter(true, 1.0f, 0.0f, 1.0f);
         paletteSplitPane.setBorder(JBUI.Borders.empty());
         paletteSplitPane.setDividerWidth(JBUI.scale(3));
+        htmlScrollingDisplayPanel.attachSummarySplitter(paletteSplitPane);
 
         setPaletteList();
 
@@ -160,13 +161,13 @@ public class PaletteTabPanel extends JBPanel {
         paletteList.addListSelectionListener(listSelectionEvent -> {
             if (paletteList.getSelectedValue() != null && !paletteList.getSelectedValue().isCategory()) {
                 PaletteItem paletteItem = paletteList.getSelectedValue();
-                paletteSplitPane.setProportion(0.8f);
+                htmlScrollingDisplayPanel.resetSummarySize(0.8f);
                 htmlScrollingDisplayPanel.setText(paletteItem.getIkasanPaletteElementViewHandler().getHelpText());
                 htmlScrollingDisplayPanel.setComponentDocumentation(project, paletteItem.getIkasanPaletteElementViewHandler().getComponentMeta());
             } else {
                 htmlScrollingDisplayPanel.setText("");
                 htmlScrollingDisplayPanel.setComponentDocumentation(project, null);
-                paletteSplitPane.setProportion(1.0f);
+                htmlScrollingDisplayPanel.resetSummarySize(1.0f);
             }
         });
 
@@ -197,7 +198,7 @@ public class PaletteTabPanel extends JBPanel {
             @Override public void actionPerformed(ActionEvent event) { toggleCategory(paletteList.getSelectedIndex()); }
         });
         paletteSplitPane.setFirstComponent(paletteScrollPane);
-        paletteSplitPane.setProportion(1.0f);
+        htmlScrollingDisplayPanel.resetSummarySize(1.0f);
     }
 
     public int getPaletteScrollPanePreferredWidth() {
@@ -237,7 +238,7 @@ public class PaletteTabPanel extends JBPanel {
         paletteList.getEmptyText().setText(StudioBundle.message("palette.NoMatches"));
         htmlScrollingDisplayPanel.setText("");
         htmlScrollingDisplayPanel.setComponentDocumentation(project, null);
-        paletteSplitPane.setProportion(1.0f);
+        htmlScrollingDisplayPanel.resetSummarySize(1.0f);
     }
 
     private void toggleCategory(int index) {

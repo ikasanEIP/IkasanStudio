@@ -164,6 +164,12 @@ public class GenerationTransactionManagerHeavyTest extends HeavyPlatformTestCase
             assertEquals(entry.getValue(), Files.readString(root.resolve(entry.getKey())));
         }
         assertFalse(Files.exists(root.resolve(".claude")));
+        for (Entry<String, String> entry : AiProjectContractGenerator.bootstrapFiles().entrySet()) {
+            assertEquals(entry.getValue(), Files.readString(root.resolve(entry.getKey())));
+        }
+        Files.writeString(root.resolve(".github/copilot-instructions.md"), "Team Copilot instructions");
+        Files.writeString(root.resolve("CLAUDE.md"), "");
+        Files.delete(root.resolve("GEMINI.md"));
         Path existingAgentSettings = root.resolve(".claude/settings.json");
         Files.createDirectories(existingAgentSettings.getParent());
         Files.writeString(existingAgentSettings, "Developer agent settings");
@@ -174,6 +180,9 @@ public class GenerationTransactionManagerHeavyTest extends HeavyPlatformTestCase
         CompletableFuture.allOf(first, second).get(10, TimeUnit.SECONDS);
         assertEquals("My local settings", Files.readString(root.resolve(path)));
         assertEquals("Team instructions", Files.readString(root.resolve("AGENTS.md")));
+        assertEquals("Team Copilot instructions", Files.readString(root.resolve(".github/copilot-instructions.md")));
+        assertEquals("", Files.readString(root.resolve("CLAUDE.md")));
+        assertEquals(AiProjectContractGenerator.bootstrapFiles().get("GEMINI.md"), Files.readString(root.resolve("GEMINI.md")));
         assertEquals("Developer agent settings", Files.readString(existingAgentSettings));
         assertFalse(Files.exists(root.resolve(".claude/skills")));
     }

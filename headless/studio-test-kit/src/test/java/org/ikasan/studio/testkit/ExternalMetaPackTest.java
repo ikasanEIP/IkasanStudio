@@ -185,7 +185,12 @@ class ExternalMetaPackTest {
         Path initial = customPack("ContractPack", false);
         MetaPackInstaller.install(initial, directory, () -> { });
         Path current = directory.resolve("ContractPack.jar");
-        assertThrows(IOException.class, () -> MetaPackStore.stageUpdate(initial, current, directory, () -> { }));
+        MetaPackStore.RevisionConflictException conflict = assertThrows(MetaPackStore.RevisionConflictException.class,
+                () -> MetaPackStore.stageUpdate(initial, current, directory, () -> { }));
+        assertEquals(MetaPackStore.RevisionConflictException.Kind.CURRENT, conflict.kind());
+        assertEquals("ContractPack", conflict.packId());
+        assertEquals("0.1.0-SNAPSHOT", conflict.revision());
+        assertArrayEquals(Files.readAllBytes(initial), Files.readAllBytes(current));
         Path update = customPack("ContractPack", false, "0.2.0");
         assertThrows(IllegalStateException.class, () -> MetaPackStore.stageUpdate(update, current, directory,
                 () -> { throw new IllegalStateException("cancelled"); }));
@@ -204,7 +209,10 @@ class ExternalMetaPackTest {
         MetaPackStore.stageUpdate(customPack("ImmutablePack", false, "0.2.0"), current, directory, () -> { });
         freshCall(directory, "activate", new Class<?>[0]);
         Files.writeString(original, "changed", StandardOpenOption.APPEND);
-        assertThrows(IOException.class, () -> MetaPackStore.stageUpdate(original, current, directory, () -> { }));
+        MetaPackStore.RevisionConflictException conflict = assertThrows(MetaPackStore.RevisionConflictException.class,
+                () -> MetaPackStore.stageUpdate(original, current, directory, () -> { }));
+        assertEquals(MetaPackStore.RevisionConflictException.Kind.HISTORY, conflict.kind());
+        assertEquals("0.1.0-SNAPSHOT", conflict.revision());
         MetaPackStore.stageRemoval(current, directory);
         freshCall(directory, "activate", new Class<?>[0]);
         assertThrows(IOException.class, () -> MetaPackInstaller.install(original, directory, () -> { }));
@@ -392,6 +400,9 @@ class ExternalMetaPackTest {
             assertThrows(IOException.class, () -> document.resolveRelative("../another.md"));
             assertThrows(IOException.class, () -> document.resolveRelative("https://example.invalid/doc.md"));
             assertThrows(IOException.class, () -> ComponentDocumentation.load("V5.1.0", component));
+            String catalogue = org.ikasan.studio.core.generator.AiProjectContractGenerator.componentCatalogue(id, List.of("Dev Null Producer"));
+            assertEquals(document.markdown(), new ObjectMapper().readTree(catalogue).path("components").get(0)
+                    .path("bundledDocumentation").path("markdown").asText());
             return document.markdown();
         }
         @SuppressWarnings("unused")

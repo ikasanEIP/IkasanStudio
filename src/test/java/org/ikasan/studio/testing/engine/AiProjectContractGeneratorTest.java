@@ -35,6 +35,42 @@ class AiProjectContractGeneratorTest {
     }
 
     @Test
+    void clientsUseOnlyThinReferencesToTheCanonicalGuide() throws Exception {
+        Path resources = Path.of("ikasan-studio-ancillary/ikasan-studio-project-archetype/src/main/resources");
+        Map<String, String> adapters = AiProjectContractGenerator.bootstrapFiles();
+        assertThat(adapters).containsOnlyKeys(".github/copilot-instructions.md", "CLAUDE.md", "GEMINI.md");
+        assertThat(adapters.get(".github/copilot-instructions.md")).contains("[AGENTS.md](../AGENTS.md)");
+        assertThat(adapters.get("CLAUDE.md")).startsWith("@AGENTS.md");
+        assertThat(adapters.get("GEMINI.md")).startsWith("@./AGENTS.md");
+        for (Entry<String, String> entry : adapters.entrySet()) {
+            assertThat(Files.readString(resources.resolve("archetype-resources").resolve(entry.getKey())))
+                    .isEqualTo(entry.getValue());
+            assertThat(entry.getValue()).contains("IKASAN_STUDIO.md").doesNotContain("studio_propose", "filterField");
+        }
+        Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(resources.resolve("META-INF/maven/archetype-metadata.xml").toFile());
+        XPath xpath = XPathFactory.newInstance().newXPath();
+        assertThat(xpath.evaluate("count(//fileSet[includes/include='CLAUDE.md' and includes/include='GEMINI.md'])", doc)).isEqualTo("1");
+        assertThat(xpath.evaluate("count(//fileSet[directory='.github' and includes/include='copilot-instructions.md'])", doc)).isEqualTo("1");
+        assertThat(xpath.evaluate("//fileSet[directory='.github']/@filtered", doc)).isIn("", "false");
+    }
+
+    @Test
+    void advisoryQuestionsAreReadOnlyAndBlockedChangesReturnTheValueFirst() {
+        for (boolean nested : new boolean[]{false, true}) {
+            for (String guide : new String[]{AiProjectContractGenerator.agentsGuide(nested),
+                    AiProjectContractGenerator.studioGuide("V5.1.0", nested)}) {
+                assertThat(guide).contains("answer with the exact property name and recommended value",
+                        "Do not submit proposals, edit", "merely to answer an advisory question",
+                        "smallest supported Studio operation", "provide the proposed",
+                        "Retry only after the reported cause is resolved", "fresh saved-file hash cannot fix");
+                assertThat(guide).doesNotContain("__TASK_INTERPRETATION__");
+            }
+        }
+        assertThat(StudioAiSkillTemplates.workflow()).contains("advisory component", "do not apply proposals or run builds");
+    }
+
+    @Test
     void localEnvironmentTemplateMatchesUnfilteredArchetypeAndKeepsVariableExamplesLiteral() throws Exception {
         Path resources = Path.of("ikasan-studio-ancillary/ikasan-studio-project-archetype/src/main/resources");
         String template = LocalTestEnvironmentTemplate.content();

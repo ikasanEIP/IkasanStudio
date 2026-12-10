@@ -38,6 +38,7 @@ public class ComponentPropertiesTabPanel extends JBPanel {
         paletteSplitPane.setSecondComponent(htmlScrollingDisplayPanel);
         paletteSplitPane.setBorder(JBUI.Borders.empty());
         paletteSplitPane.setDividerWidth(JBUI.scale(2));
+        htmlScrollingDisplayPanel.attachSummarySplitter(paletteSplitPane);
 
         @SuppressWarnings("rawtypes")
         JBPanel linePanel = new JBPanel();
@@ -58,7 +59,7 @@ public class ComponentPropertiesTabPanel extends JBPanel {
      * @param selectedComponent that now needs to be updated.
      */
     public void updateTargetComponent(IkasanObject selectedComponent) {
-        paletteSplitPane.setProportion(0.8f);
+        htmlScrollingDisplayPanel.resetSummarySize(0.8f);
         componentPropertiesPanel.updateTargetComponent(selectedComponent);
         this.repaint();
     }

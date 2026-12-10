@@ -1,6 +1,7 @@
 package org.ikasan.studio.intellij.execution;
 
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
+import org.ikasan.studio.intellij.editor.IkasanStudioEditorService;
 
 import com.intellij.execution.ExecutionListener;
 import com.intellij.execution.ExecutionManager;
@@ -46,7 +47,7 @@ public final class IkasanDebugSessionService implements Disposable {
     private static final int REACHABILITY_PROBE_INTERVAL_MS = 1000;
 
     private final Project project;
-    private final DebugPauseTracker pausedLocations = new DebugPauseTracker(this::repaintCanvas);
+    private final DebugPauseTracker pausedLocations = new DebugPauseTracker(this::pausedLocationChanged);
     private final Set<ProcessHandler> moduleProcesses =
             Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<ProcessHandler> debugProcesses =
@@ -386,6 +387,18 @@ public final class IkasanDebugSessionService implements Disposable {
             moduleReachable = true;
         }
         repaintCanvas();
+    }
+
+    private void pausedLocationChanged() {
+        Runnable update = () -> {
+            if (disposed || project.isDisposed()) return;
+            repaintCanvas();
+            // Do not construct an editor service just because a debugger is running.
+            IkasanStudioEditorService editor = project.getServiceIfCreated(IkasanStudioEditorService.class);
+            if (editor != null) editor.debugPauseLocationChanged();
+        };
+        if (ApplicationManager.getApplication().isDispatchThread()) update.run();
+        else ApplicationManager.getApplication().invokeLater(update);
     }
 
     private void repaintCanvas() {

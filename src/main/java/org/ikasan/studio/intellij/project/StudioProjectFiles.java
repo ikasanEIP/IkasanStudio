@@ -38,6 +38,7 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
@@ -604,10 +605,17 @@ public class StudioProjectFiles {
                         LocalTestEnvironmentTemplate.content());
                 files.put("AGENTS.md", AiProjectContractGenerator.agentsGuide(StudioProjectLayout.isNested(Path.of(basePath))));
                 files.putAll(StudioAiSkillTemplates.files(StudioProjectLayout.isNested(Path.of(basePath))));
+                files.putAll(AiProjectContractGenerator.bootstrapFiles());
                 Path root = Path.of(basePath);
                 for (Entry<String,String> entry : files.entrySet()) {
                     if (project.isDisposed()) return;
                     Path target = root.resolve(entry.getKey());
+                    if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) continue;
+                    boolean linkedParent = false;
+                    for (Path parent = target.getParent(); parent != null && !parent.equals(root); parent = parent.getParent()) {
+                        if (Files.isSymbolicLink(parent)) { linkedParent = true; break; }
+                    }
+                    if (linkedParent) continue; // Never seed guidance outside the workspace.
                     Files.createDirectories(target.getParent());
                     try {
                         Files.writeString(target, entry.getValue(), StandardCharsets.UTF_8,

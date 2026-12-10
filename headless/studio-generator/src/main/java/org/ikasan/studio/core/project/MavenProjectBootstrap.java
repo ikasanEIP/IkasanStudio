@@ -138,6 +138,8 @@ public final class MavenProjectBootstrap {
         output.put("jar/generated/IKASAN_STUDIO.md", AiProjectContractGenerator.studioGuide(options.pack(), true));
         if (!Files.exists(root.resolve("AGENTS.md"))) output.put("AGENTS.md", AiProjectContractGenerator.agentsGuide(true));
         if (!Files.exists(root.resolve(LocalTestEnvironmentTemplate.FILE_NAME))) output.put(LocalTestEnvironmentTemplate.FILE_NAME, LocalTestEnvironmentTemplate.content());
+        for (Map.Entry<String,String> entry : AiProjectContractGenerator.bootstrapFiles().entrySet())
+            if (!Files.exists(root.resolve(entry.getKey()))) output.put(entry.getKey(), entry.getValue());
         for (Map.Entry<String,String> entry : StudioAiSkillTemplates.files(true).entrySet())
             if (!Files.exists(root.resolve(entry.getKey()))) output.put(entry.getKey(), entry.getValue());
         // Reuse deployment generation in an isolated preview; the user's project stays untouched.

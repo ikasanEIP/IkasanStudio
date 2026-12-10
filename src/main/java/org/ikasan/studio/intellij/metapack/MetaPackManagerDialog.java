@@ -26,11 +26,13 @@ import org.ikasan.studio.core.metapack.ComponentLibrary;
 import org.ikasan.studio.core.metapack.loading.MetaPackInstaller;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.Candidate;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.Entry;
+import org.ikasan.studio.core.metapack.loading.MetaPackStore.RevisionConflictException;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore;
 import org.ikasan.studio.core.metapack.model.MetaPackManifest;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
 import org.ikasan.studio.ui.StudioBundle;
 import org.ikasan.studio.ui.StudioDialogWrapper;
+import org.ikasan.studio.ui.StudioUIUtils;
 import org.jetbrains.annotations.NotNull;
 
 /** External-pack lifecycle UI; bundled packs continue to be managed by the plugin distribution. */
@@ -152,10 +154,17 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
         restore.setEnabled(usable && (!pending || "removed".equals(selected.pending())));
         cancelPending.setEnabled(selected != null && selected.pending() != null && !"removed".equals(selected.pending()));
         boolean restartSupported = ApplicationManager.getApplication().isRestartCapable();
-        restartAction.setEnabled(restartSupported && hasPendingRestart(Collections.list(model.elements()), unavailable, activePacks));
+        boolean restartRequired = restartSupported && hasPendingRestart(Collections.list(model.elements()), unavailable, activePacks);
+        restartAction.setEnabled(restartRequired);
+        StudioUIUtils.setAttentionPulse(getButton(restartAction), restartRequired);
         restartAction.putValue(Action.SHORT_DESCRIPTION,
                 StudioBundle.message(restartSupported ? "metaPack.RestartTooltip" : "metaPack.RestartManualTooltip"));
     }
+    @Override protected void dispose() {
+        StudioUIUtils.setAttentionPulse(getButton(restartAction), false);
+        super.dispose();
+    }
+
     private void chooseInstall() {
         MetaPackInstallWorkflow.choose(project, () -> !isDisposed(), installed -> reload(installed.id()),
                 () -> close(OK_EXIT_CODE));
@@ -174,6 +183,9 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
     private void reviewUpdate(MetaPackStore.Entry selected, Path source) throws Exception {
         Candidate candidate = MetaPackUiTasks.run(project, StudioBundle.message("metaPack.Progress"), () -> MetaPackStore.review(source));
         if (!selected.id().equals(candidate.manifest().id())) throw new IllegalArgumentException(StudioBundle.message("metaPack.WrongId", selected.id()));
+        // Catch the common authoring mistake before asking for update confirmation.
+        if (!"removed".equals(selected.pending()) && selected.revision().equals(candidate.manifest().packVersion()))
+            throw new RevisionConflictException(selected.id(), selected.revision(), RevisionConflictException.Kind.CURRENT);
         String review = "removed".equals(selected.pending())
                 ? StudioBundle.message("metaPack.ConfirmRestore", selected.id(), candidate.manifest().packVersion())
                 : StudioBundle.message("metaPack.ConfirmUpdate", selected.id(), selected.revision(), candidate.manifest().packVersion());

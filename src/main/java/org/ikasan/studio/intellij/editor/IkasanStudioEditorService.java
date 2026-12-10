@@ -35,13 +35,14 @@ public final class IkasanStudioEditorService
 
     private final Project project;
     private final IkasanStudioVirtualFile studioFile = new IkasanStudioVirtualFile();
+    private final DebugCanvasSelection debugSelection;
     private EditorState state = new EditorState();
     private boolean projectClosing;
     private boolean disposed;
 
     public IkasanStudioEditorService(Project project) {
         this.project = project;
-        DebugCanvasSelection debugSelection = new DebugCanvasSelection(FileEditorManager.getInstance(project),
+        debugSelection = new DebugCanvasSelection(FileEditorManager.getInstance(project),
                 IkasanStudioSettings::isKeepCanvasSelectedAtDebugBreakpoints, () -> disposed || project.isDisposed(),
                 path -> project.getService(IkasanDebugSessionService.class).isPausedComponentSource(path),
                 () -> project.getService(IkasanDebugSessionService.class).getPauseRevision(),
@@ -87,6 +88,11 @@ public final class IkasanStudioEditorService
                         }
                     }
                 });
+    }
+
+    /** Called on the EDT when the debugger has resolved or cleared its paused source. */
+    public void debugPauseLocationChanged() {
+        if (!disposed && !project.isDisposed()) debugSelection.pauseLocationChanged();
     }
 
     void recordEditorOpened() {

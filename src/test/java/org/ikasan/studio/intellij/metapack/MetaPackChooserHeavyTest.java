@@ -20,6 +20,8 @@ import javax.swing.DefaultListModel;
 import javax.swing.Action;
 import javax.swing.JButton;
 import javax.swing.JList;
+import javax.swing.Timer;
+import javax.swing.border.Border;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.Entry;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore;
 import org.ikasan.studio.ui.StudioBundle;
@@ -43,18 +45,46 @@ public class MetaPackChooserHeavyTest extends HeavyPlatformTestCase {
     @SuppressWarnings("unchecked")
     public void testManagerOffersRestartOnlyWhenChangesArePending() throws Exception {
         MetaPackManagerDialog dialog = new MetaPackManagerDialog(getProject());
+        JButton restartButton = null;
+        Timer activeTimer = null;
+        Border original = null;
+        String pulseProperty = "ikasan.studio.attentionPulseTimer";
         try {
             Action restart = (Action) field(dialog, "restartAction");
             assertTrue(Arrays.asList(dialog.createActions()).contains(restart));
             assertEquals(StudioBundle.message("metaPack.RestartNow"), restart.getValue(Action.NAME));
             assertFalse(restart.isEnabled());
+            Method getButton = DialogWrapper.class.getDeclaredMethod("getButton", Action.class);
+            getButton.setAccessible(true);
+            restartButton = (JButton) getButton.invoke(dialog, restart);
+            assertNotNull(restartButton);
+            original = restartButton.getBorder();
+            assertNull(restartButton.getClientProperty(pulseProperty));
+
             DefaultListModel<Entry> model = (DefaultListModel<Entry>) field(dialog, "model");
+            JList<?> packs = (JList<?>) field(dialog, "packs");
             model.addElement(new Entry("Updating", "1.0.0", Path.of("custom.jar"), "update", null, "hash"));
-            ((JList<?>) field(dialog, "packs")).setSelectedIndex(0);
-            assertEquals(ApplicationManager.getApplication().isRestartCapable(), restart.isEnabled());
+            packs.setSelectedIndex(0);
+            boolean supported = ApplicationManager.getApplication().isRestartCapable();
+            assertEquals(supported, restart.isEnabled());
+            Timer firstTimer = (Timer) restartButton.getClientProperty(pulseProperty);
+            assertEquals(supported, firstTimer != null && firstTimer.isRunning());
             model.clear();
             assertFalse(restart.isEnabled());
+            assertNull(restartButton.getClientProperty(pulseProperty));
+            assertSame(original, restartButton.getBorder());
+            if (firstTimer != null) assertFalse(firstTimer.isRunning());
+
+            // A new pending removal re-arms attention; closing the manager must stop it.
+            model.addElement(new Entry("Removing", "1.0.0", Path.of("custom.jar"), "remove", null, "hash"));
+            packs.setSelectedIndex(0);
+            activeTimer = (Timer) restartButton.getClientProperty(pulseProperty);
+            assertEquals(supported, activeTimer != null && activeTimer.isRunning());
         } finally { dialog.close(DialogWrapper.CANCEL_EXIT_CODE); }
+        assertNotNull(restartButton);
+        assertNull(restartButton.getClientProperty(pulseProperty));
+        assertSame(original, restartButton.getBorder());
+        if (activeTimer != null) assertFalse(activeTimer.isRunning());
     }
 
     public void testInstallUsesWarmedChooserWhileModal() {

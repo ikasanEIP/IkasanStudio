@@ -67,6 +67,8 @@ To inspect source, use a component's **Jump to Code** or **Jump to Properties** 
 
 Stop the Run session, add a **Debug** component between the consumer and producer, apply **Update Code**, and use **Jump to Code** to set a breakpoint in its `debug()` method, and start **Debug module** or debug the selected Application configuration using IntelliJ's controls. Resume execution after inspecting the event. Stop the application through the Run/Debug window when finished.
 
+Enable **Keep canvas selected at component breakpoints** from the module context menu or Studio settings to return to the previously selected designer when a breakpoint uniquely matches a component. Threads & Variables remain available. A source tab may appear briefly while the debugger resolves the position; deliberate source navigation and unmatched breakpoints retain normal IDE behaviour.
+
 You now have a saved visual model and generated application. Keep `jar/generated/src/main/model/model.json` in version control (`generated/src/main/model/model.json` in legacy projects). See [Application project layout](ProjectLayout.md) for the familiar `jar/`, `bin/` and `distribution/` structure. Read [Project files and recovery](ProjectFilesAndRecovery.md) before editing generated Java, and [Harnesses](Harnesses.md) when adding external endpoints.
 
 ## More room for the canvas

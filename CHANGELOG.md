@@ -5,6 +5,16 @@ version's notes, or the Unreleased notes while that version is being prepared.
 
 ## [Unreleased]
 
+- Keep the selected canvas at component breakpoints when newer debugger source-navigation and pause notifications arrive asynchronously. Bound automatic returns and preserve deliberate source navigation, resume and editor closure.
+
+- Generate create-only Copilot, Claude and Gemini bootstrap Markdown references to canonical AGENTS.md; add advisory-first task interpretation, expose exact pack-local Markdown in AI catalogue entries and report live/saved proposal mismatch field paths without values. Preserve existing team instructions and approval protections.
+
+- Add accessible double-chevron controls to Palette and Properties summaries: expand to fit the available description and restore the previous splitter position without dragging the divider.
+
+- Explain how to resolve an external meta-pack revision conflict: keep its ID, advance its manifest/POM revision, rebuild and update without uninstalling. Reject installed or retained revision reuse without changing immutable history.
+
+- Render Windows-authored Markdown component documentation correctly: normalise CRLF/CR line endings and optional UTF-8 BOM before parsing tables and fenced code blocks. No meta-pack revision or generator API change is required.
+
 - Bundle Markdown guides for 32 core components and model elements in each official pack, preserving concise inline guidance and detailed usage examples. Advance V3/V4 to 0.1.3-SNAPSHOT and V5.1.0 to 1.0.11 (generator API 7); existing revision-locked projects require explicit adoption. Runtime dependencies and generation templates are unchanged.
 
 - Support optional pack-local Markdown component documentation (generator API 7), with read-only editor tabs, tables, highlighted code, local images, search and copy. Keep existing short descriptions and older packs compatible.

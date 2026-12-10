@@ -1,6 +1,5 @@
 package org.ikasan.studio.intellij.project;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.ModalityState;
@@ -28,7 +27,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.ikasan.studio.StudioRuntimeException;
-import org.ikasan.studio.core.StudioBuildException;
 import org.ikasan.studio.core.StudioBuildUtils;
 import org.ikasan.studio.core.diagnostics.StudioDiagnosticEvent;
 import org.ikasan.studio.core.generation.GenerationRequest;
@@ -156,6 +154,10 @@ public class GeneratedProjectSynchronizer {
                     : DistributionScaffolding.prepare(Path.of(workspacePath),
                             ComponentLibrary.getMetaPackManifest(module.getMetaVersion()));
 
+            // Reading bundled documentation may involve many JAR resources. Prepare the immutable
+            // catalogue on this worker, not while the EDT commits the generation transaction.
+            String aiCatalogue = AiProjectContractGenerator.componentCatalogue(module.getMetaVersion());
+
             LOG.info("STUDIO: Start ApplicationManager.getApplication().runWriteAction - source from model");
             LOG.info(StudioDiagnosticEvent.format(StudioDiagnosticEvent.Event.GENERATION_STARTED, null, uiContext.getIkasanModule().getIdentity(), null, null));
 
@@ -178,7 +180,7 @@ public class GeneratedProjectSynchronizer {
                             StudioProjectFiles.checkForDependencyChangesAndSaveIfChanged(project, module.getAllUniqueSortedJarDependencies(), module.getMetaVersion());
                         }
                         Long transactionTimeStamp = uiContext.getProjectRefreshTimestamp();
-                        saveAiProjectContract(project, module);
+                        saveAiProjectContract(project, module, aiCatalogue);
                         switch (effectiveRequest.scope()) {
                             case PROPERTIES -> generateAndSavePropertiesConfig(project, module);
                             case FLOW -> {
@@ -289,16 +291,12 @@ public class GeneratedProjectSynchronizer {
     }
 
     /** Keeps the offline AI contract derived from the same model and meta-pack APIs used by Studio itself. */
-    private void saveAiProjectContract(Project project, Module module) {
-        try {
-            StudioProjectFiles.createStartupGuidanceIfMissing(project);
-            boolean nested = !Objects.equals(StudioProjectFiles.getApplicationBasePath(project), project.getBasePath());
-            StudioProjectFiles.createFileWithDirectories(project, "generated/IKASAN_STUDIO.md", AiProjectContractGenerator.studioGuide(module.getMetaVersion(), nested), null);
-            StudioProjectFiles.createFileWithDirectories(project, "generated/src/main/model/model.schema.json", AiProjectContractGenerator.modelSchema(), null);
-            StudioProjectFiles.createFileWithDirectories(project, "generated/src/main/model/component-catalogue.json", AiProjectContractGenerator.componentCatalogue(module.getMetaVersion()), null);
-        } catch (StudioBuildException | JsonProcessingException e) {
-            throw new StudioRuntimeException("Could not generate the AI project contract", e);
-        }
+    private void saveAiProjectContract(Project project, Module module, String catalogue) {
+        StudioProjectFiles.createStartupGuidanceIfMissing(project);
+        boolean nested = !Objects.equals(StudioProjectFiles.getApplicationBasePath(project), project.getBasePath());
+        StudioProjectFiles.createFileWithDirectories(project, "generated/IKASAN_STUDIO.md", AiProjectContractGenerator.studioGuide(module.getMetaVersion(), nested), null);
+        StudioProjectFiles.createFileWithDirectories(project, "generated/src/main/model/model.schema.json", AiProjectContractGenerator.modelSchema(), null);
+        StudioProjectFiles.createFileWithDirectories(project, "generated/src/main/model/component-catalogue.json", catalogue, null);
     }
 
     /**

@@ -283,7 +283,7 @@ Rejection dialogs offer **Copy feedback for AI**. Operation validation reports t
 number and flow, with component/property details where available. Validation still stops at
 its first error; it does not apply a valid subset of a rejected proposal. Generated AGENTS.md
 and IKASAN_STUDIO.md instruct agents to read receipts, refresh their model/hash when correcting
-a proposal, try at most two corrections, and then explain the blocker and manual Studio path.
+a proposal only after resolving its reported cause, try at most two corrections, and then explain the blocker and manual Studio path. For unsaved live-model mismatches, the feedback identifies the first differing field path without values; a fresh hash alone cannot fix it. Stop and provide the intended property value and the required Studio save/apply step. Advisory questions should never need a proposal.
 Cancellation and undo must not trigger automatic resubmission. An idle chat does not resume
 itself when a receipt changes: the developer may still need to ask the agent to continue.
 

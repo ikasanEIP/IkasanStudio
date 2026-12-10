@@ -97,7 +97,7 @@ We supply **project context, not model training**. These files and tool response
 | `model.schema.json`                             | Persisted model structure.                                                                                               |
 | `component-catalogue.json` / `studio_catalogue` | Exact component keys, payload types, properties, defaults, recipes, supported operations and implementation obligations. |
 
-The schema and catalogue files sit beside `generated/src/main/model/model.json`. Their catalogue content comes from the selected meta-pack, keeping advice aligned with the target Ikasan version. Generation refreshes the generated contract; existing root `AGENTS.md` instructions are preserved.
+The schema and catalogue files sit beside `generated/src/main/model/model.json`. Their catalogue content comes from the selected meta-pack, keeping advice aligned with the target Ikasan version. Generation refreshes the generated contract, including pack-local Markdown documentation in the catalogue; existing root `AGENTS.md` instructions are preserved. Missing Copilot, Claude and Gemini entry points reference the same shared guidance. Advisory configuration questions should be answered directly, without model changes or builds.
 
 Guidance asks assistants to finish authorised custom implementations under `user/`, locate real Spring beans, trace payloads across paired flows, and preserve existing developer logic. It separates compilation, component tests, generated-application startup, delivery and clean shutdown. File-output checks cover interrupted writes and retries. External service setup and untested paths must be reported explicitly: a completed diagram or successful build is not proof of working integration.
 

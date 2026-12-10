@@ -2,6 +2,8 @@ package org.ikasan.studio.testing.packs;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.util.Map;
+import org.ikasan.studio.core.generator.AiProjectContractGenerator;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.stream.Stream;
@@ -51,6 +53,8 @@ class MavenProjectBootstrapTest {
         assertThat(ComponentIO.validatePersistedModuleJson(Files.readString(root.resolve("jar/generated/src/main/model/model.json")),"setup",false).getVersion()).isEqualTo(pack);
         assertThat(root.resolve(".agents/skills/ikasan-integration-workflow/SKILL.md")).isRegularFile();
         assertThat(root.resolve(".claude")).doesNotExist();
+        for (Map.Entry<String, String> entry : AiProjectContractGenerator.bootstrapFiles().entrySet())
+            assertThat(Files.readString(root.resolve(entry.getKey()))).isEqualTo(entry.getValue());
         assertThat(MavenProjectBootstrap.inspect(root).eligible()).isFalse();
         String export = System.getProperty("studio.bootstrap.export");
         if (export != null) {
@@ -67,13 +71,18 @@ class MavenProjectBootstrapTest {
             }
         }
     }
-    @Test void existingAgentConfigurationIsPreservedWithoutAddingVendorSpecificFiles() throws Exception {
+    @Test void existingAgentConfigurationAndBootstrapInstructionsArePreserved() throws Exception {
         project();
         source(".claude/settings.json", "developer settings".getBytes(StandardCharsets.UTF_8));
+        source(".github/copilot-instructions.md", "corporate instructions".getBytes(StandardCharsets.UTF_8));
+        source("CLAUDE.md", new byte[0]);
         Plan plan = MavenProjectBootstrap.prepare(root, new Options("V4.1.6", "org.example", 8080));
         MavenProjectBootstrap.apply(root, plan, () -> { });
         assertThat(Files.readString(root.resolve(".claude/settings.json"))).isEqualTo("developer settings");
         assertThat(root.resolve(".claude/skills")).doesNotExist();
+        assertThat(Files.readString(root.resolve(".github/copilot-instructions.md"))).isEqualTo("corporate instructions");
+        assertThat(Files.readString(root.resolve("CLAUDE.md"))).isEmpty();
+        assertThat(Files.readString(root.resolve("GEMINI.md"))).isEqualTo(AiProjectContractGenerator.bootstrapFiles().get("GEMINI.md"));
         assertThat(root.resolve(".agents/skills/ikasan-integration-workflow/SKILL.md")).isRegularFile();
     }
     @Test void staleSourcesAndNewFilesRejectBeforeAnyWrite() throws Exception {

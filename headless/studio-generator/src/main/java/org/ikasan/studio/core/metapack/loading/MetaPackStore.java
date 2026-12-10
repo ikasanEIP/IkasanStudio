@@ -33,6 +33,26 @@ public final class MetaPackStore {
                     + (problem == null ? "" : " — " + problem);
         }
     }
+    /** An immutable revision cannot be reused for an update; identical retained artifacts may still be restored. */
+    public static final class RevisionConflictException extends IOException {
+        public enum Kind { CURRENT, HISTORY }
+        private final String packId;
+        private final String revision;
+        private final Kind kind;
+
+        public RevisionConflictException(String packId, String revision, Kind kind) {
+            super("Meta-pack " + packId + " revision " + revision + (kind == Kind.CURRENT
+                    ? " is already installed" : " already exists in retained history with different content")
+                    + "; advance packVersion in metapack.json and any matching build artifact version, then rebuild");
+            this.packId = packId;
+            this.revision = revision;
+            this.kind = kind;
+        }
+        public String packId() { return packId; }
+        public String revision() { return revision; }
+        public Kind kind() { return kind; }
+    }
+
     private record Change(int format, String operation, String id, String expectedSha256, String candidateSha256) { }
     @FunctionalInterface interface Operation<T> { T run() throws Exception; }
 
@@ -135,7 +155,8 @@ public final class MetaPackStore {
                 MetaPackManifest after = MetaPackInstaller.validate(archive);
                 if (!before.id().equals(after.id())) throw new IOException("An update must retain the pack ID " + before.id());
                 if (!before.ikasanVersion().equals(after.ikasanVersion())) throw new IOException("Changing the Ikasan runtime requires a separate pack ID and an explicit migration");
-                if (Objects.equals(before.packVersion(), after.packVersion())) throw new IOException("An update must use a different immutable packVersion");
+                if (Objects.equals(before.packVersion(), after.packVersion()))
+                    throw new RevisionConflictException(after.id(), after.packVersion(), RevisionConflictException.Kind.CURRENT);
                 String hash = sha256(staged);
                 if (reviewed != null && (!hash.equals(reviewed.sha256()) || !after.equals(reviewed.manifest())))
                     throw new IOException("The candidate changed after review; review again");
@@ -251,7 +272,7 @@ public final class MetaPackStore {
     static void requireImmutableRevision(Path directory, MetaPackManifest candidate, String hash) throws Exception {
         for (Path historic : history(directory, candidate.id())) {
             if (Objects.equals(manifest(historic).packVersion(), candidate.packVersion()) && !sha256(historic).equals(hash))
-                throw new IOException("This packVersion already exists with different content; publish a new revision");
+                throw new RevisionConflictException(candidate.id(), candidate.packVersion(), RevisionConflictException.Kind.HISTORY);
         }
     }
 

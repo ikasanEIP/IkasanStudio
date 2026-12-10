@@ -2,6 +2,7 @@
 
 Meta-pack authors can ship full component documentation alongside the component descriptor.
 Studio keeps the short description and property guidance visible while designing a flow.
+Use the double up-chevron in the Summary header to expand it to fit the text (where space permits), and the double down-chevron to restore the previous splitter position.
 For a documented component, **Full description…** in the palette Summary,
 properties Summary or canvas context menu opens a separate read-only editor tab.
 
@@ -50,7 +51,10 @@ src/main/resources/studio/metapack/SharedIkasan5/
 
 Paths are case-sensitive, relative to the component directory, and use forward
 slashes. The entry document must be a non-empty UTF-8 `.md` file of at most
-512 KiB. Subdirectories are supported. Use relative Markdown links such as
+512 KiB. Windows (CRLF), Unix (LF) and legacy CR line endings are accepted; an
+optional UTF-8 byte-order mark is also accepted. Studio normalises them for
+rendering without modifying the bundled file. Subdirectories are supported.
+Use relative Markdown links such as
 `[More details](Details.md)` and `![Example](images/example.png)`. Links and
 images must remain within the component directory; parent traversal, absolute
 paths and filesystem references are not supported. Relative links resolve from
@@ -62,7 +66,10 @@ formatting; scripts, embedded web content and author-defined styles are not
 supported.
 
 Set `generatorApiVersion` to 7 in `metapack.json` and advance the pack revision
-(and matching Maven artifact version where applicable). Missing, invalid or
+(and matching Maven artifact version where applicable). Use a new, unused revision
+for every changed JAR you intend to install, even during SNAPSHOT development.
+For example, use 0.3.1-SNAPSHOT rather than overwriting 0.3.0-SNAPSHOT.
+Missing, invalid or
 unreadable entry documentation fails pack validation. API 1–6 packs without
 this field continue to work unchanged. The field has no effect on generated
 application code, runtime configuration, component identity or dependencies.

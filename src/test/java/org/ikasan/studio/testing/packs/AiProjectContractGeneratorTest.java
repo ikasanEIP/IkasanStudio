@@ -55,6 +55,22 @@ class AiProjectContractGeneratorTest {
     }
 
     @Test
+    void catalogueExposesTheSameBundledMarkdownAsTheInstalledPack() throws Exception {
+        for (String version : List.of("V3.3.9", "V4.1.6", "V5.1.0")) {
+            JsonNode catalogue = StudioJson.newObjectMapper().readTree(AiProjectContractGenerator.componentCatalogue(
+                    version, List.of("Default List Splitter", "Converter")));
+            JsonNode splitter = component(catalogue, "Default List Splitter");
+            assertThat(splitter.path("bundledDocumentation").path("file").asText()).isEqualTo("Readme.md");
+            String original = org.ikasan.studio.core.metapack.loading.ComponentDocumentation.load(version,
+                    ComponentLibrary.getIkasanComponentByKeyMandatory(version, "Default List Splitter")).markdown();
+            assertThat(splitter.path("bundledDocumentation").path("markdown").asText()).isEqualTo(original)
+                    .contains("| Same list | 3 | CC |");
+            assertThat(component(catalogue, "Converter").path("bundledDocumentation").path("markdown").asText())
+                    .contains("```java", "public String convert");
+        }
+    }
+
+    @Test
     void catalogueIsDerivedFromEveryShippedMetapack() throws Exception {
         for (String version : PackExpectations.metaPacksToTest().toList()) {
             JsonNode catalogue = StudioJson.newObjectMapper()

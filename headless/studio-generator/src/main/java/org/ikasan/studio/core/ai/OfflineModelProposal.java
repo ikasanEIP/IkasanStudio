@@ -9,6 +9,7 @@ import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import org.ikasan.studio.core.io.ComponentIO;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
 import org.ikasan.studio.core.persistence.json.StudioJson;
@@ -38,9 +39,43 @@ public final class OfflineModelProposal {
         // (for example Integer versus Long) for an otherwise identical property.
         JsonNode savedSnapshot = json.readTree(json.writeValueAsString(LiveModelSnapshot.capture(persisted)));
         JsonNode currentSnapshot = json.readTree(json.writeValueAsString(liveModel));
-        if (!savedSnapshot.equals(currentSnapshot))
-            throw new IllegalArgumentException("Studio has changes that are not in the saved model. Save through Studio, then ask the AI for a fresh proposal.");
+        if (!savedSnapshot.equals(currentSnapshot)) {
+            String difference = firstDifference(savedSnapshot, currentSnapshot, "");
+            throw new IllegalArgumentException("Studio has changes that are not in the saved model. First differing model field: "
+                    + difference + " (values omitted). Apply or cancel pending property edits through Studio and save the model, then ask the AI for a fresh proposal. "
+                    + "Refreshing the saved-file hash alone will not resolve this mismatch.");
+        }
         return ModelProposal.prepare(liveModel, proposal.path("operations"));
+    }
+
+    /** Report a deterministic field path, never the potentially sensitive property values. */
+    private static String firstDifference(JsonNode saved, JsonNode live, String path) {
+        if (saved != null && live != null && saved.isObject() && live.isObject()) {
+            Set<String> keys = new TreeSet<>();
+            saved.fieldNames().forEachRemaining(keys::add);
+            live.fieldNames().forEachRemaining(keys::add);
+            for (String key : keys) {
+                JsonNode before = saved.get(key);
+                JsonNode after = live.get(key);
+                if (!java.util.Objects.equals(before, after)) {
+                    String segment = key.replace("~", "~0").replace("/", "~1").replaceAll("[\\p{Cntrl}]", "?");
+                    return firstDifference(before, after, path + "/" + segment);
+                }
+            }
+        } else if (saved != null && live != null && saved.isArray() && live.isArray()) {
+            int common = Math.min(saved.size(), live.size());
+            for (int index = 0; index < common; index++) {
+                if (!saved.get(index).equals(live.get(index)))
+                    return firstDifference(saved.get(index), live.get(index), path + "/" + index);
+            }
+            if (saved.size() != live.size()) return boundedPath(path + "/" + common);
+        }
+        return boundedPath(path);
+    }
+
+    private static String boundedPath(String path) {
+        if (path.isEmpty()) return "/";
+        return path.length() <= 240 ? path : path.substring(0, 240) + "…";
     }
 
     public static String sha256(byte[] bytes) throws Exception {

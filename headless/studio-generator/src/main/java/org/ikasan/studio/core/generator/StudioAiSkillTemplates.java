@@ -28,7 +28,9 @@ public final class StudioAiSkillTemplates {
                 
                 Apply this workflow to the requested application task. A review request is read-only unless
                 repairs are authorised. Honour an explicit diagram-only or batch scope; do not expand a small
-                change into a full-module rewrite or an every-component demonstration.
+                change into a full-module rewrite or an every-component demonstration. For advisory component
+                configuration questions, follow the task-interpretation guidance in AGENTS.md and answer
+                with the property value and expected behaviour; do not apply proposals or run builds.
                 
                 Paths below are relative to the application project root, not this skill directory.
                 
