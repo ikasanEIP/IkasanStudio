@@ -1,6 +1,11 @@
 package org.ikasan.studio.ui.component.properties;
 
 import com.intellij.ide.BrowserUtil;
+import com.intellij.openapi.project.Project;
+import com.intellij.ui.components.ActionLink;
+import org.ikasan.studio.core.metapack.model.ComponentMeta;
+import org.ikasan.studio.intellij.documentation.ComponentDocumentationViewer;
+import org.ikasan.studio.ui.StudioBundle;
 import com.intellij.ui.components.JBPanel;
 import com.intellij.ui.components.JBScrollPane;
 import com.intellij.util.ui.JBUI;
@@ -16,6 +21,10 @@ import java.awt.*;
 @SuppressWarnings("rawtypes")
 public class HtmlScrollingDisplayPanel extends JBPanel {
     private final JTextPane paletteHelpTextArea;
+    private final JPanel helpDescriptionHeaderPanel = new JBPanel<>(new BorderLayout(JBUI.scale(4), 0));
+    private final ActionLink documentationLink = new ActionLink(StudioBundle.message("componentDoc.Open"));
+    private final boolean hasTitle;
+    private Runnable openDocumentation = () -> { };
 
     /**
      * Create HtmlScrollingDisplayPanel
@@ -26,15 +35,20 @@ public class HtmlScrollingDisplayPanel extends JBPanel {
     public HtmlScrollingDisplayPanel(String title, Dimension dimension) {
         super();
         setLayout(new BorderLayout());
-        JBPanel helpDescriptionHeaderPanel = new JBPanel();
-        helpDescriptionHeaderPanel.setBorder(null);
+        hasTitle = title != null;
+        helpDescriptionHeaderPanel.setBorder(JBUI.Borders.empty(2, 4));
         if (title != null) {
             JLabel descriptionLabel = new JLabel(title);
             descriptionLabel.setFont(new Font(getFont().getFontName(), Font.BOLD, getFont().getSize()));
             descriptionLabel.setForeground(Styling.IKASAN_ORANGE);
-            helpDescriptionHeaderPanel.add(descriptionLabel);
-            add(helpDescriptionHeaderPanel, BorderLayout.NORTH);
+            descriptionLabel.setHorizontalAlignment(SwingConstants.CENTER);
+            helpDescriptionHeaderPanel.add(descriptionLabel, BorderLayout.CENTER);
         }
+        documentationLink.setVisible(false);
+        documentationLink.addActionListener(event -> openDocumentation.run());
+        helpDescriptionHeaderPanel.add(documentationLink, BorderLayout.EAST);
+        helpDescriptionHeaderPanel.setVisible(hasTitle);
+        add(helpDescriptionHeaderPanel, BorderLayout.NORTH);
         paletteHelpTextArea = new JTextPane();
         paletteHelpTextArea.setBorder(null);
         paletteHelpTextArea.setContentType("text/html");
@@ -54,6 +68,16 @@ public class HtmlScrollingDisplayPanel extends JBPanel {
         JBScrollPane helpTextScrollPane = new JBScrollPane(paletteHelpTextArea);
         helpTextScrollPane.setBorder(JBUI.Borders.empty(5));
         add(helpTextScrollPane, BorderLayout.CENTER);
+    }
+
+    /** Update alongside the selected component. No metadata/resource IO occurs until the user opens the link. */
+    public void setComponentDocumentation(Project project, ComponentMeta component) {
+        boolean available = ComponentDocumentationViewer.available(component);
+        openDocumentation = available ? () -> ComponentDocumentationViewer.open(project, component) : () -> { };
+        documentationLink.setVisible(available);
+        helpDescriptionHeaderPanel.setVisible(hasTitle || available);
+        revalidate();
+        repaint();
     }
 
     public void setText(String text) {

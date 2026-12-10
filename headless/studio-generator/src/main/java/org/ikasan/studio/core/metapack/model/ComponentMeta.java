@@ -86,6 +86,7 @@ public class ComponentMeta implements IkasanMeta {
     // DO NOT RENAME !!
     @NonNull
     private String name;                            // Name of the component e.g. Email Producer, FTP Consumer
+    private String documentation;                  // Optional component-relative Markdown file (API 7).
     private String paletteGroup;                    // Optional pack-defined palette filter label; absent means Core.
     private String additionalKey;                   // only used by components where componentType + implementingClass are not unique e.g. Local File Consumer, or to indicate the component is Generic
     @Builder.Default                                // The list of properties that this component is allowed to have e.g. 'name', 'port', 'url', these will be added to ComponentTypeMeta allowableProperties

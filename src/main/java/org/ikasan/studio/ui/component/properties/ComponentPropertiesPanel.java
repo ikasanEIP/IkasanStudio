@@ -1057,6 +1057,7 @@ public class ComponentPropertiesPanel extends PropertiesPanel {
 
             if (htmlScrollingDisplayPanel != null) {
                 htmlScrollingDisplayPanel.setText(getDisplayedHelpTextForSelectedComponent());
+                htmlScrollingDisplayPanel.setComponentDocumentation(project, getSelectedComponent().getComponentMeta());
             }
 
             // Rows are freshly rebuilt above - re-apply any search text already typed (e.g. the user switched
@@ -1109,7 +1110,7 @@ public class ComponentPropertiesPanel extends PropertiesPanel {
             }
             helpText = prefix + helpText;
         }
-        String moreInfo = StudioUIUtils.buildMoreInfoLinkHtml(componentMeta.getWebHelpURL());
+        String moreInfo = StudioUIUtils.buildMoreInfoLinkHtml(StudioUIUtils.componentWebHelpUrl(componentMeta));
         return moreInfo != null ? helpText + moreInfo : helpText;
     }
 

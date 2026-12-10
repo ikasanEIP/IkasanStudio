@@ -31,6 +31,8 @@ import org.ikasan.studio.core.StudioBuildException;
 import org.ikasan.studio.core.metapack.ComponentLibrary;
 import org.ikasan.studio.core.metapack.loading.*;
 import org.ikasan.studio.core.metapack.loading.MetaPackArchive;
+import org.ikasan.studio.core.metapack.loading.ComponentDocumentation;
+import org.ikasan.studio.core.metapack.model.ComponentMeta;
 import org.ikasan.studio.core.metapack.loading.MetaPackInstaller.PackIdConflictException;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.Candidate;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.Entry;
@@ -261,6 +263,21 @@ class ExternalMetaPackTest {
         freshCall(directory, "verifyPackChange", new Class<?>[]{Path.class}, workspace);
     }
 
+    @Test
+    void packagedMarkdownIsValidatedAndReadFromTheInstalledPackOnly() throws Exception {
+        Path directory = temporary.resolve("documentation");
+        Path source = customPack("DocumentedV5", false, "1.0.0", "V5.1.0", Variant.DOCUMENTED);
+        assertEquals(7, MetaPackInstaller.install(source, directory, () -> { }).generatorApiVersion());
+        assertEquals("# Public documentation\n\nA synthetic example.\n", freshCall(directory, "readDocumentation", new Class<?>[]{String.class}, "DocumentedV5"));
+        for (Variant variant : List.of(Variant.MISSING_DOCUMENT, Variant.INVALID_DOCUMENT_PATH, Variant.OLD_DOCUMENT_API)) {
+            String id = "Rejected" + variant.name();
+            Exception failure = assertThrows(Exception.class,
+                    () -> MetaPackInstaller.install(customPack(id, false, "1.0.0", "V5.1.0", variant), directory, () -> { }));
+            assertTrue(failure.getMessage().contains("documentation"), failure.getMessage());
+            assertFalse(Files.exists(directory.resolve(id + ".jar")));
+        }
+    }
+
     private Path customPack(String id, boolean broken) throws Exception {
         return customPack(id, broken, "0.1.0-SNAPSHOT");
     }
@@ -269,7 +286,7 @@ class ExternalMetaPackTest {
         return customPack(id, broken, revision, "V4.1.6", Variant.COMPLETE);
     }
 
-    private enum Variant { COMPLETE, WITHOUT_PRODUCER, CHANGED_VALIDATION }
+    private enum Variant { COMPLETE, WITHOUT_PRODUCER, CHANGED_VALIDATION, DOCUMENTED, MISSING_DOCUMENT, INVALID_DOCUMENT_PATH, OLD_DOCUMENT_API }
 
     private Path customPack(String id, boolean broken, String revision, String baseline, Variant variant) throws Exception {
         Path output = temporary.resolve(id + "-" + revision + "-source.jar");
@@ -290,13 +307,17 @@ class ExternalMetaPackTest {
                     ObjectMapper mapper = new ObjectMapper();
                     ObjectNode manifest = (ObjectNode) mapper.readTree(bytes);
                     manifest.put("packVersion", revision);
-                    if ("V5.1.0".equals(baseline)) manifest.put("generatorApiVersion", 6);
+                    if ("V5.1.0".equals(baseline)) manifest.put("generatorApiVersion",
+                            variant == Variant.DOCUMENTED || variant == Variant.MISSING_DOCUMENT || variant == Variant.INVALID_DOCUMENT_PATH ? 7 : 6);
                     bytes = mapper.writeValueAsBytes(manifest);
                 }
                 if ("V5.1.0".equals(baseline) && name.endsWith("/DevNullProducer/component-meta_en_GB.json")) {
                     ObjectMapper mapper = new ObjectMapper();
                     ObjectNode descriptor = (ObjectNode) mapper.readTree(bytes);
                     descriptor.put("paletteGroup", "Example");
+                    if (variant == Variant.DOCUMENTED || variant == Variant.MISSING_DOCUMENT || variant == Variant.OLD_DOCUMENT_API)
+                        descriptor.put("documentation", "docs/Readme.md");
+                    else if (variant == Variant.INVALID_DOCUMENT_PATH) descriptor.put("documentation", "../Readme.md");
                     bytes = mapper.writeValueAsBytes(descriptor);
                 }
                 if (variant == Variant.CHANGED_VALIDATION && name.endsWith("/EventGeneratingConsumer/component-meta_en_GB.json")) {
@@ -308,6 +329,11 @@ class ExternalMetaPackTest {
                 }
                 if (broken && name.endsWith("applicationTemplate_en.ftl")) bytes = "<#if".getBytes(StandardCharsets.UTF_8);
                 jar.write(bytes);
+                jar.closeEntry();
+            }
+            if (variant == Variant.DOCUMENTED || variant == Variant.OLD_DOCUMENT_API) {
+                jar.putNextEntry(new JarEntry("studio/metapack/" + id + "/library/Producer/components/DevNullProducer/docs/Readme.md"));
+                jar.write("# Public documentation\n\nA synthetic example.\n".getBytes(StandardCharsets.UTF_8));
                 jar.closeEntry();
             }
         }
@@ -349,6 +375,16 @@ class ExternalMetaPackTest {
     }
 
     public static class RestartProbe {
+        @SuppressWarnings("unused")
+        public static String readDocumentation(String id) throws Exception {
+            ComponentMeta component = ComponentLibrary.getIkasanComponentByKeyMandatory(id, "Dev Null Producer");
+            assertEquals("docs/Readme.md", component.getDocumentation());
+            ComponentDocumentation.Document document = ComponentDocumentation.load(id, component);
+            assertThrows(IOException.class, () -> document.resolveRelative("../another.md"));
+            assertThrows(IOException.class, () -> document.resolveRelative("https://example.invalid/doc.md"));
+            assertThrows(IOException.class, () -> ComponentDocumentation.load("V5.1.0", component));
+            return document.markdown();
+        }
         @SuppressWarnings("unused")
         public static String installConflict(Path source, Path installed) {
             PackIdConflictException conflict = assertThrows(PackIdConflictException.class,

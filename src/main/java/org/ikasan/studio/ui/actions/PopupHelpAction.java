@@ -32,7 +32,7 @@ public class PopupHelpAction implements ActionListener {
     @Override
     public void actionPerformed(ActionEvent actionEvent) {
         if (webHelp) {
-            String webURL = ikasanBasicElement.getComponentMeta().getWebHelpURL();
+            String webURL = StudioUIUtils.componentWebHelpUrl(ikasanBasicElement.getComponentMeta());
             if (!webURL.isEmpty()) {
                 StudioUIUtils.displayIdeaInfoMessage(project, StudioBundle.message("message.CheckYourDefaultBrowserTheHelpInformation"));
                 BrowserUtil.browse(webURL);
@@ -47,6 +47,7 @@ public class PopupHelpAction implements ActionListener {
 
                 HtmlScrollingDisplayPanel htmlScrollingDisplayPanel = new HtmlScrollingDisplayPanel(null, new Dimension(minWidth, minHeight));
                 htmlScrollingDisplayPanel.setText(helpText);
+                htmlScrollingDisplayPanel.setComponentDocumentation(project, ikasanBasicElement.getComponentMeta());
                 JBPopupFactory.getInstance().createComponentPopupBuilder(htmlScrollingDisplayPanel, htmlScrollingDisplayPanel)
                         .setTitle(StudioBundle.message("dialog.Description"))
                         .setResizable(true)

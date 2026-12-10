@@ -174,7 +174,7 @@ class MetaPackValidatorTest {
 
     @ParameterizedTest
     @NullSource
-    @ValueSource(ints = {0, 7})
+    @ValueSource(ints = {0, 8})
     void rejectsMissingOrIncompatibleGeneratorApi(Integer api) {
         assertThatThrownBy(() -> MetaPackValidator.validate("SyntheticValidator", revisionManifest("1.0.0", api), Map.of()))
                 .hasMessageContaining("generatorApiVersion");

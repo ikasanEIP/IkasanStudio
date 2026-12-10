@@ -55,7 +55,7 @@ public class IkasanPaletteElementViewHandler extends AbstractViewHandlerIntellij
         String helpText = StudioUIUtils.buildComponentSummaryHtml(componentMeta.getName(), implementingClassName,
                 componentMeta.getEffectiveInputTypeDescriptionPreview(), componentMeta.getEffectiveOutputTypeDescriptionPreview(), true)
                 + componentMeta.getHelpText();
-        String moreInfo = StudioUIUtils.buildMoreInfoLinkHtml(componentMeta.getWebHelpURL());
+        String moreInfo = StudioUIUtils.buildMoreInfoLinkHtml(StudioUIUtils.componentWebHelpUrl(componentMeta));
         return moreInfo != null ? helpText + moreInfo : helpText;
     }
 

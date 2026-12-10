@@ -47,6 +47,8 @@ Before configuring external test services, review **LOCAL_TEST_ENVIRONMENT.md** 
 
 ## 3. Build the flow
 
+If a component includes bundled documentation, select **Component documentation…** in the palette or properties description, or its canvas context menu. The complete guide opens in a read-only editor tab; see [component documentation](ComponentDocumentation.md).
+
 Drag a **Flow** from the palette onto the canvas and name it `HelloFlow`. Add a **Scheduled Consumer**, followed by a **Logging Producer**. Give each a distinct name. On the consumer, set **cronExpression** to `*/5 * * * * ?` (every five seconds), leave **messageProvider** unset to use the built-in Quartz provider, and leave **eager** false. Apply each property form with **Update Code** and complete any mandatory fields highlighted by the selected pack.
 
 This example needs no JMS broker, FTP server or email account. The built-in provider emits a Quartz job context (a timer event), which the Logging Producer accepts; no converter or custom Java is needed.

@@ -17,6 +17,8 @@ import java.util.regex.Pattern;
 import org.ikasan.studio.core.StudioBuildException;
 import org.ikasan.studio.core.metapack.ComponentLibrary;
 import org.ikasan.studio.core.metapack.loading.MetaPackResources;
+import org.ikasan.studio.core.metapack.loading.ComponentDocumentation;
+import java.io.IOException;
 import org.ikasan.studio.core.metapack.model.ComponentMeta;
 import org.ikasan.studio.core.metapack.model.ComponentPropertyMeta;
 import org.ikasan.studio.core.metapack.model.ComponentTypeMeta;
@@ -66,6 +68,13 @@ final class MetaPackDataValidator {
                 if (paletteGroup.isBlank() || !paletteGroup.equals(paletteGroup.strip()) || paletteGroup.length() > 80
                         || paletteGroup.codePoints().anyMatch(Character::isISOControl)) {
                     add(problems, path + ".paletteGroup", "must be a non-blank display label of at most 80 characters without control characters or surrounding whitespace");
+                }
+            }
+            if (component.getDocumentation() != null) {
+                if (generatorApi < 7) add(problems, path + ".documentation", "requires generatorApiVersion 7");
+                else {
+                    try { ComponentDocumentation.load(pack, component); }
+                    catch (IOException invalid) { add(problems, path + ".documentation", invalid.getMessage()); }
                 }
             }
             if (!Objects.equals(entry.getKey(), component.getName())) add(problems, path, "library key must equal component name");

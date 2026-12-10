@@ -46,7 +46,7 @@ The pack's `src/main/resources/studio/metapack/<id>/metapack.json` is the source
 | `packVersion` | Independent artifact revision, such as `0.1.0-SNAPSHOT` or `1.0.3` |
 | `ikasanVersion` | Target runtime release and corresponding Ikasan BOM version |
 | `schemaVersion` | Manifest format; new official manifests use version 2 |
-| `generatorApiVersion` | Required pack-facing generator contract; 1–6; semantic validation requires 2+, independent H2 without the legacy template requires 3+, per-component harness factory adapters require 4, Maven plugin defaults require 5, palette group metadata requires 6 |
+| `generatorApiVersion` | Required pack-facing generator contract; 1–7; semantic validation requires 2+, independent H2 without the legacy template requires 3+, per-component harness factory adapters require 4, Maven plugin defaults require 5, palette group metadata requires 6, [component documentation](ComponentDocumentation.md) requires 7 |
 | `javaVersion` | Java requirement of the generated application |
 | `mavenPlugins` | Optional fixed plugin-management defaults (API 5); existing explicit root-POM customisations are preserved |
 

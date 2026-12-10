@@ -5,6 +5,8 @@ version's notes, or the Unreleased notes while that version is being prepared.
 
 ## [Unreleased]
 
+- Support optional pack-local Markdown component documentation (generator API 7), with read-only editor tabs, tables, highlighted code, local images, search and copy. Keep existing short descriptions and older packs compatible.
+
 - Organise the Ikasan Studio Tools menu into Import & Export, Testing, Versions & Meta-Packs, AI Assistance, Model Tools and Diagnostics. Keep Open and Set up directly accessible and preserve action IDs and shortcuts. Update navigation guidance.
 
 - Add Change Meta-Pack… for validated switches between installed packs targeting the same Ikasan runtime and Java baseline, including standard V5.1.0 to a compatible external V5 pack. Preview file changes, retain developer code and revision locks, and use normal migration recovery snapshots; cross-runtime migration scope remains unchanged.

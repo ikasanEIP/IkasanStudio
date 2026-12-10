@@ -41,6 +41,8 @@ generated-factory compilation and packaged-JAR installer validation. A matching 
 is included by default. Generated ZIPs/logs stay under ignored `build/metapack-authoring-kit/`; the
 instructions and reproducible builder are committed under `tools/metapack-authoring-kit/`.
 
+The current generator supports API 7 for [component documentation](ComponentDocumentation.md). The following captured kit remains an API 6 baseline; republish the current headless generator and test-kit for API 7 pack authoring.
+
 A separate [Ikasan 5.1.0/API 6 authoring kit](../downloads/metapack-authoring-kit-v5/README.md)
 is available via `build_kit.py --target v5`. It includes the current V5 baseline, public example
 `VdiExampleIkasan5`, JDK 17 authoring dependencies, engine and test-kit binaries/sources, schemas,

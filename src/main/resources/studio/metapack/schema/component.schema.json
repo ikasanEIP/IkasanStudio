@@ -6,6 +6,7 @@
   "required": ["name", "implementingClass"],
   "properties": {
     "name": { "type": "string", "minLength": 1 },
+    "documentation": { "type": "string", "minLength": 1, "maxLength": 512, "description": "Generator API 7: UTF-8 Markdown (.md) path relative to this component descriptor directory, packaged with the same meta-pack." },
     "paletteGroup": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Generator API 6: optional palette group display label; absent means Core." },
     "additionalKey": { "type": "string" },
     "componentType": { "type": "string" },

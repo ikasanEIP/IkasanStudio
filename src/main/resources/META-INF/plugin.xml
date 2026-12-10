@@ -38,6 +38,7 @@
 
         <fileEditorProvider
             implementation="org.ikasan.studio.intellij.editor.IkasanStudioFileEditorProvider"/>
+        <fileEditorProvider implementation="org.ikasan.studio.intellij.documentation.ComponentDocumentationEditorProvider"/>
 
         <applicationConfigurable
             parentId="tools"

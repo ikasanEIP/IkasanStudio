@@ -1,5 +1,6 @@
 package org.ikasan.studio.ui.component.canvas;
 
+import org.ikasan.studio.intellij.documentation.ComponentDocumentationViewer;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.Messages;
@@ -244,8 +245,16 @@ public class DesignCanvasContextMenu {
                     && !(menu.getComponent(menu.getComponentCount() - 1) instanceof JSeparator)) {
                 menu.addSeparator();
             }
+            if (ComponentDocumentationViewer.available(ikasanBasicElement.getComponentMeta())) {
+                JMenuItem documentation = new JMenuItem(StudioBundle.message("componentDoc.Open"));
+                documentation.addActionListener(event -> ComponentDocumentationViewer.open(project, ikasanBasicElement.getComponentMeta()));
+                menu.add(documentation);
+            }
             menu.add(createHelpTextItem(project, ikasanBasicElement, mouseEvent));
-            menu.add(createWebHelpTextItem(project, ikasanBasicElement, mouseEvent));
+            if (!ComponentDocumentationViewer.available(ikasanBasicElement.getComponentMeta())
+                    || !StudioUIUtils.componentWebHelpUrl(ikasanBasicElement.getComponentMeta()).isBlank()) {
+                menu.add(createWebHelpTextItem(project, ikasanBasicElement, mouseEvent));
+            }
         }
         return menu;
     }

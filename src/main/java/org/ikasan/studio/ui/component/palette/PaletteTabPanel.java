@@ -162,8 +162,10 @@ public class PaletteTabPanel extends JBPanel {
                 PaletteItem paletteItem = paletteList.getSelectedValue();
                 paletteSplitPane.setProportion(0.8f);
                 htmlScrollingDisplayPanel.setText(paletteItem.getIkasanPaletteElementViewHandler().getHelpText());
+                htmlScrollingDisplayPanel.setComponentDocumentation(project, paletteItem.getIkasanPaletteElementViewHandler().getComponentMeta());
             } else {
                 htmlScrollingDisplayPanel.setText("");
+                htmlScrollingDisplayPanel.setComponentDocumentation(project, null);
                 paletteSplitPane.setProportion(1.0f);
             }
         });
@@ -234,6 +236,7 @@ public class PaletteTabPanel extends JBPanel {
         paletteList.setModel(model);
         paletteList.getEmptyText().setText(StudioBundle.message("palette.NoMatches"));
         htmlScrollingDisplayPanel.setText("");
+        htmlScrollingDisplayPanel.setComponentDocumentation(project, null);
         paletteSplitPane.setProportion(1.0f);
     }
 

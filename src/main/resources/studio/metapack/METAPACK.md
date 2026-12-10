@@ -120,6 +120,14 @@ remain valid and retain their existing components. Any non-blank group label of 
 pack's distinct groups when more than one group exists. Use consistent spelling and casing. Advance the
 pack revision when releasing a changed descriptor; API 5 and earlier packs need no edits.
 
+Generator API 7 introduces optional `documentation` in component descriptors,
+referencing a UTF-8 Markdown file relative to the component directory. Studio
+opens the bundled documentation in a read-only editor tab. Keep compact
+`helpText` and property help; reuse the approved original Markdown and local assets.
+See [component documentation](../../../../../docs/ComponentDocumentation.md)
+for resource layout, limits, rendering and authoring guidance. API 1–6 packs
+without this field require no changes.
+
 Component metadata normally names required Maven dependencies without versions. The imported BOM supplies one
 coherent, Ikasan-tested dependency set. A direct version is an exceptional compatibility override and must be
 declared and explained in the manifest.

@@ -1,0 +1,106 @@
+package org.ikasan.studio.intellij.documentation;
+
+import com.intellij.openapi.editor.colors.EditorColorsManager;
+import com.intellij.openapi.fileEditor.FileEditor;
+import com.intellij.openapi.fileEditor.FileEditorManager;
+import com.intellij.openapi.fileEditor.FileEditorProvider;
+import com.intellij.testFramework.HeavyPlatformTestCase;
+import com.intellij.ui.components.ActionLink;
+import java.awt.Component;
+import java.awt.Container;
+import java.util.ArrayList;
+import java.util.List;
+import javax.swing.JEditorPane;
+import org.ikasan.studio.core.metapack.ComponentLibrary;
+import org.ikasan.studio.core.metapack.loading.ComponentDocumentation.Document;
+import org.ikasan.studio.core.metapack.model.ComponentMeta;
+import org.ikasan.studio.ui.component.properties.HtmlScrollingDisplayPanel;
+
+public class ComponentDocumentationHeavyTest extends HeavyPlatformTestCase {
+    public void testRendersRichMarkdownWithSafeLinksAndLocalImageInReadOnlyEditor() throws Exception {
+        ComponentMeta meta = ComponentLibrary.getIkasanComponentByKeyMandatory("V5.1.0", "Dev Null Producer");
+        String directory = meta.getIconResourceDirectory();
+        Document document = new Document(directory, directory + "/Readme.md", """
+                # Payload documentation
+
+                | Property | Meaning |
+                | --- | --- |
+                | filterField | Field name |
+
+                ## How to use
+
+                ```java
+                String value = "text";
+                ```
+
+                ```properties
+                sample.enabled=true
+                ```
+
+                [How to use](#how-to-use) [Local guide](Details.md) [Website](https://example.invalid/guide)
+
+                ![Local icon](small.png) ![Remote icon](https://example.invalid/icon.png)
+
+                <div style="color:red">Plain text</div>
+                """);
+        DocumentationHtml.Rendered rendered = DocumentationHtml.render(document, EditorColorsManager.getInstance().getGlobalScheme());
+        assertTrue(rendered.html().contains("<h1"));
+        assertTrue(rendered.html().contains("<table"));
+        assertTrue(rendered.html().contains("filterField"));
+        assertTrue(rendered.html().contains("<pre>"));
+        assertTrue(rendered.html().contains("style=\"color:#"));
+        assertTrue(rendered.html().contains("id=\"how-to-use\""));
+        assertFalse(rendered.html().contains("https://example.invalid"));
+        assertFalse(rendered.html().contains("color:red"));
+        assertEquals(1, rendered.images().size());
+        assertTrue(rendered.html().contains("studio-doc-image-0"));
+        assertEquals(3, rendered.links().size());
+        assertTrue(rendered.links().values().stream().anyMatch(link -> link.kind() == DocumentationHtml.LinkKind.LOCAL && link.target().equals("Details.md")));
+        ComponentDocumentationFile file = new ComponentDocumentationFile(meta.getName(), document, rendered, null);
+        FileEditorManager manager = FileEditorManager.getInstance(getProject());
+        // The platform unit-test manager bypasses extension discovery for virtual files.
+        FileEditorProvider provider = FileEditorProvider.EP_FILE_EDITOR_PROVIDER.getExtensionList().stream()
+                .filter(candidate -> candidate instanceof ComponentDocumentationEditorProvider)
+                .findFirst().orElseThrow();
+        assertTrue(provider.accept(getProject(), file));
+        file.putUserData(FileEditorProvider.KEY, provider);
+        try {
+            FileEditor[] editors = manager.openFile(file, true);
+            assertEquals(1, editors.length);
+            assertInstanceOf(editors[0], ComponentDocumentationEditor.class);
+            assertFalse(file.isWritable());
+            assertFalse(editors[0].isModified());
+            JEditorPane pane = (JEditorPane) editors[0].getPreferredFocusedComponent();
+            assertFalse(pane.isEditable());
+            String text = pane.getDocument().getText(0, pane.getDocument().getLength());
+            assertTrue(text.contains("Payload documentation"));
+            assertTrue(text.contains("sample.enabled=true"));
+            assertNotNull(pane.getDocument().getProperty("imageCache"));
+        } finally { manager.closeFile(file); }
+    }
+
+    public void testDescriptionLinkTracksCurrentComponent() {
+        HtmlScrollingDisplayPanel panel = new HtmlScrollingDisplayPanel("Description", null);
+        List<ActionLink> links = new ArrayList<>();
+        findLinks(panel, links);
+        assertEquals(1, links.size());
+        assertFalse(links.get(0).isVisible());
+        panel.setComponentDocumentation(getProject(), ComponentMeta.builder().name("Documented").documentation("Readme.md").build());
+        assertTrue(links.get(0).isVisible());
+        panel.setComponentDocumentation(getProject(), ComponentMeta.builder().name("No documentation").build());
+        assertFalse(links.get(0).isVisible());
+    }
+
+    public void testSearchWrapsAndMatchesCaseWithoutChangingOffsets() {
+        assertEquals(0, ComponentDocumentationEditor.searchIndex("Filter example filter", "FILTER", 0, true));
+        assertEquals(15, ComponentDocumentationEditor.searchIndex("Filter example filter", "FILTER", 6, true));
+        assertEquals(0, ComponentDocumentationEditor.searchIndex("Filter example filter", "filter", 21, true));
+        assertEquals(15, ComponentDocumentationEditor.searchIndex("Filter example filter", "filter", 0, false));
+        assertEquals(-1, ComponentDocumentationEditor.searchIndex("Filter example filter", "missing", 0, true));
+    }
+
+    private static void findLinks(Component component, List<ActionLink> links) {
+        if (component instanceof ActionLink link) links.add(link);
+        if (component instanceof Container container) for (Component child : container.getComponents()) findLinks(child, links);
+    }
+}

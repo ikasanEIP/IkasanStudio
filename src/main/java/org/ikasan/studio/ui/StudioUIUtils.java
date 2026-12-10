@@ -1,5 +1,6 @@
 package org.ikasan.studio.ui;
 
+import org.ikasan.studio.core.metapack.model.ComponentMeta;
 import com.intellij.notification.NotificationGroupManager;
 import com.intellij.notification.NotificationType;
 import com.intellij.openapi.diagnostic.Logger;
@@ -171,6 +172,17 @@ public class StudioUIUtils {
         }
         return "<p><a href=\"" + escapeHtml(webHelpURL) + "\">More info</a></p>";
     }
+
+    /** Preserve legacy web help, but do not offer the default relative Readme link for API 7 documentation. */
+    public static String componentWebHelpUrl(ComponentMeta meta) {
+        String url = meta.getWebHelpURL();
+        if (meta.getDocumentation() != null && !meta.getDocumentation().isBlank()
+                && (url == null || !(url.startsWith("https://") || url.startsWith("http://")))) {
+            return "";
+        }
+        return url == null ? "" : url;
+    }
+
 
     public static void setLine(Graphics g, float width) {
         if (g instanceof Graphics2D g2d) {
