@@ -82,7 +82,7 @@ Build from a clean, recorded commit with a unique candidate version:
 Follow the linked verification documents for exact IDE boundaries and evidence. In particular:
 
 - Install from disk in clean profiles; create a project without relying on a developer's Maven cache.
-  Confirm the published archetype and mediator dependencies resolve from the documented repositories.
+  Create an ordinary Maven Java project and use Studio setup without an Ikasan archetype. Confirm the selected runtime and mediator dependencies resolve from the documented repositories. Exercise the optional archetype separately for existing users.
 - Exercise both packs, generation, Run/Debug, Console, properties, routers, exclusions, wiretaps,
   local transport harnesses, remote browsing, flow tests and offline-tool export.
 - Exercise MCP on a supported modern IDE and file proposals without MCP, including approval,

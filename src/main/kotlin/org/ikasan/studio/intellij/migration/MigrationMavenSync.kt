@@ -19,6 +19,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 @Service(Service.Level.PROJECT)
 class MigrationMavenSync(private val project: Project, private val scope: CoroutineScope) {
     fun importBeforeCompile(manager: MavenProjectsManager, onImported: Runnable, onFailure: Runnable) {
+        syncProject(manager, "Ikasan Studio migration", onImported, onFailure)
+    }
+
+    /** Await the actual Maven import, not just the request to schedule it. */
+    fun syncProject(manager: MavenProjectsManager, reason: String, onImported: Runnable, onFailure: Runnable) {
         scope.launch {
             val imported = AtomicBoolean(false)
             val connection = ApplicationManager.getApplication().messageBus.connect()
@@ -35,7 +40,7 @@ class MigrationMavenSync(private val project: Project, private val scope: Corout
                 })
                 // Await this full sync, rather than scheduling a sync and compiling against stale roots.
                 // Older Maven implementations swallow some import exceptions: require a committed import too.
-                manager.updateAllMavenProjects(MavenSyncSpec.full("Ikasan Studio migration", true))
+                manager.updateAllMavenProjects(MavenSyncSpec.full(reason, true))
                 ensureActive()
                 if (!project.isDisposed) {
                     if (imported.get() && manager.projects.all { it.problems.isEmpty() }) onImported.run()
@@ -45,7 +50,7 @@ class MigrationMavenSync(private val project: Project, private val scope: Corout
                 if (scope.isActive && !project.isDisposed) onFailure.run()
                 throw cancelled
             } catch (failure: Exception) {
-                Logger.getInstance(MigrationMavenSync::class.java).warn("Maven sync after Ikasan migration failed", failure)
+                Logger.getInstance(MigrationMavenSync::class.java).warn("Maven sync after Ikasan project change failed", failure)
                 if (!project.isDisposed) onFailure.run()
             } finally {
                 connection.disconnect()

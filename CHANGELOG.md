@@ -5,6 +5,14 @@ version's notes, or the Unreleased notes while that version is being prepared.
 
 ## [Unreleased]
 
+- Restore imported module component code and properties navigation after the import wizard closes and Maven indexing completes, including reload from disk.
+
+- Refresh newly exported portable module archives in IntelliJ’s virtual filesystem so they are immediately discoverable in the import chooser.
+
+- Skip Maven project-creation archetype descriptors and the reserved archetype-resources template tree in portable module bundles (including older archives), retaining destination metadata. Display persistent, selectable import errors immediately below the bundle button, rather than a hover-only warning or nested modal dialog.
+
+- Export complete portable module bundles and import them into an empty Studio canvas. Preserve user sources, resources, tests and dependency declarations, retain destination Maven identity, preview changes and record rollback snapshots; regenerate Studio-owned artifacts.
+
 - Reveal developer-owned Java sources in the Project tree on first Studio onboarding, preserving subsequent tree choices. Class-type property help explains where to create custom Java beans and how to select them, including external meta-packs.
 
 - Add property-specific description context menus to initial and existing component forms, including missing mandatory values. Preserve normal editing actions and show both metadata help and validation feedback.
@@ -399,3 +407,14 @@ release verification and outstanding checks are tracked separately in
 an [Unreleased] section for changes intended for the next release. Record useful
 user-facing changes here; keep implementation details and test evidence in the
 relevant documentation rather than maintaining a development diary. -->
+
+## [1.0.0-beta.4] - 2026-12-11
+
+- **Simpler onboarding — no Ikasan archetype required.** Create an ordinary Maven Java project, then choose Tools → Ikasan Studio → Set up Ikasan Studio Project. Select the Ikasan version and JDK; Studio creates the application structure, preserves existing sources and dependencies, and opens the designer.
+- **Reuse complete integrations.** Export a portable module bundle with the model, developer-owned Java, resources, dependencies and tests; import it into a blank Studio project with its own name and ports. Preview changes, protect existing user code and regenerate the application.
+- **Find components and help faster.** Search and filter the palette, expand or restore summaries, open detailed Markdown documentation, and access property-specific explanations and source-location guidance.
+- **External meta-packs.** Manage installations, updates, rollback and restarts from one dialog; switch between compatible installed packs and support palette groups and full component documentation.
+- **AI assistance.** Shared project guidance for Copilot, Claude, Gemini and other compatible clients, with advisory-first configuration help and improved model-proposal diagnostics.
+- **Developer experience.** Organised Tools menus, improved source navigation, debugger canvas selection, code ownership and recovery protections.
+- Bundled Ikasan versions: 3.3.9 (Java 11), 4.1.6 (Java 17), and 5.1.0 (Java 25). Existing revision-locked projects may require explicit meta-pack revision adoption. Ikasan 5 migration from older runtimes is not yet supported by the IDE.
+- This is a beta release for evaluation and feedback, not the final 1.0 release. See the Getting Started and Known Limitations guides before using an existing project.

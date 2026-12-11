@@ -294,9 +294,25 @@ intellijPlatform {
     pluginVerification {
         ides {
             // Explicit release boundaries avoid a silently empty release-channel query.
-            create("IC", providers.gradleProperty("verificationOldestIde").get())
+            fun pinnedIde(product: String, versionProperty: String, pathProperty: String) {
+                val pinned = providers.gradleProperty(versionProperty).get()
+                val installed = providers.gradleProperty(pathProperty).orNull
+                if (installed == null) {
+                    create(product, pinned)
+                } else {
+                    // Locally installed release IDEs avoid another large download. Require the exact
+                    // pinned version/product so a local override cannot silently weaken the gate.
+                    val directory = file(installed)
+                    val metadata = JsonSlurper().parse(directory.resolve("product-info.json")) as Map<*, *>
+                    require(metadata["productCode"] == product && metadata["version"] == pinned) {
+                        "$pathProperty must identify IDEA $product $pinned"
+                    }
+                    local(directory)
+                }
+            }
+            pinnedIde("IC", "verificationOldestIde", "verificationOldestIdePath")
             current()
-            create("IU", providers.gradleProperty("verificationNewestIde").get())
+            pinnedIde("IU", "verificationNewestIde", "verificationNewestIdePath")
         }
     }
 }

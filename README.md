@@ -9,8 +9,10 @@ Visually design, generate, run and test Ikasan integration applications inside I
 
 Build applications for the Ikasan Enterprise Integration Platform (ESB), with support for Ikasan 3.3.9, 4.1.6 and 5.1.0.
 
+- Start with an ordinary Maven Java project: Studio sets up the Ikasan application and its project structure directly, without installing an Ikasan archetype.
 - Compose flows in a graphical editor and configure their components.
 - Generate Java, Maven and application configuration while keeping business implementations in developer-owned source files.
+- Export an integration as a portable module bundle, including user code, dependencies, resources and tests, and import it into an empty Studio project.
 - Generate structural verification tests and editable business flow-test scaffolds, with local test services.
 - Preview supported Ikasan migrations and compare before-and-after build and test results.
 
@@ -106,7 +108,7 @@ Reopen Studio with the squid icon on the far-right stripe, **Tools → Ikasan St
 
 ### Your model and code
 
-New archetype projects use `jar/`, `bin/` and `distribution/`. Paths below are relative to the application reactor (`jar/` for new projects; the workspace root for legacy projects). See [Application project layout](docs/ProjectLayout.md).
+New projects configured directly in Studio (and new optional-archetype projects) use `jar/`, `bin/` and `distribution/`. Paths below are relative to the application reactor (`jar/` for new projects; the workspace root for legacy projects). See [Application project layout](docs/ProjectLayout.md).
 
 | Location in an Ikasan application                     | Purpose                                                                                                 |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -236,7 +238,7 @@ The root Gradle build includes `headless/` as a composite build. Core generation
 
 ### Manual archetype fallback
 
-Use the archetype version supplied for your candidate. The checked-out archetype declares `1.0.3`; this does not establish that it is available from Maven Central. Contributors can install the parent and archetype locally from the repository root:
+Use the archetype version supplied for your candidate. The checked-out optional archetype declares `1.0.4-SNAPSHOT`; this does not establish that it is available from Maven Central. Contributors can install the parent and archetype locally from the repository root:
 
 ```sh
 mvn -f ikasan-studio-ancillary/pom.xml -N install
@@ -246,7 +248,7 @@ mvn -f ikasan-studio-ancillary/ikasan-studio-project-archetype/pom.xml install
 Then, in a separate directory where you want the application:
 
 ```sh
-mvn archetype:generate -DarchetypeGroupId=org.ikasan.studio -DarchetypeArtifactId=ikasan-studio-project-archetype -DarchetypeVersion=1.0.3 -DgroupId=org.example -DartifactId=my-module -DinteractiveMode=false
+mvn archetype:generate -DarchetypeGroupId=org.ikasan.studio -DarchetypeArtifactId=ikasan-studio-project-archetype -DarchetypeVersion=1.0.4-SNAPSHOT -DgroupId=org.example -DartifactId=my-module -DinteractiveMode=false
 ```
 
 On Windows shells that split Maven property arguments, quote each complete `-Dname=value` argument. Open the generated root `pom.xml` in IntelliJ, wait for Maven import/indexing, and continue with [module configuration](docs/GettingStarted.md#2-configure-the-module). See [Troubleshooting](docs/Troubleshooting.md) for repository or SDK failures.

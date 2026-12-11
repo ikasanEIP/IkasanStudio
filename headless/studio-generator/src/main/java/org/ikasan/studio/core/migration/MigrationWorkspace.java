@@ -80,15 +80,28 @@ public final class MigrationWorkspace {
     }
 
     public static Path commit(Path root, List<Change> changes, String report, String id) throws IOException {
+        return commit(root, changes, report, id, false);
+    }
+
+    /** Separate history and path policy for explicitly approved blank-project bundle imports. */
+    public static Path commitModuleImport(Path root, List<Change> changes, String report) throws IOException {
+        return commit(root, changes, report, newSnapshotId(), true);
+    }
+
+    public static Change prepareModuleImportChange(Path root, String relative, byte[] content) throws IOException {
+        return new Change(relative, read(safe(root, relative, true)), encode(content));
+    }
+
+    private static Path commit(Path root, List<Change> changes, String report, String id, boolean moduleImport) throws IOException {
         if (id == null || !id.matches("[A-Za-z0-9.-]+")) throw new IOException("Invalid migration snapshot ID.");
         Set<String> paths = new HashSet<>();
         for (Change change : changes) {
             if (!paths.add(change.path())) throw new IOException("Duplicate migration path: " + change.path());
-            if (!Objects.equals(change.before(), read(safe(root, change.path())))) {
+            if (!Objects.equals(change.before(), read(safe(root, change.path(), moduleImport)))) {
                 throw new IOException("The project changed after preview: " + change.path() + ". Preview again.");
             }
         }
-        Path history = safeHistory(root);
+        Path history = moduleImport ? resolve(root, ".ikasan-studio/module-imports") : safeHistory(root);
         Files.createDirectories(history);
         Path snapshotPath = history.resolve(id + ".json");
         if (Files.exists(snapshotPath)) throw new IOException("Migration snapshot already exists: " + snapshotPath);
@@ -97,7 +110,7 @@ public final class MigrationWorkspace {
         List<Change> applied = new ArrayList<>();
         try {
             for (Change change : changes) {
-                Path path = safe(root, change.path());
+                Path path = safe(root, change.path(), moduleImport);
                 if (!Objects.equals(change.before(), read(path))) throw new IOException("Concurrent change to " + change.path());
                 if (Objects.equals(change.before(), change.after())) continue;
                 write(path, change.after());
@@ -110,7 +123,7 @@ public final class MigrationWorkspace {
             Collections.reverse(applied);
             for (Change change : applied) {
                 try {
-                    Path path = safe(root, change.path());
+                    Path path = safe(root, change.path(), moduleImport);
                     if (!Objects.equals(read(path), change.after())) throw new IOException("File changed during recovery: " + change.path());
                     write(path, change.before());
                 }
@@ -135,13 +148,20 @@ public final class MigrationWorkspace {
     }
 
     private static Path safe(Path root, String relative) throws IOException {
+        return safe(root, relative, false);
+    }
+
+    private static Path safe(Path root, String relative, boolean moduleImport) throws IOException {
         boolean nested = StudioProjectLayout.isNested(root);
         String application = nested && relative.startsWith("jar/") ? relative.substring(4) : relative;
         boolean scaffolding = nested && Set.of("pom.xml", "distribution/pom.xml", "distribution/distribution.xml",
                 "bin/ikasan.sh", "bin/simple-env.sh", "bin/ikasan.bat", "bin/simple-env.bat").contains(relative);
         boolean applicationFile = (!nested || relative.startsWith("jar/")) && (application.equals("pom.xml")
                 || application.equals("AGENTS.md") || application.startsWith("generated/") || UserImportMigration.permittedPath(application));
-        if (!(relative.equals("AGENTS.md") || scaffolding || applicationFile)) {
+        boolean importedUserFile = moduleImport && (!nested || relative.startsWith("jar/"))
+                && (application.equals("user/pom.xml") || application.startsWith("user/src/")
+                || application.equals("user-flow-tests/pom.xml") || application.startsWith("user-flow-tests/src/"));
+        if (!(relative.equals("AGENTS.md") || scaffolding || applicationFile || importedUserFile)) {
             throw new IOException("Migration cannot write developer-owned path: " + relative);
         }
         return resolve(root, relative);

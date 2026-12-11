@@ -160,7 +160,7 @@ public final class ModelImporter {
     /**
      * Brings the open designer up to date from the module already held in {@link UiContext} on the EDT.
      */
-    private static void refreshDesignerFromModule(Project project) {
+    static void refreshDesignerFromModule(Project project) {
         ApplicationManager.getApplication().invokeLater(() -> {
             if (project.isDisposed()) {
                 return;

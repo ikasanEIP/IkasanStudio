@@ -14,7 +14,7 @@ See JetBrains' [custom release channels](https://plugins.jetbrains.com/docs/mark
 
 Obtain the candidate ZIP from the maintainers, or build it into `build/distributions/`. In IntelliJ choose **Settings → Plugins → gear → Install Plugin from Disk**, select the ZIP and restart if prompted. Keep its version and source so feedback identifies the build you tested. Installing an exact candidate ZIP remains part of release verification.
 
-Offline installation does not make project creation or builds offline: Maven dependencies, archetypes and optional harness downloads must already be available locally.
+Offline installation does not make project creation or builds offline: Maven dependencies and optional harness downloads must already be available locally. Studio can set up an ordinary Maven Java project without downloading an Ikasan archetype; the archetype remains optional.
 
 ## Next steps
 

@@ -34,6 +34,50 @@ import org.mockito.Mockito;
 // Test-only modality simulation: LaterInvocator is never included in the distributed plugin.
 @SuppressWarnings("JetBrainsInternalApiUsage")
 public class ImportModelJsonDialogHeavyTest extends HeavyPlatformTestCase {
+    public void testPortableBundleEntryRemainsVisibleInBothImportModes() throws Exception {
+        ImportModelJsonDialog dialog = new ImportModelJsonDialog(getProject(), () -> List.of("V5.1.0"));
+        try {
+            JButton bundle = (JButton) field(dialog, "bundleButton");
+            assertEquals(StudioBundle.message("bundle.importTitle"), bundle.getText());
+            assertTrue(bundle.isVisible());
+            assertTrue(bundle.isEnabled());
+            dialog.enableSourceWizard();
+            assertTrue(bundle.isVisible());
+            assertTrue(bundle.isEnabled());
+        } finally { dialog.close(DialogWrapper.CANCEL_EXIT_CODE); }
+    }
+
+    public void testBundleConflictLeavesWizardOpenAndAvailableForRetry() throws Exception {
+        ImportModelJsonDialog dialog = new ImportModelJsonDialog(getProject(), () -> List.of("V5.1.0"));
+        try (MockedStatic<PortableModuleActions> actions = Mockito.mockStatic(PortableModuleActions.class)) {
+            AtomicInteger attempts = new AtomicInteger();
+            actions.when(() -> PortableModuleActions.importBundle(Mockito.eq(getProject()),
+                    Mockito.any(java.awt.Component.class), Mockito.<java.util.function.Consumer<String>>any()))
+                    .thenAnswer(invocation -> {
+                        if (attempts.incrementAndGet() == 1) {
+                            java.util.function.Consumer<String> report = invocation.getArgument(2);
+                            report.accept("Existing user resource differs. No files were imported.");
+                        }
+                        return false; // Failure first, then a normal cancelled retry.
+                    });
+            JButton bundle = (JButton) field(dialog, "bundleButton");
+            bundle.doClick();
+            assertEquals(1, attempts.get());
+            assertFalse(dialog.isDisposed());
+            assertTrue(bundle.isEnabled());
+            JTextArea warning = (JTextArea) field(dialog, "bundleError");
+            assertTrue(warning.isVisible());
+            assertTrue(warning.getText().contains("No files were imported"));
+            assertFalse(warning.isEditable());
+            assertTrue(warning.isFocusable());
+            bundle.doClick();
+            assertEquals(2, attempts.get());
+            assertFalse(dialog.isDisposed());
+            assertFalse(warning.isVisible());
+            assertEquals("", warning.getText());
+        } finally { dialog.close(DialogWrapper.CANCEL_EXIT_CODE); }
+    }
+
     public void testFetchedVersionSelectsMatchingPackBeforeReview() throws Exception {
         assertFetchedVersionSelection(false);
     }

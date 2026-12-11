@@ -11,6 +11,7 @@ New model saves contain three separate documents in the same atomic file: Ikasan
 | `user/` | Developer-owned implementations and resources. Studio creates stubs; existing implementations are protected unless you explicitly approve regeneration. |
 | Root and module Maven POMs | Build configuration. Studio updates relevant generated dependencies/settings; review diffs, especially during migration. |
 | `.ikasan-studio/migrations/` | Local migration recovery snapshots, including file contents. Preserve when recovering a migration. |
+| `.ikasan-studio/module-imports/` | Exact-byte [portable module import](PortableModuleBundles.md) recovery snapshots. Retain until the imported application has been verified; these may contain sensitive source and configuration. |
 
 Use **Jump to Code** to locate the actual implementation before editing. Property changes affecting an existing user class can request regeneration confirmation and offer backup controls. A Java backup is written beside the original as `Foo.java.backup<timestamp>`; a required backup failure aborts the overwrite. Creating a stub does not implement application-specific logic for you.
 

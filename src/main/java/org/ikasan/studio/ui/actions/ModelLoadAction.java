@@ -3,6 +3,7 @@ package org.ikasan.studio.ui.actions;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.project.Project;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
+import org.ikasan.studio.intellij.project.GeneratedProjectSynchronizer;
 import org.ikasan.studio.ui.StudioBundle;
 import org.ikasan.studio.ui.StudioUIUtils;
 import org.ikasan.studio.ui.UiContext;
@@ -55,6 +56,7 @@ public class ModelLoadAction implements ActionListener {
                 if (uiContext.getPalettePanel() != null) {
                     uiContext.getPalettePanel().repaint();
                 }
+                GeneratedProjectSynchronizer.refreshNavigationWhenSmart(project, uiContext.getIkasanModule());
             });
         });
     }

@@ -65,6 +65,7 @@
                         class="org.ikasan.studio.intellij.importer.ImportSourceModuleAction"/>
                 <action id="IkasanStudio.ImportEnvironmentProperties"
                         class="org.ikasan.studio.intellij.configuration.ImportEnvironmentPropertiesAction"/>
+                <action id="IkasanStudio.ExportModule" class="org.ikasan.studio.intellij.project.PortableModuleActions$Export"/>
                 <action id="IkasanStudio.ExportModelDocuments"
                         class="org.ikasan.studio.intellij.project.ExportIkasanModelAction"/>
             </group>

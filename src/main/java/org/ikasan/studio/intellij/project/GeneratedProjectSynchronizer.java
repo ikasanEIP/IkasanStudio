@@ -7,6 +7,7 @@ import com.intellij.openapi.application.ReadAction;
 import com.intellij.openapi.command.CommandProcessor;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.project.DumbService;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.openapi.wm.StatusBar;
@@ -759,6 +760,36 @@ public class GeneratedProjectSynchronizer {
             }
         }
         return null;
+    }
+
+    /**
+     * An import writes generated source outside IntelliJ and starts a Maven refresh. Do not resolve
+     * its navigation handles from the import dialog's modal context or while the new source roots
+     * are being indexed. Run once after the wizard closes, and again after Maven sync completes.
+     * Guard against editor disposal, replacement models and newer generation requests.
+     */
+    public static void refreshNavigationWhenSmart(Project project, Module expectedModule) {
+        if (project.isDisposed()) return;
+        ApplicationManager.getApplication().invokeLater(() -> {
+            if (project.isDisposed()) return;
+            UiContext context = project.getService(UiContext.class);
+            ViewHandlerCache owner = context.getViewHandlerFactory();
+            CompletableFuture<Void> generation = context.getLatestGeneration();
+            if (owner == null || context.getIkasanModule() != expectedModule) return;
+            DumbService.getInstance(project).runWhenSmart(() ->
+                    ApplicationManager.getApplication().executeOnPooledThread(() -> {
+                        if (project.isDisposed() || context.getIkasanModule() != expectedModule
+                                || context.getViewHandlerFactory() != owner
+                                || context.getLatestGeneration() != generation) return;
+                        try {
+                            new GeneratedProjectSynchronizer(project).initialisePsiFileHandles();
+                        } catch (com.intellij.openapi.progress.ProcessCanceledException cancelled) {
+                            throw cancelled;
+                        } catch (RuntimeException failure) {
+                            LOG.warn("Could not restore generated-source navigation after project import", failure);
+                        }
+                    }));
+        }, ModalityState.nonModal(), project.getDisposed());
     }
 
     /**

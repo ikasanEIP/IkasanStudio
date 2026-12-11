@@ -11,6 +11,14 @@
 - Trigger Maven import/indexing while Studio is opening. Resize and interact with the editor during indexing; the UI must remain responsive and initialization must resume or show a recoverable state.
 - Repeat the common workflow with network endpoints unavailable and with startup tasks cancelled. No expected connection failure should become an uncaught IDE exception.
 
+## First-use onboarding and reuse (beta.4)
+
+- In a clean IDE profile, install the exact candidate and create a standard Java/Maven project using IntelliJ. Do not install or select an Ikasan archetype. Configure the project through Studio, choose its version and JDK, and allow Maven import to finish.
+- Confirm the Studio editor opens automatically, developer-owned Java source is visible, and the canvas can create a valid scheduled-consumer/logging-producer flow. Generate, run, verify first and later deliveries, and stop normally.
+- Repeat the setup with an ordinary Maven project containing Java, tests and dependencies. Confirm the files are preserved under `jar/user/src/` and that no developer-owned code is silently overwritten.
+- Export the completed integration with **Export Module…**, then import it into a second empty Studio project. Review the new name, ports, preview, user classes, metadata exclusions, and Maven identity. Verify **Jump to Code**, double-click and property navigation after indexing, without restarting.
+- Retest an older installed meta-pack revision and reviewed update. Confirm restart guidance, revision locks and user-source protection are intact.
+
 ## External processes and test harnesses
 
 - On Windows, macOS, and Linux, start and stop the FTP and mail harnesses twice. Confirm repeated actions are idempotent, the mail terminal output remains governed by IntelliJ terminal scrollback, and closing the project stops only harnesses launched by that project.

@@ -6,7 +6,7 @@ This page describes the repository configuration for the public beta. Check the 
 | --- | --- |
 | IntelliJ minimum | IDEA 2024.2, platform build 242 |
 | Compilation target | IDEA Community 2024.3.7 |
-| Configured binary compatibility checks | IDEA Community 2024.2 and 2024.3.7; IDEA 2026.3 |
+| Configured binary compatibility checks | IDEA Community 2024.2 and 2024.3.7; IDEA 2026.3.1 |
 | Default bundled Ikasan packs | V3.3.9, V4.1.6 and V5.1.0 |
 | V3.3.9 project JDK | Java 11 |
 | V4.1.6 project JDK | Java 17 |

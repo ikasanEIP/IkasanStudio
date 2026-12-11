@@ -1,6 +1,17 @@
 package org.ikasan.studio.intellij.project;
 
 import com.intellij.openapi.application.impl.NonBlockingReadActionImpl;
+import com.intellij.openapi.application.impl.LaterInvocator;
+import com.intellij.testFramework.PlatformTestUtil;
+import com.intellij.openapi.fileEditor.FileEditorManager;
+import com.intellij.openapi.vfs.LocalFileSystem;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.ikasan.studio.core.generator.FlowTemplate;
+import org.ikasan.studio.core.generator.ModelTemplate;
+import org.ikasan.studio.core.io.ComponentIO;
+import org.ikasan.studio.ui.actions.ComponentNavigationAvailability;
+import org.ikasan.studio.ui.actions.NavigateToCodeAction;
 import com.intellij.openapi.command.WriteCommandAction;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vfs.VfsUtil;
@@ -68,6 +79,57 @@ public class GeneratedProjectSynchronizerPropertiesNavigationHeavyTest extends H
     protected void setUp() throws Exception {
         super.setUp();
         createTestProjectStructure("src/test/testData" + TEST_DATA_DIR);
+    }
+
+    @SuppressWarnings("JetBrainsInternalApiUsage")
+    public void testImportedModelRestoresJumpToCodeAfterWizardClosesWithoutRestart() throws Exception {
+        String pack = "V5.1.0";
+        FlowElement consumer = TestFixtures.getEventGeneratingConsumer(pack);
+        FlowElement producer = TestFixtures.getLoggingProducer(pack);
+        Flow originalFlow = TestFixtures.getUnbuiltFlow(pack).name("Imported Flow").consumer(consumer).build();
+        originalFlow.setFlowRoute(FlowRoute.flowRouteBuilder().flow(originalFlow)
+                .flowElements(new java.util.ArrayList<>(List.of(producer))).build());
+        Module source = TestFixtures.getMyFirstModuleIkasanModule(pack, List.of(originalFlow));
+        Module imported = ComponentIO.validatePersistedModuleJson(ModelTemplate.create(source), "bundle import", false);
+        Flow flow = imported.getFlows().get(0);
+        String pkg = Generator.STUDIO_FLOW_PACKAGE + "." + flow.getJavaPackageName();
+        String relative = "generated/src/main/java/" + pkg.replace('.', '/') + "/" + flow.getJavaClassName() + ".java";
+        Path file = Path.of(StudioProjectFiles.getProjectBaseDir(myProject).getPath()).resolve(relative);
+        // Portable import writes directly to disk, then refreshes VFS; no generator-created UI handles.
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, FlowTemplate.create(pkg, imported, flow));
+        VirtualFile generated = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(file);
+        assertNotNull(generated);
+        UiContext context = myProject.getService(UiContext.class);
+        context.setIkasanModule(imported);
+        context.setViewHandlerFactory(new ViewHandlerCache(myProject));
+        List<FlowElement> components = flow.getFlowElementsNoExternalEndPoints();
+        assertFalse(ComponentNavigationAvailability.forComponent(myProject, components.get(0)).code());
+        Object wizard = new Object();
+        LaterInvocator.enterModal(wizard);
+        try {
+            GeneratedProjectSynchronizer.refreshNavigationWhenSmart(myProject, imported);
+            assertFalse(ComponentNavigationAvailability.forComponent(myProject, components.get(0)).code());
+        } finally {
+            LaterInvocator.leaveModal(wizard);
+        }
+        PlatformTestUtil.waitWithEventsDispatching("Imported components did not acquire navigation targets",
+                () -> components.stream().allMatch(element -> ComponentNavigationAvailability.forComponent(myProject, element).code()), 10);
+        String text = Files.readString(file);
+        for (FlowElement component : components) {
+            NavigationTarget target = ViewHandlerCache.getFlowComponentViewHandler(myProject, component).getCodeNavigationTarget();
+            assertTrue(target.isPresent());
+            assertEquals(flow.getJavaClassName() + ".java", Objects.requireNonNull(target.psiFile()).getName());
+            assertTrue(text.substring(target.offset()).startsWith("\"" + component.getIdentity() + "\""));
+        }
+        // The actual designer provides a status text area; this isolated test must supply it too.
+        context.setCanvasTextArea(new javax.swing.JTextArea());
+        // The same action is invoked by the double-click and Jump to Code context menu.
+        new NavigateToCodeAction(myProject, components.get(components.size() - 1), true).actionPerformed(null);
+        NonBlockingReadActionImpl.waitForAsyncTaskCompletion();
+        PlatformTestUtil.waitWithEventsDispatching("Imported source did not open",
+                () -> FileEditorManager.getInstance(myProject).isFileOpen(generated), 10);
+        FileEditorManager.getInstance(myProject).closeFile(generated);
     }
 
     public void test_routerCodeNavigationIncludesNestedBranchesAndKeepsMissingClassFallback() throws Exception {

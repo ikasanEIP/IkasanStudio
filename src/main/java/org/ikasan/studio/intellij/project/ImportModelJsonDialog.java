@@ -14,6 +14,7 @@ import com.intellij.openapi.ui.Messages;
 import com.intellij.openapi.ui.ValidationInfo;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.ui.TitledSeparator;
+import com.intellij.ui.JBColor;
 import com.intellij.ui.components.JBCheckBox;
 import com.intellij.ui.components.JBLabel;
 import com.intellij.ui.components.JBScrollPane;
@@ -85,6 +86,8 @@ public class ImportModelJsonDialog extends ImportDialogWrapper {
     private final JTabbedPane documents = new JBTabbedPane();
     private final JButton pasteMetadata = new JButton(StudioBundle.message("import.journey.pasteMetadata"));
     private final JButton pasteConfiguration = new JButton(StudioBundle.message("import.journey.pasteConfiguration"));
+    private final JButton bundleButton = new JButton(StudioBundle.message("bundle.importTitle"));
+    private final JBTextArea bundleError = importHelp("bundle.importHelp");
     private final JButton chooseFileButton = new JButton();
     private final JButton chooseConfigurationButton = new JButton();
     private final JBLabel studioInputOr = new JBLabel(StudioBundle.message("import.journey.or"));
@@ -227,6 +230,19 @@ public class ImportModelJsonDialog extends ImportDialogWrapper {
         JPanel options = new JPanel();
         options.setLayout(new BoxLayout(options, BoxLayout.Y_AXIS));
         options.add(journeyHelp);
+        bundleButton.setAlignmentX(Component.LEFT_ALIGNMENT);
+        bundleButton.setToolTipText(StudioBundle.message("bundle.importHelp"));
+        bundleButton.addActionListener(event -> {
+            showBundleError(null);
+            if (PortableModuleActions.importBundle(project, messageParent(), this::showBundleError)) close(OK_EXIT_CODE);
+        });
+        options.add(bundleButton);
+        bundleError.setForeground(JBColor.namedColor("Label.errorForeground", JBColor.RED));
+        bundleError.setFocusable(true);
+        bundleError.getAccessibleContext().setAccessibleName(StudioBundle.message("bundle.importTitle"));
+        bundleError.setText("");
+        bundleError.setVisible(false);
+        options.add(bundleError);
         options.add(Box.createVerticalStrut(JBUI.scale(8)));
         runtimeMode.setAlignmentX(Component.LEFT_ALIGNMENT);
         runtimeMode.setToolTipText(StudioBundle.message("import.runtime.modeHelp"));
@@ -354,6 +370,16 @@ public class ImportModelJsonDialog extends ImportDialogWrapper {
         scroll.setPreferredSize(JBUI.size(720, 300));
         scroll.setMinimumSize(new Dimension(0, 0));
         return scroll;
+    }
+
+    private void showBundleError(String message) {
+        bundleError.setText(message == null ? "" : message);
+        bundleError.setVisible(message != null && !message.isBlank());
+        bundleError.setCaretPosition(0);
+        if (getContentPane() != null) {
+            getContentPane().revalidate();
+            getContentPane().repaint();
+        }
     }
 
     private static JBTextArea importHelp(String key) {
