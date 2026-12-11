@@ -10,6 +10,8 @@ import com.intellij.openapi.roots.ModuleRootEvent;
 import com.intellij.openapi.roots.ModuleRootListener;
 import com.intellij.util.concurrency.AppExecutorUtil;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
+import org.ikasan.studio.intellij.project.StudioProjectInitialisationService;
+import org.ikasan.studio.intellij.navigation.StudioNavigator;
 import java.util.concurrent.atomic.AtomicBoolean;
 import com.intellij.openapi.startup.ProjectActivity;
 import kotlin.Unit;
@@ -35,11 +37,12 @@ public final class IkasanStudioOnboardingActivity implements ProjectActivity {
         if (project.isDisposed()) {
             return Unit.INSTANCE;
         }
+        StudioProjectInitialisationService lifecycle = project.getService(StudioProjectInitialisationService.class);
         AtomicBoolean handled = new AtomicBoolean();
         Runnable tryOpen = () -> ReadAction.nonBlocking(() ->
                         !handled.get() && isIkasanStudioProject(project)
                                 && StudioProjectFiles.hasGeneratedContentRoot(project))
-                .expireWith(project)
+                .expireWith(lifecycle)
                 .finishOnUiThread(ModalityState.nonModal(), ready -> {
                     if (!ready || project.isDisposed() || handled.get()) return;
                     DumbService.getInstance(project).runWhenSmart(() ->
@@ -50,7 +53,7 @@ public final class IkasanStudioOnboardingActivity implements ProjectActivity {
                 })
                 .submit(AppExecutorUtil.getAppExecutorService());
         // Archetype generation may finish after startup. Retry when Maven adds its content roots.
-        project.getMessageBus().connect(project).subscribe(ModuleRootListener.TOPIC, new ModuleRootListener() {
+        project.getMessageBus().connect(lifecycle).subscribe(ModuleRootListener.TOPIC, new ModuleRootListener() {
             @SuppressWarnings("NullableProblems")
             @Override
             public void rootsChanged(ModuleRootEvent event) {
@@ -67,6 +70,7 @@ public final class IkasanStudioOnboardingActivity implements ProjectActivity {
         IkasanStudioEditorService editorService = project.getService(IkasanStudioEditorService.class);
         if (!hasCompletedOnboarding(project)) {
             editorService.open();
+            StudioNavigator.revealUserJavaSources(project);
             PropertiesComponent.getInstance(project)
                     .setValue(ONBOARDING_VERSION_PROPERTY, CURRENT_ONBOARDING_VERSION, 0);
         } else if (editorService.shouldRestore()) {

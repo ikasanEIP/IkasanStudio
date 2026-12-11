@@ -5,6 +5,10 @@ version's notes, or the Unreleased notes while that version is being prepared.
 
 ## [Unreleased]
 
+- Reveal developer-owned Java sources in the Project tree on first Studio onboarding, preserving subsequent tree choices. Class-type property help explains where to create custom Java beans and how to select them, including external meta-packs.
+
+- Add property-specific description context menus to initial and existing component forms, including missing mandatory values. Preserve normal editing actions and show both metadata help and validation feedback.
+
 - Keep the selected canvas at component breakpoints when newer debugger source-navigation and pause notifications arrive asynchronously. Bound automatic returns and preserve deliberate source navigation, resume and editor closure.
 
 - Generate create-only Copilot, Claude and Gemini bootstrap Markdown references to canonical AGENTS.md; add advisory-first task interpretation, expose exact pack-local Markdown in AI catalogue entries and report live/saved proposal mismatch field paths without values. Preserve existing team instructions and approval protections.

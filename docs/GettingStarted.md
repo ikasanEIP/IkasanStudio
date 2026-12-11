@@ -37,6 +37,8 @@ settings page and canvas context menus are unchanged.
 
 Select the Ikasan version, application Java package, HTTP port and matching installed JDK: Java 11 for V3.3.9, Java 17 for V4.1.6 or Java 25 for V5.1.0. Click **Set up project** to apply setup directly. Studio creates the Maven reactor, boot application, model and deployment files, then reloads Maven and opens the designer. On the empty canvas, choose **Create a new flow** or **Import a module…** to open the full import wizard. Dragging a Flow from the palette also works. Normal dependency downloads still require access to your Maven repositories.
 
+On the first Studio opening, the Project tree reveals `jar/user/src/main/java` (or `user/src/main/java` in older layouts) without taking focus from the designer. Create your own beans and Java classes there, not under `generated`. Class-type property help also explains this location and how to use **Choose Class**. Later openings preserve your Project tree layout.
+
 Setup supports a simple, single-module Maven JAR project. Existing source files, resources and tests move unchanged into `jar/user/src/`; dependencies move into `jar/user/pom.xml`. Existing instruction files are preserved. Custom profiles, active build plugins, conflicting directories and existing runtime application configuration require separate review rather than automatic conversion. Use a fresh project and the [runtime import workflow](SourceAssistedModuleImport.md) for an existing integration application.
 
 Setup saves original changed files and its plan in `.ikasan-studio/setup/<id>/`. It rejects changes made during setup preparation and rolls back its writes if setup fails. Keep that backup until you have checked the resulting project.

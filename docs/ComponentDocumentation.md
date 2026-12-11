@@ -3,6 +3,9 @@
 Meta-pack authors can ship full component documentation alongside the component descriptor.
 Studio keeps the short description and property guidance visible while designing a flow.
 Use the double up-chevron in the Summary header to expand it to fit the text (where space permits), and the double down-chevron to restore the previous splitter position.
+Right-click a property label or input and choose **Property description…** for its
+meta-pack help, including in the first-time mandatory properties dialog. Validation
+feedback does not replace the description; normal text editing actions remain available.
 For a documented component, **Full description…** in the palette Summary,
 properties Summary or canvas context menu opens a separate read-only editor tab.
 

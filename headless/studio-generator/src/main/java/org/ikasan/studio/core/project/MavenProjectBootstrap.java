@@ -219,6 +219,7 @@ public final class MavenProjectBootstrap {
                 } else write(target, change.after(), change.before() != null);
                 written.add(change);
             }
+            Files.createDirectories(safe(root, "jar/user/src/main/java"));
             removeEmpty(root.resolve("src"));
             return backup;
         } catch (Exception failure) {

@@ -102,8 +102,7 @@ public class ComponentPropertyEditRow {
         this.project = project;
         this.componentProperty = componentProperty;
         this.initialValue = componentProperty.getValue();
-        String propertyDisplayName = componentProperty.getMeta().getDisplayLabel() != null ? componentProperty.getMeta().getDisplayLabel() : componentProperty.getMeta().getPropertyName();
-        String labelText = propertyDisplayName;
+        String labelText = componentProperty.getMeta().getDisplayLabel() != null ? componentProperty.getMeta().getDisplayLabel() : componentProperty.getMeta().getPropertyName();
         if (componentProperty.getMeta().hasMandatoryUnlessAnyOf() && !componentProperty.getMeta().hasMandatorySectionHeading()) {
             // Derived from the same list doValidateAll() enforces, so the cue can never drift out of sync with
             // the actual either/or requirement - e.g. "Password (or privateKeyFilename)". Skipped when a
@@ -118,10 +117,8 @@ public class ComponentPropertyEditRow {
             labelText += " (required if " + componentProperty.getMeta().getMandatoryIfTrue() + " is enabled)";
         }
         this.propertyTitleField = new JBLabel(labelText);
-        // A user troubleshooting a specific property (e.g. reporting an issue) needs to be able to grab its
-        // exact name - JLabel has no built-in text selection, so this offers a right-click "Copy" instead.
-        StudioUIUtils.makeCopyable(propertyTitleField, propertyTitleField::getText);
         this.meta = componentProperty.getMeta();
+        PropertyHelpSupport.installLabel(propertyTitleField, meta);
         this.componentPropertyEditBoxMap = componentPropertyEditBoxMap;
         if (componentPropertyEditBoxMap != null) {
             componentPropertyEditBoxMap.put(getPropertyKey(), this);
@@ -272,6 +269,7 @@ public class ComponentPropertyEditRow {
             if (CLASS_LITERAL.equals(meta.getUsageDataType())) {
                 chooseValueButton = new JButton(StudioBundle.message("button.ChooseClass"));
                 chooseValueButton.addActionListener(e -> chooseClass());
+                PropertyHelpSupport.installInput(chooseValueButton, meta);
             }
 
             if (ComponentPropertyMeta.PACKAGE_NAME_LIST.equals(meta.getUsageDataType())) {
@@ -375,7 +373,15 @@ public class ComponentPropertyEditRow {
             propertyValueField.setFocusLostBehavior(JFormattedTextField.PERSIST);
         }
         resetDataEntryComponentsWithNewValues();
-        propertyTitleField.setToolTipText(StudioUIUtils.buildPropertyTooltipHtml(componentProperty.getMeta().getPropertyName(), propertyDisplayName, componentProperty.getMeta().getHelpText()));
+        propertyTitleField.setToolTipText(PropertyHelpSupport.tooltip(meta, null));
+        PropertyHelpSupport.installInput(propertyValueField, meta);
+        PropertyHelpSupport.installInput(propertyBooleanFieldTrue, meta);
+        PropertyHelpSupport.installInput(propertyBooleanFieldFalse, meta);
+        PropertyHelpSupport.installInput(propertyChoiceValueField, meta);
+        if (propertyChoiceValueField != null && propertyChoiceValueField.isEditable()
+                && propertyChoiceValueField.getEditor().getEditorComponent() instanceof JComponent editor) {
+            PropertyHelpSupport.installInput(editor, meta);
+        }
         if (componentProperty.getMeta().getDataValidationType() != null) {
             // "..." rather than a help/"?" icon: this button opens a builder popup (currently always the cron
             // expression builder) to construct the value, it doesn't just show help text. Revisit with a proper
@@ -939,13 +945,10 @@ public class ComponentPropertyEditRow {
         String feedback = result.isEmpty() ? null : result.get(0).message;
         if (propertyValueField != null) {
             propertyValueField.putClientProperty("JComponent.outline", feedback == null ? null : "error");
-            propertyValueField.setToolTipText(feedback);
+            propertyValueField.setToolTipText(PropertyHelpSupport.tooltip(meta, feedback));
         }
         propertyTitleField.setIcon(feedback == null ? null : AllIcons.General.Error);
-        String displayName = meta.getDisplayLabel() == null ? meta.getPropertyName() : meta.getDisplayLabel();
-        propertyTitleField.setToolTipText(feedback == null
-                ? StudioUIUtils.buildPropertyTooltipHtml(meta.getPropertyName(), displayName, meta.getHelpText())
-                : feedback);
+        propertyTitleField.setToolTipText(PropertyHelpSupport.tooltip(meta, feedback));
         return result;
     }
 

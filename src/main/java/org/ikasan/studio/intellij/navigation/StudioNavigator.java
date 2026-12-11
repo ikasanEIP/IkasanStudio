@@ -1,6 +1,15 @@
 package org.ikasan.studio.intellij.navigation;
 
 import com.intellij.ide.projectView.ProjectView;
+import com.intellij.ide.projectView.ProjectViewNode;
+import com.intellij.ide.projectView.impl.AbstractProjectViewPane;
+import com.intellij.openapi.wm.ToolWindow;
+import com.intellij.openapi.wm.ToolWindowId;
+import com.intellij.openapi.wm.ToolWindowManager;
+import com.intellij.util.ui.tree.TreeUtil;
+import javax.swing.JTree;
+import javax.swing.tree.TreePath;
+import org.ikasan.studio.intellij.project.StudioProjectFiles;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.ModalityState;
 import com.intellij.openapi.application.ReadAction;
@@ -20,6 +29,47 @@ import java.util.function.Supplier;
 public final class StudioNavigator {
     private static final Logger LOG = Logger.getInstance("#Navigator");
     private StudioNavigator () {}
+
+    /** First-use orientation: reveal developer sources without stealing focus from the designer. */
+    public static void revealUserJavaSources(Project project) {
+        ReadAction.nonBlocking(() -> userSourceDirectory(StudioProjectFiles.getProjectBaseDir(project)))
+                .expireWith(project.getService(StudioProjectInitialisationService.class))
+                .finishOnUiThread(ModalityState.nonModal(), target -> {
+                    if (project.isDisposed() || target == null || !target.isValid()) return;
+                    ToolWindowManager manager = ToolWindowManager.getInstance(project);
+                    manager.invokeLater(() -> {
+                        if (project.isDisposed() || !target.isValid()) return;
+                        ToolWindow window = manager.getToolWindow(ToolWindowId.PROJECT_VIEW);
+                        Runnable reveal = () -> {
+                            if (!project.isDisposed() && target.isValid())
+                                expandSelectedDirectory(ProjectView.getInstance(project), target);
+                        };
+                        if (window != null && !window.isVisible()) window.show(reveal);
+                        else reveal.run();
+                    });
+                })
+                .submit(AppExecutorUtil.getAppExecutorService());
+    }
+
+    static VirtualFile userSourceDirectory(VirtualFile applicationRoot) {
+        if (applicationRoot == null) return null;
+        VirtualFile source = applicationRoot.findFileByRelativePath("user/src/main/java");
+        if (source != null && source.isDirectory()) return source;
+        VirtualFile user = applicationRoot.findChild("user");
+        return user != null && user.isDirectory() ? user : null;
+    }
+
+    static void expandSelectedDirectory(ProjectView view, VirtualFile target) {
+        view.selectCB(null, target, false).doWhenDone(() -> {
+            AbstractProjectViewPane pane = view.getCurrentProjectViewPane();
+            if (pane == null) return;
+            JTree tree = pane.getTree();
+            if (tree == null) return;
+            TreePath path = tree.getSelectionPath();
+            ProjectViewNode<?> node = TreeUtil.getLastUserObject(ProjectViewNode.class, path);
+            if (node != null && target.equals(node.getVirtualFile())) tree.expandPath(path);
+        });
+    }
 
     /**
      * Resolves an arbitrary on-disk file (not necessarily inside a project content root, e.g. the embedded

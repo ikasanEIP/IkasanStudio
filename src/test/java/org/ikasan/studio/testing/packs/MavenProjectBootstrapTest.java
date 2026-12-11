@@ -71,6 +71,17 @@ class MavenProjectBootstrapTest {
             }
         }
     }
+    @Test void emptyMavenProjectHasDeveloperJavaSourceRoot() throws Exception {
+        Files.writeString(root.resolve("pom.xml"), POM);
+        Plan plan = MavenProjectBootstrap.prepare(root, new Options("V5.1.0", "org.example", 8080));
+        assertThat(root.resolve("jar")).doesNotExist();
+        MavenProjectBootstrap.apply(root, plan, () -> { });
+        Path source = root.resolve("jar/user/src/main/java");
+        assertThat(source).isDirectory();
+        try (Stream<Path> files = Files.list(source)) {
+            assertThat(files.toList()).isEmpty();
+        }
+    }
     @Test void existingAgentConfigurationAndBootstrapInstructionsArePreserved() throws Exception {
         project();
         source(".claude/settings.json", "developer settings".getBytes(StandardCharsets.UTF_8));
