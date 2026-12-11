@@ -51,9 +51,10 @@ See the [complete feature matrix](docs/Features.md) for implemented capabilities
 - Design flows with a component palette, property editor and visual connections in IntelliJ's main editor area.
 - Generate application code and configuration while keeping business logic in developer-owned source files.
 - Generate structural verification baselines and developer-owned business flow tests for regression and migration checks.
-- Run and debug modules through IntelliJ, inspect their module-local Blue Console, and exercise supported endpoints with development harnesses.
+- Run and debug modules through IntelliJ, inspect their module-local Blue Console, and exercise supported endpoints with development harnesses. Use **Debug Payload** to inspect data between components and **Debug Flow Event** to inspect event identifiers, timestamp and a detached payload snapshot in all three bundled packs.
 - Use type guidance and converter recipes when connecting components with different payload types.
-- Copy flows between projects, preview migrations between supported Ikasan versions, and switch compatible installed meta-packs without changing the runtime.
+- Copy individual flows or use **Export Module…** to move a model, user code, resources and tests into an empty Studio project while retaining the destination’s Maven identity. [Portable module bundles](docs/PortableModuleBundles.md)
+- Preview migrations between supported Ikasan versions and switch compatible installed meta-packs.
 - Connect an AI client to the live design or import structured proposals, with validation, undo and developer-code protection.
 
 Studio helps with integration structure and repetitive implementation work. Application-specific stubs still need business logic and tests; generated code and suggested conversions do not establish that an integration works against its external systems.
@@ -82,7 +83,7 @@ Studio helps with integration structure and repetitive implementation work. Appl
 | ------------------------------ | ---------------------------------- |
 | IntelliJ IDEA                  | Minimum 2024.2, platform build 242 |
 | Plugin compilation/test target | IDEA Community 2024.3.7            |
-| Configured binary verification | IDEA 2024.2, 2024.3.7 and 2026.2.2 |
+| Configured binary verification | IDEA 2024.2, 2024.3.7 and 2026.3.1 |
 | Default Ikasan meta-packs      | V3.3.9, V4.1.6 and V5.1.0 (JDK 25); optional historical [V5 snapshot](docs/SnapshotMetaPacks.md) for developers |
 | Generated V3.3.9 application   | Java 11                            |
 | Generated V4.1.6 application   | Java 17                            |
@@ -90,7 +91,7 @@ Studio helps with integration structure and repetitive implementation work. Appl
 
 Run IntelliJ with its supplied runtime and configure the application's project SDK, Maven runner/importer and Run/Debug JRE for its Ikasan version. These are separate from the toolchains used to develop the plugin.
 
-See [Supported versions](docs/SupportedVersions.md) and [Known limitations](docs/KnownLimitations.md) before choosing a candidate. The plugin has no upper IDE build limit, but that does not mean every later IDE has been tested. Verification evidence is specific to the candidate described in the [release audit](docs/ReleaseAudit-2026-09-14.md).
+See [Supported versions](docs/SupportedVersions.md) and [Known limitations](docs/KnownLimitations.md) before choosing a candidate. The plugin has no upper IDE build limit, but that does not mean every later IDE has been tested. Verification evidence is specific to each [release candidate](docs/ReleaseCandidateVerification.md).
 
 ### Install and create a module
 
@@ -123,6 +124,8 @@ New projects configured directly in Studio (and new optional-archetype projects)
 Commit the model and your implementations together. Do not delete the whole `generated/` directory as a cleaning step: it contains the model. Read [Project files and recovery](docs/ProjectFilesAndRecovery.md) for backups, flow renaming and recovery, and [AI-friendly projects](docs/AiFriendlyProjects.md) for the generated schema and component catalogue.
 
 ### AI-assisted development
+
+Root `AGENTS.md` is the shared project guide. Studio creates missing entry-point files for Copilot, Claude Code and Gemini CLI that refer to it, and preserves existing instructions. [AI-friendly projects](docs/AiFriendlyProjects.md)
 
 Start with the [AI support overview](docs/AiSupportOverview.md) for architecture, connection routes and how project guidance helps the assistant.
 

@@ -6,8 +6,10 @@ Start with the videos below, or jump to the topic you need. Durations are shown 
 
 ### For Ikasan module developers
 
-1. **Setting up a project** — 1:02  
-   Included for completeness; skip this if you already have an Ikasan Studio project.  
+1. **Set up an ordinary Maven project in Studio** — 1:04
+
+   Start with this video for a new project. Studio creates the Ikasan project structure without an Ikasan archetype.
+
    [Watch: Setting up a project](shorts-creatingNewProject.mp4)
 
 2. **Create a basic project** — 1:40  
@@ -24,6 +26,8 @@ Start with the videos below, or jump to the topic you need. Durations are shown 
 
 6. **Import a model/module from another project and copy/paste flows** — 1:33
    [Watch: Import a model and copy flows](shorts-CopyModuleAndFlow.mp4)
+
+   To transfer the model together with user code, dependencies, resources and tests, see [Portable module bundles](../docs/PortableModuleBundles.md).
 
 7. **Simple migration** — 1:44
    [Watch: Simple migration](shorts-Migration.mp4)

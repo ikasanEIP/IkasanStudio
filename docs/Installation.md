@@ -4,9 +4,13 @@ The public beta is being prepared. Until a Marketplace release is published, ins
 
 ## Marketplace releases
 
-Once published, use the official listing linked from this repository. Check the publisher, version and compatibility before installing, then restart IntelliJ if prompted.
+1. Open **Settings → Plugins** in IntelliJ IDEA.
+2. In IntelliJ IDEA 2026.3 and later, enter **Ikasan Studio** in **Search all plugins** and look under **Marketplace** in the search results. If your IDE has a separate **Marketplace** tab, search there.
+3. Check the publisher, version and compatibility, click **Install**, and restart IntelliJ if prompted.
 
-A release in Marketplace's **beta channel** is separate from its default channel. To access it, open **Settings → Plugins → gear → Manage Plugin Repositories**, add `https://plugins.jetbrains.com/plugins/beta/list`, then search for **Ikasan Studio** in the Marketplace tab. This repository exposes beta updates for other plugins too. Follow the listing's release instructions; a hidden preview may instead require a direct listing link from the maintainers.
+See the [IntelliJ IDEA Plugins guide](https://www.jetbrains.com/help/idea/plugins-settings.html).
+
+For a release published to the **beta channel**, open **Settings → Plugins → gear → Manage Plugin Repositories**, add `https://plugins.jetbrains.com/plugins/beta/list`, and then search for **Ikasan Studio** as above. This repository exposes beta updates for other plugins too. Follow the listing's release instructions. A hidden preview may require a direct listing link from the maintainers.
 
 See JetBrains' [custom release channels](https://plugins.jetbrains.com/docs/marketplace/custom-release-channels.html) and [hidden plugins](https://plugins.jetbrains.com/docs/marketplace/hidden-plugin.html) documentation. These routes become useful only after the corresponding release has been published.
 

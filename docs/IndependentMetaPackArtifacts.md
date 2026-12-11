@@ -10,9 +10,9 @@ The IntelliJ plugin, generator, test kit and official packs remain in this repos
 | --- | --- | --- | --- | --- |
 | `studio-pack-v3` | `studio-pack-v3` | `V3.3.9` | `3.3.9` | `0.1.4-SNAPSHOT` |
 | `studio-pack-v4` | `studio-pack-v4` | `V4.1.6` | `4.1.6` | `0.1.4-SNAPSHOT` |
-| `studio-pack-v5-release` | `studio-pack-v5-release` | `V5.1.0` | `5.1.0` | `1.0.11` |
+| `studio-pack-v5-release` | `studio-pack-v5-release` | `V5.1.0` | `5.1.0` | `1.0.13` |
 
-`studio-pack-v5-release:1.0.11` is the normally bundled released adapter for `V5.1.0`.
+`studio-pack-v5-release:1.0.13` is the normally bundled released adapter for `V5.1.0`.
 The unused `studio-pack-v5` snapshot module and optional activation payload have been removed.
 The standalone Maven [Ikasan 5 authoring example](../ikasan-studio-ancillary/ikasan5-metapack/README.md)
 targets runtime 5.1.0 with the distinct ID `ExampleIkasan5`.
