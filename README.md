@@ -261,6 +261,7 @@ Use the repository's [bug report](https://github.com/ikasanEIP/IkasanStudio/issu
 
 Report suspected vulnerabilities privately using [SECURITY.md](SECURITY.md). Participation is governed by the [Code of Conduct](CODE_OF_CONDUCT.md).
 
+
 ## Licence and acknowledgements
 
 Ikasan Studio is licensed under the [BSD 3-Clause License](LICENSE.txt). It is part of the [Ikasan project](https://github.com/ikasanEIP) and is based on the [IntelliJ Platform Plugin Template](https://github.com/JetBrains/intellij-platform-plugin-template).
