@@ -611,12 +611,16 @@ public class StudioProjectFiles {
                     if (project.isDisposed()) return;
                     Path target = root.resolve(entry.getKey());
                     if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) continue;
+                    Path targetParent = target.getParent();
+                    if (targetParent == null) {
+                        throw new IOException("Startup guidance target has no parent directory: " + target);
+                    }
                     boolean linkedParent = false;
-                    for (Path parent = target.getParent(); parent != null && !parent.equals(root); parent = parent.getParent()) {
+                    for (Path parent = targetParent; parent != null && !parent.equals(root); parent = parent.getParent()) {
                         if (Files.isSymbolicLink(parent)) { linkedParent = true; break; }
                     }
                     if (linkedParent) continue; // Never seed guidance outside the workspace.
-                    Files.createDirectories(target.getParent());
+                    Files.createDirectories(targetParent);
                     try {
                         Files.writeString(target, entry.getValue(), StandardCharsets.UTF_8,
                                 StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
@@ -1343,10 +1347,15 @@ public class StudioProjectFiles {
             for (VirtualFile root : roots) {
                 if (!root.isValid()) continue;
                 String path = root.getPath();
-                if (expected.equals(path)) return root;
+                // Case sensitivity can vary within a single file system.
+                //noinspection UnstableApiUsage
+                boolean ignoreCase = !root.isCaseSensitive();
+                if (path.length() == expected.length()
+                        && path.regionMatches(ignoreCase, 0, expected, 0, expected.length())) return root;
                 // Some Maven layouts register separate source/test content roots below generated/.
-                if (path.startsWith(expected + "/")) {
-                    VirtualFile generated = root.getFileSystem().findFileByPath(expected);
+                String descendantPrefix = expected + "/";
+                if (path.regionMatches(ignoreCase, 0, descendantPrefix, 0, descendantPrefix.length())) {
+                    VirtualFile generated = root.getFileSystem().findFileByPath(path.substring(0, expected.length()));
                     if (generated != null && generated.isValid()) return generated;
                 }
             }

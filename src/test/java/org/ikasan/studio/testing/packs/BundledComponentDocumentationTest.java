@@ -17,10 +17,13 @@ class BundledComponentDocumentationTest {
         Set<String> documented = ComponentLibrary.getIkasanComponents(pack).values().stream()
                 .filter(component -> component.getDocumentation() != null)
                 .map(ComponentMeta::getName).collect(Collectors.toSet());
-        assertEquals(32, documented.size());
+        assertEquals(33, documented.size());
+        assertTrue(documented.contains("Debug Flow Event"));
         for (String name : documented) {
             String markdown = guide(pack, name);
-            assertTrue(markdown.startsWith("# " + name + "\n"), name);
+            String displayName = ComponentLibrary.getIkasanComponentByKeyMandatory(pack, name).getDisplayName();
+            assertTrue(markdown.startsWith("# " + name + "\n")
+                    || markdown.startsWith("# " + displayName + "\n"), name);
             assertTrue(markdown.contains("## Overview"), name);
         }
         assertTrue(guide(pack, "Default List Splitter").contains("| Same list | 3 | CC |"));

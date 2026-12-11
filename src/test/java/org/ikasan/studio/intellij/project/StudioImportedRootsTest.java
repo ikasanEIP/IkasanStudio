@@ -12,8 +12,14 @@ import static org.mockito.Mockito.*;
 
 class StudioImportedRootsTest {
     private VirtualFile root(String path) {
+        return root(path, true);
+    }
+
+    private VirtualFile root(String path, boolean caseSensitive) {
         VirtualFile root = mock(VirtualFile.class);
         when(root.isValid()).thenReturn(true);
+        //noinspection UnstableApiUsage
+        when(root.isCaseSensitive()).thenReturn(caseSensitive);
         when(root.getPath()).thenReturn(path);
         when(root.toString()).thenReturn("Decorated VirtualFile[" + path + "]");
         return root;
@@ -23,6 +29,7 @@ class StudioImportedRootsTest {
         Project project = mock(Project.class);
         when(project.getBasePath()).thenReturn("/example");
         try (MockedStatic<ApplicationManager> ide = mockStatic(ApplicationManager.class)) {
+            //noinspection ResultOfMethodCallIgnored
             ide.when(ApplicationManager::getApplication).thenReturn(null);
             assertThat(StudioProjectFiles.getWorkspaceBaseDir(project)).isNull();
             assertThat(StudioProjectFiles.getApplicationBasePath(project)).isEqualTo("/example");
@@ -45,6 +52,25 @@ class StudioImportedRootsTest {
         when(source.getFileSystem()).thenReturn(fs);
         when(fs.findFileByPath("/example/generated")).thenReturn(generated);
         assertThat(StudioProjectFiles.findGeneratedContentRoot("/example", new VirtualFile[]{source})).isSameAs(generated);
+    }
+
+    @Test void matchesDifferentPathCasingOnlyOnCaseInsensitiveFileSystems() {
+        VirtualFile caseSensitive = root("C:/dev/ik5/generated");
+        VirtualFile caseInsensitive = root("C:/dev/ik5/generated", false);
+        assertThat(StudioProjectFiles.findGeneratedContentRoot("C:/dev/Ik5", new VirtualFile[]{caseSensitive}))
+                .isNull();
+        assertThat(StudioProjectFiles.findGeneratedContentRoot("C:/dev/Ik5", new VirtualFile[]{caseInsensitive}))
+                .isSameAs(caseInsensitive);
+    }
+
+    @Test void usesRegisteredCasingWhenResolvingSplitContentRoots() {
+        VirtualFile source = root("C:/dev/ik5/jar/generated/src/main", false);
+        VirtualFile generated = root("C:/dev/ik5/jar/generated");
+        VirtualFileSystem fs = mock(VirtualFileSystem.class);
+        when(source.getFileSystem()).thenReturn(fs);
+        when(fs.findFileByPath("C:/dev/ik5/jar/generated")).thenReturn(generated);
+        assertThat(StudioProjectFiles.findGeneratedContentRoot("C:/dev/Ik5", new VirtualFile[]{source}))
+                .isSameAs(generated);
     }
 
     @Test void aProjectRootAloneDoesNotPretendThatMavenHasImportedTheGeneratedModule() {

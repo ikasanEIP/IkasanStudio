@@ -12,7 +12,7 @@ public final class DebugFlowEventComponentTemplate extends Generator {
     private DebugFlowEventComponentTemplate() { }
 
     public static boolean isRequired(Module module) {
-        return module.getFlows().stream().flatMap(flow -> flow.getFlowElementsNoExternalEndPoints().stream())
+        return module != null && module.getFlows().stream().flatMap(flow -> flow.getFlowElementsNoExternalEndPoints().stream())
                 .anyMatch(component -> component.getComponentMeta().isFlowEventDebug()
                         && "debugFlowEventProbeTemplate.ftl".equals(component.getComponentMeta()
                                 .getMetadata(ComponentPropertyMeta.USER_IMPLEMENTED_CLASS_NAME).getUserImplementClassFtlTemplate()));
