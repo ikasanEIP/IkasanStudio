@@ -99,10 +99,6 @@ public class ImportModelJsonDialog extends ImportDialogWrapper {
     private final JBTextArea runtimePlaceholder = importHelp("import.journey.chooseSource");
 
 
-    public ImportModelJsonDialog(Project project) {
-        this(project, (Component) null);
-    }
-
     public ImportModelJsonDialog(Project project, Component parent) {
         this(project, parent, () -> ComponentLibrary.getMetapackList(
                 IkasanStudioSettings.areSnapshotMetaPacksAllowed()));

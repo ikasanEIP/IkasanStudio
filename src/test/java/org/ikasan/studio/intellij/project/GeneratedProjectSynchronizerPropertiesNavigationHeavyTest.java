@@ -94,7 +94,9 @@ public class GeneratedProjectSynchronizerPropertiesNavigationHeavyTest extends H
         Flow flow = imported.getFlows().get(0);
         String pkg = Generator.STUDIO_FLOW_PACKAGE + "." + flow.getJavaPackageName();
         String relative = "generated/src/main/java/" + pkg.replace('.', '/') + "/" + flow.getJavaClassName() + ".java";
-        Path file = Path.of(StudioProjectFiles.getProjectBaseDir(myProject).getPath()).resolve(relative);
+        VirtualFile base = StudioProjectFiles.getProjectBaseDir(myProject);
+        assertNotNull("Test project base directory is unavailable", base);
+        Path file = Path.of(base.getPath()).resolve(relative);
         // Portable import writes directly to disk, then refreshes VFS; no generator-created UI handles.
         Files.createDirectories(file.getParent());
         Files.writeString(file, FlowTemplate.create(pkg, imported, flow));

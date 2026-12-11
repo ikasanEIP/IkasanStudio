@@ -1,6 +1,6 @@
 package org.ikasan.studio.intellij;
 
-import com.intellij.openapi.actionSystem.ActionGroup;
+import com.intellij.openapi.actionSystem.DefaultActionGroup;
 import com.intellij.openapi.actionSystem.ActionManager;
 import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.actionSystem.Separator;
@@ -31,11 +31,11 @@ public class StudioToolsMenuHeavyTest extends HeavyPlatformTestCase {
     private static void assertChildren(String groupId, String... expected) {
         ActionManager manager = ActionManager.getInstance();
         AnAction action = manager.getAction(groupId);
-        assertInstanceOf(action, ActionGroup.class);
-        ActionGroup group = (ActionGroup) action;
+        assertInstanceOf(action, DefaultActionGroup.class);
+        DefaultActionGroup group = (DefaultActionGroup) action;
         assertTrue(group.isPopup());
         assertEquals(StudioBundle.message("group." + groupId + ".text").replace("&&", "&"), group.getTemplatePresentation().getText());
-        List<String> actual = Arrays.stream(group.getChildren(null)).filter(child -> !(child instanceof Separator))
+        List<String> actual = Arrays.stream(group.getChildren(manager)).filter(child -> !(child instanceof Separator))
                 .map(manager::getId).toList();
         assertEquals(Arrays.stream(expected).map(id -> PREFIX + id).toList(), actual);
     }

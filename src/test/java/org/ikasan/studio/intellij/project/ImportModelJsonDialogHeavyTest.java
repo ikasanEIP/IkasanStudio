@@ -52,7 +52,7 @@ public class ImportModelJsonDialogHeavyTest extends HeavyPlatformTestCase {
         try (MockedStatic<PortableModuleActions> actions = Mockito.mockStatic(PortableModuleActions.class)) {
             AtomicInteger attempts = new AtomicInteger();
             actions.when(() -> PortableModuleActions.importBundle(Mockito.eq(getProject()),
-                    Mockito.any(java.awt.Component.class), Mockito.<java.util.function.Consumer<String>>any()))
+                    Mockito.any(java.awt.Component.class), Mockito.any()))
                     .thenAnswer(invocation -> {
                         if (attempts.incrementAndGet() == 1) {
                             java.util.function.Consumer<String> report = invocation.getArgument(2);

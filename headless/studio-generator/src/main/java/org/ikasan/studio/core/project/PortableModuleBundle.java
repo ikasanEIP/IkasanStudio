@@ -134,7 +134,7 @@ public final class PortableModuleBundle {
             ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) {
                 String path = entry.getName();
-                if (entry.isDirectory() || !allowed(path) || !names.add(path.toLowerCase(Locale.ROOT))
+                if (entry.isDirectory() || disallowed(path) || !names.add(path.toLowerCase(Locale.ROOT))
                         || names.size() > MAX_FILES) throw new IOException("Unsupported or duplicate bundle entry: " + path);
                 byte[] bytes = zip.readNBytes(MAX_ENTRY + 1);
                 total += bytes.length;
@@ -200,7 +200,6 @@ public final class PortableModuleBundle {
         files.put("generated/pom.xml", xml(destGenerated));
         if (bundle.files.containsKey("user-flow-tests/pom.xml")) {
             Model tests = parse(text(bundle.files.get("user-flow-tests/pom.xml")));
-            Model generated = destGenerated;
             Parent parent = new Parent();
             parent.setGroupId(IkasanPomModel.groupId(destination));
             parent.setArtifactId(destination.getArtifactId());
@@ -228,7 +227,7 @@ public final class PortableModuleBundle {
             tests.setBuild(build);
             rebaseDependencyCoordinates(tests, source, destination);
             rebaseDependencyCoordinates(tests, sourceUser, destUser);
-            rebaseDependencyCoordinates(tests, sourceGenerated, generated);
+            rebaseDependencyCoordinates(tests, sourceGenerated, destGenerated);
             files.put("user-flow-tests/pom.xml", xml(tests));
             if (!destination.getModules().contains("user-flow-tests")) destination.addModule("user-flow-tests");
         }
@@ -357,16 +356,16 @@ public final class PortableModuleBundle {
         return path.equals("user/pom.xml") || path.equals("user-flow-tests/pom.xml")
                 || path.startsWith("user/src/") || path.startsWith("user-flow-tests/src/");
     }
-    private static boolean allowed(String path) {
-        if (!(path.equals(MODEL) || path.equals(MANIFEST) || path.equals(APPLICATION_POM) || path.equals(OUTER_POM) || path.equals(GENERATED_POM) || userPath(path))) return false;
+    private static boolean disallowed(String path) {
+        if (!(path.equals(MODEL) || path.equals(MANIFEST) || path.equals(APPLICATION_POM) || path.equals(OUTER_POM) || path.equals(GENERATED_POM) || userPath(path))) return true;
         // Portable path grammar: no traversal, alternate streams, absolute paths, device names or
         // Windows-insensitive aliases. Do not interpret ZIP entry names as system paths.
         for (String part : path.split("/", -1)) {
-            if (part.isEmpty() || part.equals(".") || part.equals("..") || part.endsWith(".") || part.endsWith(" ")
+            if (part.isEmpty() || part.endsWith(".") || part.endsWith(" ")
                     || part.matches("(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])($|\\..*)")
-                    || part.matches(".*[\\\\:<>|\"?*\\p{Cntrl}].*")) return false;
+                    || part.matches(".*[\\\\:<>|\"?*\\p{Cntrl}].*")) return true;
         }
-        return true;
+        return false;
     }
     private static Path safe(Path root, String relative) throws IOException {
         Path base = root.toAbsolutePath().normalize();
@@ -390,7 +389,7 @@ public final class PortableModuleBundle {
         if (entries.size() > MAX_FILES || entries.values().stream().mapToLong(bytes -> bytes.length).sum() > MAX_BYTES)
             throw new IOException("Module bundle exceeds size limits.");
         Set<String> names = new HashSet<>();
-        for (String path : entries.keySet()) if (!allowed(path) || !names.add(path.toLowerCase(Locale.ROOT)))
+        for (String path : entries.keySet()) if (disallowed(path) || !names.add(path.toLowerCase(Locale.ROOT)))
             throw new IOException("Unsupported or duplicate source path: " + path);
     }
 }

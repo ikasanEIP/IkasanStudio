@@ -23,6 +23,9 @@ class MigrationMavenSync(private val project: Project, private val scope: Corout
     }
 
     /** Await the actual Maven import, not just the request to schedule it. */
+    // The experimental suspend API is needed to await full import and post-processing.
+    // Keep its use isolated here and covered by MigrationMavenSyncTest and IDE compatibility checks.
+    @Suppress("UnstableApiUsage")
     fun syncProject(manager: MavenProjectsManager, reason: String, onImported: Runnable, onFailure: Runnable) {
         scope.launch {
             val imported = AtomicBoolean(false)

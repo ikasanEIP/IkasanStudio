@@ -13,6 +13,7 @@ import com.intellij.openapi.progress.ProgressManager;
 import com.intellij.openapi.project.DumbAwareAction;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.Messages;
+import com.intellij.openapi.util.io.FileUtil;
 import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.ui.components.JBLabel;
@@ -56,7 +57,8 @@ public final class PortableModuleActions {
         @Override public void update(@NotNull AnActionEvent event) {
             Project project = event.getProject();
             Module module = project == null || project.isDisposed() ? null : project.getService(UiContext.class).getIkasanModule();
-            event.getPresentation().setEnabled(module != null && module.isInitialised());
+            event.getPresentation().setEnabled(project != null && project.getBasePath() != null
+                    && module != null && module.isInitialised());
         }
         @Override public void actionPerformed(@NotNull AnActionEvent event) {
             Project project = event.getProject();
@@ -72,11 +74,11 @@ public final class PortableModuleActions {
         UiContext context = project.getService(UiContext.class);
         if (!context.tryBeginMigration()) { busy(project); return; }
         try {
-            checkSaved(project);
+            Path root = requireWorkspaceRoot(project);
+            checkSaved(root);
             Module module = context.getIkasanModule();
             if (module == null || !module.isInitialised()) return;
             Path result = background(project, "bundle.exportTitle", () -> {
-                Path root = Path.of(project.getBasePath());
                 String saved = Files.readString(StudioProjectLayout.applicationRoot(root).resolve(ProjectArtifactRenderer.MODEL));
                 checkModelMatches(module, saved);
                 Path archive = PortableModuleBundle.export(root, module, parent, () -> {});
@@ -115,11 +117,11 @@ public final class PortableModuleActions {
         }
         Path snapshot = null;
         try {
-            checkSaved(project);
+            Path root = requireWorkspaceRoot(project);
+            checkSaved(root);
             Module blank = context.getIkasanModule();
             if (blank == null || !blank.isInitialised() || !blank.getFlows().isEmpty())
                 throw new IllegalStateException(msg("bundle.blankRequired"));
-            Path root = Path.of(project.getBasePath());
             Bundle bundle = background(project, "bundle.importTitle",
                     () -> PortableModuleBundle.readBundle(Path.of(archive.getPath())));
             if (!blank.getVersion().equals(bundle.pack())) throw new IllegalStateException(msg("bundle.packMismatch", bundle.pack()));
@@ -143,7 +145,7 @@ public final class PortableModuleActions {
                 }
             };
             if (!preview.showAndGet() || project.isDisposed()) return false;
-            checkSaved(project);
+            checkSaved(root);
             if (context.getIkasanModule() != blank || !blank.getFlows().isEmpty()) throw new IllegalStateException(msg("bundle.blankRequired"));
             snapshot = background(project, "bundle.importTitle", () -> {
                 checkModelMatches(blank, plan.blankModel());
@@ -241,11 +243,17 @@ public final class PortableModuleActions {
             throw new IllegalStateException(msg("bundle.saveModel"));
     }
 
-    private static void checkSaved(Project project) {
+    private static Path requireWorkspaceRoot(Project project) {
+        String basePath = project.getBasePath();
+        if (basePath == null) throw new IllegalStateException(msg("bundle.projectUnavailable"));
+        return Path.of(basePath);
+    }
+
+    private static void checkSaved(Path root) {
         FileDocumentManager manager = FileDocumentManager.getInstance();
         for (Document doc : manager.getUnsavedDocuments()) {
             VirtualFile file = manager.getFile(doc);
-            if (file != null && file.getPath().startsWith(project.getBasePath() + "/"))
+            if (file != null && file.getPath().startsWith(FileUtil.toSystemIndependentName(root.toString()) + "/"))
                 throw new IllegalStateException(msg("bundle.saveFiles"));
         }
     }
