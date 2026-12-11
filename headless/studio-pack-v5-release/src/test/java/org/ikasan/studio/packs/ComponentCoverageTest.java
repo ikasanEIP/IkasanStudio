@@ -38,7 +38,7 @@ class ComponentCoverageTest {
             "Email Producer", "FTP Producer", "SFTP Producer",
             "Converter", "JMS Map Message To Payload Converter", "Payload To Map Converter", "Email Converter", "JMS Object Message To Object Converter", "Object To XML String Converter",
             "Broker", "Translator", "Message Filter", "Default Message Filter", "Splitter", "Default List Splitter",
-            "Single Recipient Router", "Multi Recipient Router", "Debug Transition");
+            "Single Recipient Router", "Multi Recipient Router", "Debug Transition", "Debug Flow Event");
 
     @Test void coversEveryRuntimePaletteComponentAndExportsCompilableSources() throws Exception {
         TreeSet<String> catalogue = new TreeSet<>();
@@ -68,6 +68,8 @@ class ComponentCoverageTest {
                 DebugTransitionComponentTemplate.DEBUG_TRANSITION_COMPONENT_CLASS_NAME, DebugTransitionComponentTemplate.create(module));
         DevelopmentFixtureTest.putJava(files, DeepCopyUtilTemplate.DEEP_COPY_UTIL_PACKAGE,
                 DeepCopyUtilTemplate.DEEP_COPY_UTIL_CLASS_NAME, DeepCopyUtilTemplate.create(module));
+        DevelopmentFixtureTest.putJava(files, DebugFlowEventComponentTemplate.PACKAGE,
+                DebugFlowEventComponentTemplate.CLASS_NAME, DebugFlowEventComponentTemplate.create(module));
         // Business TODOs and endpoint placeholders are intentional: compile these tests, never run them by default.
         files.put("pom.xml", files.get("pom.xml").replace("<properties>", "<properties><skipTests>true</skipTests>"));
         files.put("COVERAGE.txt", "COMPILE-ONLY: not runtime coverage; optional setters are not exhaustive.\n"
@@ -77,8 +79,8 @@ class ComponentCoverageTest {
             Path target = root.resolve(file.getKey()); Files.createDirectories(target.getParent());
             Files.writeString(target, file.getValue());
         }
-        assertEquals(29, flows.size());
-        assertEquals(29, files.keySet().stream().filter(p -> p.startsWith("src/test/java/org/ikasan/studio/flowtests/")
+        assertEquals(COMPONENTS.size(), flows.size());
+        assertEquals(COMPONENTS.size(), files.keySet().stream().filter(p -> p.startsWith("src/test/java/org/ikasan/studio/flowtests/")
                 && !p.contains("/support/")).count());
     }
 
