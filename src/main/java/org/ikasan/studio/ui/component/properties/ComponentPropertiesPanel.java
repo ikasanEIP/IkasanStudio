@@ -1095,7 +1095,7 @@ public class ComponentPropertiesPanel extends PropertiesPanel {
         String helpText = componentMeta.getHelpText();
         if (getSelectedComponent() instanceof FlowElement flowElement) {
             String implementingClassName = componentMeta.isUseImplementingClassInFactory() ? componentMeta.getImplementingClass() : null;
-            StringBuilder prefix = new StringBuilder(StudioUIUtils.buildComponentSummaryHtml(componentMeta.getName(), implementingClassName,
+            StringBuilder prefix = new StringBuilder(StudioUIUtils.buildComponentSummaryHtml(componentMeta.getDisplayName(), implementingClassName,
                     flowElement.getEffectiveInputTypeDescription(), flowElement.getEffectiveOutputTypeDescription(), false));
             String warning = flowElement.getUpstreamTypeMismatchWarning(this::isConfirmedSerializable);
             if (warning != null) {

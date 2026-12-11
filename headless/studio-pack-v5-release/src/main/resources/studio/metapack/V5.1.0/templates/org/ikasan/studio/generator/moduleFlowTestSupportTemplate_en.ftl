@@ -610,7 +610,7 @@ public abstract class ModuleFlowTestSupport {
             }
             @Override public IkasanFlowTestRule converter(String name) {
                 validatePathComponent(name, "converter", org.ikasan.spec.component.transformation.Converter.class);
-                return super.converter(name);
+                return debugComponents.contains(name) ? this : super.converter(name);
             }
             @Override public IkasanFlowTestRule router(String name) {
                 validatePathComponent(name, "router", org.ikasan.spec.component.routing.SingleRecipientRouter.class);

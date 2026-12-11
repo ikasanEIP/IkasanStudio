@@ -1674,6 +1674,10 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
      *         missing Debug component meta, or the user cancelled the properties popup)
      */
     public FlowElement insertDebugComponentAfter(FlowElement targetElement) {
+        return insertDebugComponentAfter(targetElement, ComponentMeta.DEBUG_KEY);
+    }
+
+    public FlowElement insertDebugComponentAfter(FlowElement targetElement, String debugKey) {
         if (targetElement.getComponentMeta().isProducer() || targetElement.getComponentMeta().isDebug()) {
             LOG.warn("STUDIO: Debug cannot be added after a Producer (it is the last component in a flow) or another Debug component: " + targetElement.getIdentity());
             return null;
@@ -1688,7 +1692,7 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
         ComponentMeta debugMeta;
         try {
             debugMeta = ComponentLibrary.getIkasanComponents(getIkasanModule().getMetaVersion()).values().stream()
-                    .filter(ComponentMeta::isDebug)
+                    .filter(meta -> meta.isDebug() && debugKey.equals(meta.getAdditionalKey()))
                     .findFirst()
                     .orElse(null);
         } catch (StudioBuildException e) {
@@ -1750,10 +1754,11 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
         // after the same real component (via the context menu twice), or several chained one after another
         // (resolveRealDebugAnchor collapses those all onto the same real anchor). Appending an ascending
         // integer (2, 3, ...) keeps each one uniquely identified/generated instead of silently colliding.
-        String candidateIdentity = anchorIdentity + "Debug";
+        String baseIdentity = anchorIdentity + (debugComponent.getComponentMeta().isFlowEventDebug() ? "DebugEvent" : "Debug");
+        String candidateIdentity = baseIdentity;
         int suffix = 2;
         while (isIdentityTakenByAnotherComponent(candidateIdentity, debugComponent, containingFlow)) {
-            candidateIdentity = anchorIdentity + "Debug" + suffix;
+            candidateIdentity = baseIdentity + suffix;
             suffix++;
         }
         debugComponent.setIdentity(candidateIdentity);

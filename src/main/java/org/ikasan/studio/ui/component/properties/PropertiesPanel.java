@@ -224,7 +224,7 @@ public abstract class PropertiesPanel extends JBPanel implements Disposable {
         } else if (selectedComponent instanceof Flow) {
             propertyType = StudioBundle.message("message.ComponentTypeProperties", StudioBundle.message("label.Flow"));
         } else {
-            propertyType = StudioBundle.message("message.ComponentTypeProperties", selectedComponent.getComponentMeta().getName());
+            propertyType = StudioBundle.message("message.ComponentTypeProperties", selectedComponent.getComponentMeta().getDisplayName());
         }
         return propertyType;
     }

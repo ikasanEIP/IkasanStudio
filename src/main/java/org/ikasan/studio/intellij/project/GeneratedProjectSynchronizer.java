@@ -409,6 +409,13 @@ public class GeneratedProjectSynchronizer {
      */
     private void saveDebugSupportClasses(Project project, Module module) {
         try {
+            if (DebugFlowEventComponentTemplate.isRequired(module)
+                    && StudioProjectFiles.getUserImplementedClassFile(project, DebugFlowEventComponentTemplate.PACKAGE,
+                            DebugFlowEventComponentTemplate.CLASS_NAME) == null) {
+                StudioProjectFiles.createJavaSourceFile(project, StudioProjectFiles.USER_CONTENT_ROOT,
+                        StudioProjectFiles.SRC_MAIN_JAVA_CODE, DebugFlowEventComponentTemplate.PACKAGE,
+                        DebugFlowEventComponentTemplate.CLASS_NAME, DebugFlowEventComponentTemplate.create(module), null);
+            }
             if (shouldGenerateSupport(project, DebugTransitionComponentTemplate.DEBUG_TRANSITION_COMPONENT_PACKAGE,
                     DebugTransitionComponentTemplate.DEBUG_TRANSITION_COMPONENT_CLASS_NAME)) {
                 String debugTransitionComponentTemplateString = DebugTransitionComponentTemplate.create(module);

@@ -5,6 +5,8 @@ version's notes, or the Unreleased notes while that version is being prepared.
 
 ## [Unreleased]
 
+- Show existing debug probes as **Debug Payload**. Add **Debug Flow Event** to the bundled Ikasan 3.3.9, 4.1.6 and 5.1.0 packs with a detached breakpoint snapshot, automatically propagated payload type and pass-through event identity. Generate a short breakpoint stub extending shared event snapshot support. Advance the V3.3.9 and V4.1.6 pack revisions to 0.1.4-SNAPSHOT and V5.1.0 to 1.0.13.
+
 - Restore imported module component code and properties navigation after the import wizard closes and Maven indexing completes, including reload from disk.
 
 - Refresh newly exported portable module archives in IntelliJ’s virtual filesystem so they are immediately discoverable in the import chooser.

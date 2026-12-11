@@ -35,7 +35,7 @@ public final class ComponentDocumentationViewer {
             if (parts.length != 4) throw new IOException("Invalid component resource directory");
             String packId = parts[2];
             String path = ComponentDocumentation.path(packId, component);
-            open(project, component.getName(), path, null, () -> ComponentDocumentation.load(packId, component));
+            open(project, component.getDisplayName(), path, null, () -> ComponentDocumentation.load(packId, component));
         } catch (IOException invalid) { warn(project, invalid); }
     }
 

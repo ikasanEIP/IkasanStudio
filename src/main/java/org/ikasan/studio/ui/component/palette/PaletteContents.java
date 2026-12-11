@@ -47,7 +47,7 @@ final class PaletteContents {
     }
 
     private static boolean matches(ComponentMeta meta, String[] terms) {
-        String text = (meta.getName() + " " + category(meta) + " " + group(meta)).toLowerCase(Locale.ROOT);
+        String text = (meta.getDisplayName() + " " + meta.getName() + " " + category(meta) + " " + group(meta)).toLowerCase(Locale.ROOT);
         for (String term : terms) if (!text.contains(term)) return false;
         return true;
     }

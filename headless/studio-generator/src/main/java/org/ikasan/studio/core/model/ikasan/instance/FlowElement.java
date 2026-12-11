@@ -282,6 +282,10 @@ public class FlowElement extends BasicElement {
         if (getComponentMeta() == null) {
             return null;
         }
+        if (getComponentMeta().isFlowEventDebug()) {
+            FlowElement upstream = containingFlow == null ? null : containingFlow.findPayloadSourceElement(this);
+            return upstream == null ? null : upstream.getEffectiveOutputTypeDescription();
+        }
         return getComponentMeta().getEffectiveInputTypeDescription(this::getPropertyValueAsString);
     }
 
@@ -296,6 +300,9 @@ public class FlowElement extends BasicElement {
     public String getEffectiveOutputTypeDescription() {
         if (getComponentMeta() == null) {
             return null;
+        }
+        if (getComponentMeta().isFlowEventDebug()) {
+            return getEffectiveInputTypeDescription();
         }
         if ("org.ikasan.component.splitter.DefaultListSplitter".equals(getComponentMeta().getImplementingClass())
                 && containingFlow != null) {

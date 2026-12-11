@@ -8,8 +8,8 @@ The IntelliJ plugin, generator, test kit and official packs remain in this repos
 
 | Gradle project | Maven artifact (group `org.ikasan.studio`) | Resource ID | Target Ikasan | Current pack revision |
 | --- | --- | --- | --- | --- |
-| `studio-pack-v3` | `studio-pack-v3` | `V3.3.9` | `3.3.9` | `0.1.3-SNAPSHOT` |
-| `studio-pack-v4` | `studio-pack-v4` | `V4.1.6` | `4.1.6` | `0.1.3-SNAPSHOT` |
+| `studio-pack-v3` | `studio-pack-v3` | `V3.3.9` | `3.3.9` | `0.1.4-SNAPSHOT` |
+| `studio-pack-v4` | `studio-pack-v4` | `V4.1.6` | `4.1.6` | `0.1.4-SNAPSHOT` |
 | `studio-pack-v5-release` | `studio-pack-v5-release` | `V5.1.0` | `5.1.0` | `1.0.11` |
 
 `studio-pack-v5-release:1.0.11` is the normally bundled released adapter for `V5.1.0`.

@@ -40,7 +40,7 @@ public class IkasanPaletteElementViewHandler extends AbstractViewHandlerIntellij
     }
 
     public String getText() {
-        return componentMeta.getName();
+        return componentMeta.getDisplayName();
     }
     /**
      * The static component help text, with the component's own name as a heading and a compact "Input:/Output:"
@@ -52,7 +52,7 @@ public class IkasanPaletteElementViewHandler extends AbstractViewHandlerIntellij
      */
     public String getHelpText() {
         String implementingClassName = componentMeta.isUseImplementingClassInFactory() ? componentMeta.getImplementingClass() : null;
-        String helpText = StudioUIUtils.buildComponentSummaryHtml(componentMeta.getName(), implementingClassName,
+        String helpText = StudioUIUtils.buildComponentSummaryHtml(componentMeta.getDisplayName(), implementingClassName,
                 componentMeta.getEffectiveInputTypeDescriptionPreview(), componentMeta.getEffectiveOutputTypeDescriptionPreview(), true)
                 + componentMeta.getHelpText();
         String moreInfo = StudioUIUtils.buildMoreInfoLinkHtml(StudioUIUtils.componentWebHelpUrl(componentMeta));

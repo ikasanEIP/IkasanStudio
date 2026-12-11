@@ -56,6 +56,7 @@ public class ComponentMeta implements IkasanMeta {
     public static final String EXCEPTION_RESOLVER_TYPE = "Exception Resolver";
     public static final String GENERIC_KEY = "Generic";  // This component is a generic component i.e. the user will supply the class implementing the interface of this component type
     public static final String DEBUG_KEY = "DebugTransition";
+    public static final String DEBUG_FLOW_EVENT_KEY = "DebugFlowEvent";
     // Shared by every "time event" consumer (Scheduled/FTP/SFTP/Local File Consumer) - see isTimeEventConsumer().
     public static final String SCHEDULED_CONSUMER_IMPLEMENTING_CLASS = "org.ikasan.component.endpoint.quartz.consumer.ScheduledConsumer";
     // See producesFileListPayload().
@@ -318,8 +319,19 @@ public class ComponentMeta implements IkasanMeta {
         return supportsTestFtpServer;
     }
     public boolean isDebug() {
-        return DEBUG_KEY.equals(additionalKey);
+        return DEBUG_KEY.equals(additionalKey) || isFlowEventDebug();
     }
+    @JsonIgnore
+    public boolean isFlowEventDebug() {
+        return DEBUG_FLOW_EVENT_KEY.equals(additionalKey);
+    }
+
+    /** Keep the historical catalogue name used by saved models and pack migration rules. */
+    @JsonIgnore
+    public String getDisplayName() {
+        return DEBUG_KEY.equals(additionalKey) ? "Debug Payload" : name;
+    }
+
     public boolean isGeneric() {
         return GENERIC_KEY.equals(additionalKey);
     }

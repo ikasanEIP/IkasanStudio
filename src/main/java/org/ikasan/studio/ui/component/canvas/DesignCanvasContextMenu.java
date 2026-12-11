@@ -3,6 +3,8 @@ package org.ikasan.studio.ui.component.canvas;
 import org.ikasan.studio.intellij.documentation.ComponentDocumentationViewer;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.Project;
+import org.ikasan.studio.core.StudioBuildException;
+import org.ikasan.studio.core.metapack.ComponentLibrary;
 import com.intellij.openapi.ui.Messages;
 import java.awt.event.MouseEvent;
 import java.util.List;
@@ -93,6 +95,12 @@ public class DesignCanvasContextMenu {
             menu.addSeparator();
             if (!flowElement.getComponentMeta().isProducer() && !flowElement.getComponentMeta().isDebug()) {
                 menu.add(createDebugComponentMenuItem(project, ikasanBasicElement));
+                Module module = project.getService(UiContext.class).getIkasanModule();
+                if (module != null && hasFlowEventDebug(module.getMetaVersion())) {
+                    JMenuItem debugEvent = new JMenuItem(StudioBundle.message("menu.AddDebugFlowEventAfter"));
+                    debugEvent.addActionListener(new DebugComponentAction(project, flowElement, ComponentMeta.DEBUG_FLOW_EVENT_KEY));
+                    menu.add(debugEvent);
+                }
             }
             addDecoratorMenuItem(menu, project, flowElement, DECORATOR_TYPE.Wiretap,
                     DECORATOR_POSITION.BEFORE, "menu.AddWiretapBefore", "menu.DeleteWiretapBefore");
@@ -568,6 +576,15 @@ public class DesignCanvasContextMenu {
         JMenuItem item = new JMenuItem(StudioBundle.message("menu.StopTestFtpServer"));
         item.addActionListener(new StopTestFtpServerAction(project, element));
         return item;
+    }
+
+    private static boolean hasFlowEventDebug(String pack) {
+        try {
+            return ComponentLibrary.getIkasanComponents(pack)
+                    .values().stream().anyMatch(ComponentMeta::isFlowEventDebug);
+        } catch (StudioBuildException unavailable) {
+            return false;
+        }
     }
 
     private static JMenuItem createDebugComponentMenuItem(Project project, BasicElement ikasanBasicElement) {
