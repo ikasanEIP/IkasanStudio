@@ -40,7 +40,7 @@ public class CanvasCachedLayoutHeavyTest extends HeavyPlatformTestCase {
         Graphics2D graphics = new BufferedImage(1600, 600, BufferedImage.TYPE_INT_ARGB).createGraphics();
         try {
             for (int configured : new int[] {0, 150, 260, 400}) {
-                int left = IkasanModuleViewHandler.flowXStartPoint(configured, true);
+                int left = IkasanModuleViewHandler.flowXStartPoint(configured, true, true, true);
                 handler.initialiseDimensions(graphics, left, 100, 1600, 600);
                 handler.paintLaidOutComponent(new JPanel(), graphics);
                 IkasanFlowComponentViewHandler endpoint = handler.getEndpointViewHandlerFor(consumer);
@@ -54,10 +54,25 @@ public class CanvasCachedLayoutHeavyTest extends HeavyPlatformTestCase {
                 int baseline = Math.max(configured,
                         IkasanStudioSettings.DEFAULT_FLOW_X_START_POINT);
                 assertTrue("Harness should add at most 110 pixels to the flow offset", left <= baseline + 110);
-                assertEquals("Idle layout preserves the configured offset", configured,
-                        IkasanModuleViewHandler.flowXStartPoint(configured, false));
+                assertEquals("Runtime layout clears the controls at small configured offsets", baseline,
+                        IkasanModuleViewHandler.flowXStartPoint(configured, true, true, false));
             }
         } finally { graphics.dispose(); context.getViewHandlerFactory().clear(); }
+    }
+
+    public void testIdleMarginReservesSpaceOnlyForLeftEndpoints() {
+        int compact = IkasanModuleViewHandler.flowXStartPoint(260, false, false, false);
+        int endpoint = IkasanModuleViewHandler.flowXStartPoint(260, false, true, false);
+        assertTrue(compact < endpoint);
+        assertTrue(endpoint < 260);
+        assertEquals(compact, IkasanModuleViewHandler.flowXStartPoint(400, false, false, false));
+    }
+
+    public void testFileServerSpaceIsRetainedUntilTheSessionStops() {
+        assertTrue(IkasanModuleViewHandler.retainFileServerSpace(true, false, true));
+        assertTrue(IkasanModuleViewHandler.retainFileServerSpace(true, true, false));
+        assertFalse(IkasanModuleViewHandler.retainFileServerSpace(false, true, false));
+        assertTrue(IkasanModuleViewHandler.retainFileServerSpace(false, false, true));
     }
 
     public void testDefaultRouterBranchStaysInsideItsFlowAndClearOfTheNextFlow() throws Exception {

@@ -1820,9 +1820,11 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
         if (ikasanModule != null) {
             AbstractViewHandlerIntellij moduleViewHandler = ViewHandlerCache.getAbstractViewHandler(project, ikasanModule);
             // If it was null, we have already logged
-            if (moduleViewHandler != null) {
-                if (initialiseAllDimensions) {
-                    moduleViewHandler.initialiseDimensions(g, 0, 0, this.getWidth(), this.getHeight());
+            if (moduleViewHandler instanceof IkasanModuleViewHandler layout) {
+                if (initialiseAllDimensions || layout.runtimeLayoutChanged()) {
+                    int previousFlowLeft = layout.getFlowLeftX();
+                    layout.initialiseDimensions(g, 0, 0, this.getWidth(), this.getHeight());
+                    if (previousFlowLeft > 0) preserveHorizontalScroll(layout.getFlowLeftX() - previousFlowLeft);
                     initialiseAllDimensions = false;
                 }
                 // Typically, when pasting in a model.json from an Ikasan module, some studio-specific properties might be absent.
@@ -1859,6 +1861,18 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
         }
         paintGettingStartedHint(g, ikasanModule);
         updateRunModuleButtonState(ikasanModule);
+    }
+
+    private void preserveHorizontalScroll(int offset) {
+        if (offset == 0 || !(getParent() instanceof JViewport viewport)) return;
+        Point previous = viewport.getViewPosition();
+        // At the left edge, keep newly shown controls in view. Anchor a scrolled canvas to its content.
+        if (previous.x == 0) return;
+        SwingUtilities.invokeLater(() -> {
+            if (disposed || viewport.getView() != this || !previous.equals(viewport.getViewPosition())) return;
+            int maximumX = Math.max(0, getWidth() - viewport.getExtentSize().width);
+            viewport.setViewPosition(new Point(Math.max(0, Math.min(previous.x + offset, maximumX)), previous.y));
+        });
     }
 
     private List<TestFtpServerLinks.Link> effectiveFtpLinks(Module module) {

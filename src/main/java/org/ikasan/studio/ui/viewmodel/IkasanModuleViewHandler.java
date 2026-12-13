@@ -8,22 +8,28 @@ import org.ikasan.studio.core.model.analysis.TestFtpServerLinks;
 import org.ikasan.studio.core.model.ikasan.instance.Flow;
 import org.ikasan.studio.core.model.ikasan.instance.FlowElement;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
+import org.ikasan.studio.intellij.execution.IkasanDebugSessionService;
 import org.ikasan.studio.intellij.runtime.HarnessEndpointSettings;
 import org.ikasan.studio.intellij.runtime.TestFtpServerService;
 import org.ikasan.studio.intellij.runtime.TestSftpServerService;
 import org.ikasan.studio.intellij.settings.IkasanStudioSettings;
 import org.ikasan.studio.ui.StudioUIUtils;
+import org.ikasan.studio.ui.UiContext;
 import org.ikasan.studio.ui.component.canvas.DesignerCanvas;
 
 public class IkasanModuleViewHandler extends AbstractViewHandlerIntellij {
     // A file-server card and connector need their own column beyond the fixed
     // transport buttons and status hover area at the left of the canvas.
     private static final int FILE_SERVER_LEFT_RESERVE = 110;
+    private static final int EDITING_LEFT_MARGIN = 30;
     public static final int FLOW_X_RIGHT_BUFFER = 260;
     public static final int FLOW_Y_BOTTTOM_BUFFER = 180;
     public static final int SCROLL_BAR_HEIGHT = 10;
     private final Module module;
     private final Project project;
+    private boolean runtimeLayout;
+    private boolean leftFileServerReserved;
+    private int flowLeftX;
 
     /**
      * @param module for the view handler
@@ -68,20 +74,32 @@ public class IkasanModuleViewHandler extends AbstractViewHandlerIntellij {
         return flowDistance;
     }
 
-    // Might revert to centralised model but that will require double initialise.
-    private int getFlowXStartPoint() {
-        return flowXStartPoint(flowXStartPoint(), hasVisibleLeftFileServer(project, module));
+    private boolean moduleActive() {
+        return !project.getService(IkasanDebugSessionService.class).isModuleStopped();
     }
 
-    /**
-     * User-configurable (see IkasanStudioSettingsConfigurable's Canvas Layout section) - defaults to wide enough
-     * to fit DesignerCanvas's per-flow transport-control buttons and status label (up to "Stopped in Error") to
-     * the left of every flow, clear of the endpoint's own icon. The default was 150 before those controls were
-     * added, too tight once they were, so the status label overlapped/clipped the flow's leftmost endpoint - a
-     * user dialling this setting down too far can reintroduce that same clipping.
-     */
-    private static int flowXStartPoint() {
-        return IkasanStudioSettings.getFlowXStartPoint();
+    public boolean runtimeLayoutChanged() {
+        return runtimeLayout != moduleActive();
+    }
+
+    public int getFlowLeftX() {
+        return flowLeftX;
+    }
+
+    private int calculateFlowLeftX() {
+        runtimeLayout = moduleActive();
+        leftFileServerReserved = retainFileServerSpace(runtimeLayout, leftFileServerReserved,
+                hasVisibleLeftFileServer(project, module));
+        boolean consumerEndpoint = module.getFlows().stream()
+                .filter(flow -> !isTestHarnessFlow(flow))
+                .map(Flow::getConsumer)
+                .anyMatch(consumer -> consumer != null && consumer.getComponentMeta().getEndpointKey() != null);
+        return flowXStartPoint(IkasanStudioSettings.getFlowXStartPoint(), runtimeLayout,
+                consumerEndpoint, leftFileServerReserved);
+    }
+
+    static boolean retainFileServerSpace(boolean runtimeLayout, boolean reserved, boolean visible) {
+        return visible || (runtimeLayout && reserved);
     }
 
     /**
@@ -116,10 +134,15 @@ public class IkasanModuleViewHandler extends AbstractViewHandlerIntellij {
                         && HarnessEndpointSettings.effective(project, element));
     }
 
-    static int flowXStartPoint(int configured, boolean leftFileServer) {
-        return leftFileServer
-                ? Math.max(configured, IkasanStudioSettings.DEFAULT_FLOW_X_START_POINT) + FILE_SERVER_LEFT_RESERVE
-                : configured;
+    static int flowXStartPoint(int configured, boolean runtimeLayout, boolean consumerEndpoint,
+                               boolean leftFileServer) {
+        int endpointSpace = consumerEndpoint ? IkasanFlowRouteViewHandler.FLOW_CONTAINER_BORDER
+                + UiContext.getMinimumComponentXSpacing() + IkasanFlowComponentViewHandler.FLOWCHART_SYMBOL_DEFAULT_WIDTH : 0;
+        int editingStart = EDITING_LEFT_MARGIN + endpointSpace;
+        int start = runtimeLayout
+                ? Math.max(configured, IkasanStudioSettings.DEFAULT_FLOW_X_START_POINT)
+                : editingStart;
+        return leftFileServer ? start + FILE_SERVER_LEFT_RESERVE : start;
     }
 
     /**
@@ -138,6 +161,7 @@ public class IkasanModuleViewHandler extends AbstractViewHandlerIntellij {
         setHeight(height);
         // Module title
         StudioUIUtils.drawStringLeftAlignedFromTopLeft(graphics, module.getIdentity(),10,10, StudioUIUtils.getBoldFont());
+        flowLeftX = calculateFlowLeftX();
         int minimumTopY = IkasanStudioSettings.getFlowYStartPoint();
         int maxWidth = 0;
         int maxHeight;
@@ -147,7 +171,7 @@ public class IkasanModuleViewHandler extends AbstractViewHandlerIntellij {
             IkasanFlowViewHandler flowViewHandler = getOrCreateFlowViewViewHandler(project, ikasanFlow);
             if (flowViewHandler != null) {
                 // initialise width/height to maximum, it will be adjusted down after reset
-                flowViewHandler.initialiseDimensions(graphics, getFlowXStartPoint(), minimumTopY, width, height);
+                flowViewHandler.initialiseDimensions(graphics, flowLeftX, minimumTopY, width, height);
                 minimumTopY = flowViewHandler.getBottomY();
                 minimumTopY += gapAfterFlow(ikasanFlow, graphics);
 
@@ -156,7 +180,7 @@ public class IkasanModuleViewHandler extends AbstractViewHandlerIntellij {
                 lastFlowHeight = flowViewHandler.getHeight();
             }
         }
-        maxWidth += getFlowXStartPoint() + FLOW_X_RIGHT_BUFFER;
+        maxWidth += flowLeftX + FLOW_X_RIGHT_BUFFER;
         maxHeight = minimumTopY + lastFlowHeight + FLOW_Y_BOTTTOM_BUFFER;
         setWidth(Math.max(getWidth(), maxWidth));
         setHeight(Math.max(getHeight()-SCROLL_BAR_HEIGHT, maxHeight));

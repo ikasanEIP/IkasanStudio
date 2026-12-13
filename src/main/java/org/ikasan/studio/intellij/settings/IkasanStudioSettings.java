@@ -182,7 +182,7 @@ public class IkasanStudioSettings implements PersistentStateComponent<IkasanStud
         return value < MINIMUM_CANVAS_DISTANCE || value > MAXIMUM_CANVAS_DISTANCE ? defaultValue : value;
     }
 
-    /** The canvas x-offset every flow is laid out from - read by {@code IkasanModuleViewHandler}. */
+    /** The canvas x-offset requested while the module is running - read by {@code IkasanModuleViewHandler}. */
     public static int getFlowXStartPoint() {
         IkasanStudioSettings instance = getInstance();
         State state = instance != null ? instance.getState() : null;
