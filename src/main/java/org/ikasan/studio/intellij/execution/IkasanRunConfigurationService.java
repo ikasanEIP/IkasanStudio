@@ -279,7 +279,7 @@ public final class IkasanRunConfigurationService implements Disposable {
     }
 
     /** Save both local launchers and select Run for the newly saved set. */
-    public void prepareConfigurationSet(ConfigurationSet set, Consumer<Boolean> completion) {
+    public void prepareConfigurationSet(ConfigurationSet set, Disposable dialog, Consumer<Boolean> completion) {
         if (project.isDisposed()) return;
         VirtualFile file = StudioProjectFiles.getVirtualFile(project,
                 "generated/src/main/java/org/ikasan/studio/boot/Application.java");
@@ -288,8 +288,8 @@ public final class IkasanRunConfigurationService implements Disposable {
         ApplicationConfiguration selected = overrides.selectedConfiguration();
         Set<String> harness = selected == null ? Set.of() : overrides.selection(selected);
         ReadAction.nonBlocking(() -> ModuleUtilCore.findModuleForFile(file, project))
-                .inSmartMode(project).expireWith(this)
-                .finishOnUiThread(ModalityState.nonModal(), module -> {
+                .inSmartMode(project).expireWith(this).expireWith(dialog)
+                .finishOnUiThread(ModalityState.current(), module -> {
                     if (project.isDisposed()) return;
                     if (module == null) { completion.accept(false); return; }
                     RunManager manager = RunManager.getInstance(project);

@@ -109,14 +109,24 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
         JButton choose = new JButton(StudioBundle.message("environment.choose"));
         choose.addActionListener(event -> chooseFile());
         fields.add(choose);
+        JBLabel setStatus = new JBLabel();
+        setStatus.setVisible(false);
         JButton sets = new JButton(StudioBundle.message("configurationSet.title"));
         sets.addActionListener(event -> {
             List<Path> paths = sourceCheckout == null ? List.of() : discovered.stream()
                     .map(file -> sourceCheckout.resolve(file.source()).normalize()).toList();
             Path base = sourceCheckout == null || suggested == null ? null : sourceCheckout.resolve(suggested.source());
-            new ConfigurationSetDialog(project, root, paths, base).show();
+            ConfigurationSetDialog dialog = new ConfigurationSetDialog(project, root, paths, base);
+            if (dialog.showAndGet()) {
+                setStatus.setText(StudioBundle.message("configurationSet.saved", dialog.savedName()));
+                setStatus.setVisible(true);
+                fields.revalidate();
+            }
         });
-        fields.add(sets);
+        JPanel setControls = new JPanel(new BorderLayout(0, JBUI.scale(4)));
+        setControls.add(sets, BorderLayout.NORTH);
+        setControls.add(setStatus, BorderLayout.CENTER);
+        fields.add(setControls);
         if (!discovered.isEmpty()) {
             ComboBox<String> sources = new ComboBox<>(discovered.stream()
                     .map(PropertyFile::source).toArray(String[]::new));

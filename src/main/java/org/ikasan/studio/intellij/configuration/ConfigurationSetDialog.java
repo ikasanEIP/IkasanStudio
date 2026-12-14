@@ -37,7 +37,6 @@ import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService.Config
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
 import org.ikasan.studio.ui.StudioBundle;
 import org.ikasan.studio.ui.StudioDialogWrapper;
-import org.ikasan.studio.ui.StudioUIUtils;
 
 /** Edits local launch metadata. The selected files are read as independent sources by Spring at startup. */
 final class ConfigurationSetDialog extends StudioDialogWrapper {
@@ -49,6 +48,12 @@ final class ConfigurationSetDialog extends StudioDialogWrapper {
     private final JBList<Path> files = new JBList<>(model);
     private final List<Path> discoveredPaths;
     private final JCheckBox copy = new JCheckBox(message("configurationSet.copy"));
+
+    private String savedName;
+
+    String savedName() {
+        return savedName;
+    }
 
     ConfigurationSetDialog(Project project, Path application, List<Path> discovered, Path suggested) {
         super(project, true);
@@ -137,6 +142,7 @@ final class ConfigurationSetDialog extends StudioDialogWrapper {
     }
 
     @Override protected void doOKAction() {
+        setErrorText(null);
         try {
             ConfigurationSet set = new ConfigurationSet(Objects.toString(name.getEditor().getItem(), ""), Collections.list(model.elements()));
             List<String> overlaps = background(() -> overlappingKeys(set.files()));
@@ -145,12 +151,18 @@ final class ConfigurationSetDialog extends StudioDialogWrapper {
                     message("configurationSet.title"), Messages.getWarningIcon()) != Messages.YES) return;
             ConfigurationSet saved = copy.isSelected()
                     ? background(() -> new ConfigurationSet(set.name(), copyLocally(application, set.files()))) : set;
-            super.doOKAction();
-            launcher.prepareConfigurationSet(saved, success -> {
-                if (success) StudioUIUtils.displayIdeaInfoMessage(project, message("configurationSet.saved", saved.name()));
-                else StudioUIUtils.displayIdeaWarnMessage(project, message("configurationSet.unavailable"));
+            setOKActionEnabled(false);
+            launcher.prepareConfigurationSet(saved, getDisposable(), success -> {
+                if (success) {
+                    savedName = saved.name();
+                    super.doOKAction();
+                } else {
+                    setOKActionEnabled(true);
+                    setErrorText(message("configurationSet.unavailable"));
+                }
             });
         } catch (Exception failure) {
+            setOKActionEnabled(true);
             if (failure instanceof com.intellij.openapi.progress.ProcessCanceledException cancelled) throw cancelled;
             Messages.showErrorDialog(getContentPane(), failure.getMessage(), message("configurationSet.title"));
         }
