@@ -120,8 +120,16 @@ the files into a Git-ignored directory under `config/local/`.
 
 Studio creates local IntelliJ Run and Debug configurations for the set and selects it
 in the canvas Module toolbar. Use the configuration set dropdown there to switch sets
-or return to Project defaults, then click Run or Debug. Spring loads the listed files as additional locations after the
-generated defaults. Later files can override duplicate keys and placeholders can
+or return to Project defaults, then click Run or Debug.
+
+- **Base** files supply shared values. Studio's generated configuration and imported
+  `studio-local.properties` take precedence over them.
+- **Override** files supply intentional changes to Studio properties, such as local
+  paths or an environment-specific database URL.
+
+New files start as Base. Select a file and use **Make Override** or **Make Base**
+to change its role. Within a role, later files win for duplicate keys. Existing
+saved sets keep their previous precedence as Override files. Placeholders can
 refer to values across files. Set names do not activate Spring profiles. Debug
 still activates Studio's debug profile.
 

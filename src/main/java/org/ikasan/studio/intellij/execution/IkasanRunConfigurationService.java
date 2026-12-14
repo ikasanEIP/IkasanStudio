@@ -44,6 +44,9 @@ public final class IkasanRunConfigurationService implements Disposable {
     static final String MAIN_CLASS_NAME = "org.ikasan.studio.boot.Application";
     static final String STUDIO_DEBUG_PROGRAM_PARAMETERS = "--spring.profiles.active=studio-debug";
     private static final String CONFIGURATION_SET = "--ikasan.studio.configuration-set=";
+    private static final String CONFIG_LOCATIONS = "--spring.config.location=";
+    private static final String DEFAULT_CONFIG_LOCATIONS =
+            ",optional:classpath:/;optional:classpath:/config/,optional:file:./;optional:file:./config/;optional:file:./config/*/";
     private static final String ADDITIONAL_LOCATIONS = "--spring.config.additional-location=";
     private static final Logger LOG = Logger.getInstance(IkasanRunConfigurationService.class);
 
@@ -257,13 +260,26 @@ public final class IkasanRunConfigurationService implements Disposable {
         return settings;
     }
 
-    public record ConfigurationSet(String name, List<Path> files) {
+    public record ConfigurationSet(String name, List<Path> baseFiles, List<Path> overrideFiles) {
+        public ConfigurationSet(String name, List<Path> files) {
+            this(name, List.of(), files);
+        }
+
+        public List<Path> files() {
+            List<Path> files = new ArrayList<>(baseFiles);
+            files.addAll(overrideFiles);
+            return List.copyOf(files);
+        }
+
         public ConfigurationSet {
             name = name.strip();
             if (name.isEmpty() || name.codePoints().anyMatch(Character::isISOControl))
                 throw new IllegalArgumentException("Enter a configuration set name.");
-            files = List.copyOf(files);
-            if (files.isEmpty() || files.stream().anyMatch(path -> !path.isAbsolute()))
+            baseFiles = List.copyOf(baseFiles);
+            overrideFiles = List.copyOf(overrideFiles);
+            if ((baseFiles.isEmpty() && overrideFiles.isEmpty())
+                    || baseFiles.stream().anyMatch(path -> !path.isAbsolute())
+                    || overrideFiles.stream().anyMatch(path -> !path.isAbsolute()))
                 throw new IllegalArgumentException("Select at least one configuration file.");
         }
     }
@@ -337,7 +353,8 @@ public final class IkasanRunConfigurationService implements Disposable {
             ConfigurationSet existing = configurationSetOf(previous);
             if (existing != null && existing.name().equals(set.name())) {
                 List<String> arguments = new ArrayList<>(ParametersListUtil.parse(previous));
-                arguments.removeIf(arg -> arg.startsWith(CONFIGURATION_SET) || arg.startsWith(ADDITIONAL_LOCATIONS));
+                arguments.removeIf(arg -> arg.startsWith(CONFIGURATION_SET) || arg.startsWith(ADDITIONAL_LOCATIONS)
+                        || arg.startsWith(CONFIG_LOCATIONS) && (arg.endsWith(DEFAULT_CONFIG_LOCATIONS) || !set.baseFiles().isEmpty()));
                 arguments.addAll(ParametersListUtil.parse(configurationSetParameters(set, false)));
                 configuration.setProgramParameters(ParametersListUtil.join(arguments));
             }
@@ -375,11 +392,21 @@ public final class IkasanRunConfigurationService implements Disposable {
     }
 
     static String configurationSetParameters(ConfigurationSet set, boolean debug) {
-        String locations = String.join(",", set.files().stream()
-                .map(path -> path.toUri().toASCIIString().replace(",", "%2C").replace(";", "%3B")).toList());
-        List<String> args = new ArrayList<>(List.of(CONFIGURATION_SET + set.name(), ADDITIONAL_LOCATIONS + locations));
+        List<String> args = new ArrayList<>();
+        args.add(CONFIGURATION_SET + set.name());
+        if (!set.baseFiles().isEmpty()) {
+            args.add(CONFIG_LOCATIONS + fileLocations(set.baseFiles()) + DEFAULT_CONFIG_LOCATIONS);
+        }
+        if (!set.overrideFiles().isEmpty()) {
+            args.add(ADDITIONAL_LOCATIONS + fileLocations(set.overrideFiles()));
+        }
         if (debug) args.add(STUDIO_DEBUG_PROGRAM_PARAMETERS);
         return ParametersListUtil.join(args);
+    }
+
+    private static String fileLocations(List<Path> files) {
+        return String.join(",", files.stream()
+                .map(path -> path.toUri().toASCIIString().replace(",", "%2C").replace(";", "%3B")).toList());
     }
 
     static ConfigurationSet configurationSetOf(String parameters) {
@@ -387,14 +414,21 @@ public final class IkasanRunConfigurationService implements Disposable {
         List<String> args = ParametersListUtil.parse(parameters);
         String name = args.stream().filter(arg -> arg.startsWith(CONFIGURATION_SET))
                 .map(arg -> arg.substring(CONFIGURATION_SET.length())).findFirst().orElse("");
-        String locations = args.stream().filter(arg -> arg.startsWith(ADDITIONAL_LOCATIONS))
+        String base = args.stream().filter(arg -> arg.startsWith(CONFIG_LOCATIONS) && arg.endsWith(DEFAULT_CONFIG_LOCATIONS))
+                .map(arg -> arg.substring(CONFIG_LOCATIONS.length(), arg.length() - DEFAULT_CONFIG_LOCATIONS.length()))
+                .findFirst().orElse("");
+        String overrides = args.stream().filter(arg -> arg.startsWith(ADDITIONAL_LOCATIONS))
                 .map(arg -> arg.substring(ADDITIONAL_LOCATIONS.length())).findFirst().orElse("");
         try {
-            return new ConfigurationSet(name, Arrays.stream(locations.split(","))
-                    .map(location -> Path.of(URI.create(location))).toList());
+            return new ConfigurationSet(name, parseFileLocations(base), parseFileLocations(overrides));
         } catch (IllegalArgumentException ignored) {
             return null;
         }
+    }
+
+    private static List<Path> parseFileLocations(String locations) {
+        return locations.isEmpty() ? List.of() : Arrays.stream(locations.split(","))
+                .map(location -> Path.of(URI.create(location))).toList();
     }
 
     static String environmentParameters(String basePath, String environment, boolean debug) {

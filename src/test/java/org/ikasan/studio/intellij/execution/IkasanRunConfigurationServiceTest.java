@@ -44,6 +44,30 @@ class IkasanRunConfigurationServiceTest {
     }
 
     @Test
+    void baseFilesPrecedeSpringDefaultsAndOnlyOverridesUseAdditionalLocations() {
+        Path base = Path.of("central,config", "application.properties").toAbsolutePath();
+        Path override = Path.of("local", "dev.properties").toAbsolutePath();
+        ConfigurationSet set = new ConfigurationSet("Dev", List.of(base), List.of(override));
+        String arguments = IkasanRunConfigurationService.configurationSetParameters(set, false);
+
+        assertThat(IkasanRunConfigurationService.configurationSetOf(arguments)).isEqualTo(set);
+        assertThat(ParametersListUtil.parse(arguments)).contains(
+                "--spring.config.location=" + base.toUri().toASCIIString().replace(",", "%2C")
+                        + ",optional:classpath:/;optional:classpath:/config/,optional:file:./;optional:file:./config/;optional:file:./config/*/",
+                "--spring.config.additional-location=" + override.toUri().toASCIIString());
+
+        ConfigurationSet baseOnly = new ConfigurationSet("Base", List.of(base), List.of());
+        String baseArguments = IkasanRunConfigurationService.configurationSetParameters(baseOnly, true);
+        assertThat(IkasanRunConfigurationService.configurationSetOf(baseArguments)).isEqualTo(baseOnly);
+        assertThat(ParametersListUtil.parse(baseArguments)).noneMatch(arg -> arg.startsWith("--spring.config.additional-location="));
+
+        String legacy = ParametersListUtil.join("--ikasan.studio.configuration-set=Dev",
+                "--spring.config.additional-location=" + override.toUri().toASCIIString());
+        assertThat(IkasanRunConfigurationService.configurationSetOf(legacy))
+                .isEqualTo(new ConfigurationSet("Dev", List.of(), List.of(override)));
+    }
+
+    @Test
     void defaultLaunchDoesNotAccidentallyReuseAnEnvironmentConfiguration() {
         Module module = mock(Module.class);
         JavaRunConfigurationModule configurationModule = mock(JavaRunConfigurationModule.class);
