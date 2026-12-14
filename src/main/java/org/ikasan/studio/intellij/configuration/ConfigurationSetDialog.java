@@ -6,12 +6,17 @@ import com.intellij.openapi.module.Module;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.ComboBox;
 import com.intellij.openapi.ui.Messages;
+import com.intellij.ui.components.ActionLink;
 import com.intellij.ui.components.JBLabel;
 import com.intellij.ui.components.JBList;
 import com.intellij.ui.components.JBScrollPane;
 import com.intellij.util.ui.JBUI;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.io.IOException;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
@@ -27,15 +32,19 @@ import java.util.Properties;
 import java.util.TreeMap;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
-import javax.swing.DefaultListCellRenderer;
+import javax.swing.AbstractAction;
+import javax.swing.BoxLayout;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
+import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
+import org.ikasan.studio.core.configuration.EnvironmentProperties;
 import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService;
 import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService.ConfigurationSet;
+import org.ikasan.studio.intellij.navigation.StudioNavigator;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
 import org.ikasan.studio.ui.StudioBundle;
 import org.ikasan.studio.ui.StudioDialogWrapper;
@@ -43,13 +52,14 @@ import org.ikasan.studio.ui.StudioDialogWrapper;
 /** Edits local launch metadata. The selected files are read as independent sources by Spring at startup. */
 public final class ConfigurationSetDialog extends StudioDialogWrapper {
     private final Project project;
+    private final Path applicationDirectory;
     private final Path localConfigurationDirectory;
     private final IkasanRunConfigurationService launcher;
     private final ComboBox<String> name = new ComboBox<>();
-    private record ConfigFile(Path path, boolean override) {}
-
-    private final DefaultListModel<ConfigFile> model = new DefaultListModel<>();
-    private final JBList<ConfigFile> files = new JBList<>(model);
+    private final DefaultListModel<Path> baseModel = new DefaultListModel<>();
+    private final DefaultListModel<Path> overrideModel = new DefaultListModel<>();
+    private final JBList<Path> baseFiles = new JBList<>(baseModel);
+    private final JBList<Path> overrideFiles = new JBList<>(overrideModel);
     private final List<Path> discoveredPaths;
     private final JCheckBox copy = new JCheckBox(message("configurationSet.copy"));
 
@@ -62,7 +72,9 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
     public static void showForProject(Project project, String setName) {
         String applicationPath = StudioProjectFiles.getApplicationBasePath(project);
         if (applicationPath != null) {
-            new ConfigurationSetDialog(project, Path.of(applicationPath), List.of(), null, setName).show();
+            ConfigurationSetDialog dialog = new ConfigurationSetDialog(project, Path.of(applicationPath), List.of(), null, setName);
+            dialog.setModal(false);
+            dialog.show();
         }
     }
 
@@ -74,7 +86,8 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
                                    String setName) {
         super(project, true);
         this.project = project;
-        localConfigurationDirectory = application.resolve("config/local").toAbsolutePath().normalize();
+        applicationDirectory = application.toAbsolutePath().normalize();
+        localConfigurationDirectory = applicationDirectory.resolve("config/local");
         copy.setToolTipText(message("configurationSet.copyLocation", localConfigurationDirectory));
         launcher = project.getService(IkasanRunConfigurationService.class);
         List<ConfigurationSet> existing = launcher.configurationSets();
@@ -83,11 +96,15 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
         name.setEditable(true);
         name.addItemListener(event -> {
             if (event.getStateChange() != java.awt.event.ItemEvent.SELECTED) return;
-            if ("".equals(event.getItem())) model.clear();
+            if ("".equals(event.getItem())) {
+                baseModel.clear();
+                overrideModel.clear();
+            }
             existing.stream().filter(set -> set.name().equals(event.getItem())).findFirst().ifPresent(set -> {
-                model.clear();
-                set.baseFiles().forEach(path -> model.addElement(new ConfigFile(path, false)));
-                set.overrideFiles().forEach(path -> model.addElement(new ConfigFile(path, true)));
+                baseModel.clear();
+                overrideModel.clear();
+                baseModel.addAll(set.baseFiles());
+                overrideModel.addAll(set.overrideFiles());
             });
         });
         if (setName != null) {
@@ -95,13 +112,8 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
             name.setEnabled(false);
         }
         if (suggested != null) add(suggested);
-        files.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        DefaultListCellRenderer renderer = new DefaultListCellRenderer();
-        files.setCellRenderer((list, file, index, selected, focused) ->
-                renderer.getListCellRendererComponent(list,
-                        message(file.override() ? "configurationSet.overrideFile" : "configurationSet.baseFile", file.path()),
-                        index, selected, focused));
-        files.getAccessibleContext().setAccessibleName(message("configurationSet.files"));
+        configureFileList(baseFiles, "configurationSet.baseFiles");
+        configureFileList(overrideFiles, "configurationSet.overrideFiles");
         setTitle(message("configurationSet.title"));
         setOKButtonText(message("configurationSet.save"));
         discoveredPaths = List.copyOf(discovered);
@@ -130,32 +142,132 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
             options.add(discovered, BorderLayout.SOUTH);
         }
         panel.add(options, BorderLayout.NORTH);
-        JBScrollPane scroll = new JBScrollPane(files);
-        scroll.setPreferredSize(JBUI.size(680, 200));
-        panel.add(scroll, BorderLayout.CENTER);
+        JPanel fileGroups = new JPanel();
+        fileGroups.setLayout(new BoxLayout(fileGroups, BoxLayout.Y_AXIS));
+        fileGroups.add(fileGroup(baseFiles, "configurationSet.baseFiles"));
+        JPanel studio = new JPanel(new FlowLayout(FlowLayout.LEADING, JBUI.scale(8), JBUI.scale(4)));
+        studio.add(new JBLabel(message("configurationSet.studioFiles")));
+        studio.add(studioFileLink(EnvironmentProperties.APPLICATION_CONFIGURATION, "configurationSet.generatedFile"));
+        studio.add(studioFileLink(EnvironmentProperties.USER_CONFIGURATION, "configurationSet.localFile"));
+        fileGroups.add(studio);
+        fileGroups.add(fileGroup(overrideFiles, "configurationSet.overrideFiles"));
+        panel.add(fileGroups, BorderLayout.CENTER);
+
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING));
         actions.add(button("configurationSet.add", this::choose));
-        actions.add(button("configurationSet.remove", () -> {
-            int selected = files.getSelectedIndex();
-            if (selected >= 0) model.remove(selected);
-        }));
-        actions.add(button("configurationSet.up", () -> move(-1)));
-        actions.add(button("configurationSet.down", () -> move(1)));
+        JButton open = button("configurationSet.openFile", () -> openFile(selectedFileList().getSelectedValue()));
+        JButton remove = button("configurationSet.remove", () -> {
+            JBList<Path> selected = selectedFileList();
+            int index = selected.getSelectedIndex();
+            if (index >= 0) fileModel(selected).remove(index);
+        });
+        JButton up = button("configurationSet.up", () -> move(-1));
+        JButton down = button("configurationSet.down", () -> move(1));
         JButton role = button("configurationSet.makeOverride", this::changeRole);
-        Runnable updateRole = () -> {
-            ConfigFile selected = files.getSelectedValue();
-            role.setEnabled(selected != null);
-            role.setText(message(selected != null && selected.override()
-                    ? "configurationSet.makeBase" : "configurationSet.makeOverride"));
+        Runnable updateActions = () -> {
+            JBList<Path> selected = selectedFileList();
+            int index = selected.getSelectedIndex();
+            open.setEnabled(index >= 0);
+            remove.setEnabled(index >= 0);
+            up.setEnabled(index > 0);
+            down.setEnabled(index >= 0 && index < selected.getModel().getSize() - 1);
+            role.setEnabled(index >= 0);
+            role.setText(message(selected == overrideFiles ? "configurationSet.makeBase" : "configurationSet.makeOverride"));
         };
-        files.addListSelectionListener(event -> updateRole.run());
-        updateRole.run();
-        actions.add(role);
+        baseFiles.addListSelectionListener(event -> {
+            if (!baseFiles.isSelectionEmpty()) overrideFiles.clearSelection();
+            updateActions.run();
+        });
+        overrideFiles.addListSelectionListener(event -> {
+            if (!overrideFiles.isSelectionEmpty()) baseFiles.clearSelection();
+            updateActions.run();
+        });
+        updateActions.run();
+        for (JButton button : List.of(open, remove, up, down, role)) actions.add(button);
         JPanel footer = new JPanel(new BorderLayout());
         footer.add(actions, BorderLayout.NORTH);
         footer.add(copy, BorderLayout.SOUTH);
         panel.add(footer, BorderLayout.SOUTH);
         return panel;
+    }
+
+    private void configureFileList(JBList<Path> list, String label) {
+        list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        list.getAccessibleContext().setAccessibleName(message(label));
+        list.addMouseListener(new MouseAdapter() {
+            @Override public void mouseClicked(MouseEvent event) {
+                int index = list.locationToIndex(event.getPoint());
+                if (event.getClickCount() == 2 && event.getButton() == MouseEvent.BUTTON1
+                        && index >= 0 && list.getCellBounds(index, index).contains(event.getPoint())) {
+                    openFile(list.getModel().getElementAt(index));
+                }
+            }
+        });
+        list.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "openConfigurationFile");
+        list.getActionMap().put("openConfigurationFile", new AbstractAction() {
+            @Override public void actionPerformed(ActionEvent event) {
+                openFile(list.getSelectedValue());
+            }
+        });
+    }
+
+    private JPanel fileGroup(JBList<Path> list, String labelKey) {
+        JPanel group = new JPanel(new BorderLayout(0, JBUI.scale(4)));
+        JBLabel label = new JBLabel(message(labelKey));
+        label.setLabelFor(list);
+        group.add(label, BorderLayout.NORTH);
+        JBScrollPane scroll = new JBScrollPane(list);
+        scroll.setPreferredSize(JBUI.size(680, 110));
+        group.add(scroll, BorderLayout.CENTER);
+        return group;
+    }
+
+    private ActionLink studioFileLink(String relativePath, String label) {
+        Path path = applicationDirectory.resolve(relativePath);
+        ActionLink link = new ActionLink(message(label));
+        link.addActionListener(event -> {
+            if (EnvironmentProperties.USER_CONFIGURATION.equals(relativePath)) openOrCreateDeveloperFile(path);
+            else openFile(path);
+        });
+        link.setToolTipText(path.toString());
+        return link;
+    }
+
+    private void openOrCreateDeveloperFile(Path path) {
+        setErrorText(null);
+        try {
+            if (background(() -> Files.notExists(path))) {
+                if (Messages.showYesNoDialog(getContentPane(), message("configurationSet.createLocalFile", path),
+                        message("configurationSet.title"), Messages.getQuestionIcon()) != Messages.YES) return;
+                background(() -> {
+                    EnvironmentProperties.createDeveloperConfiguration(applicationDirectory);
+                    return null;
+                });
+            }
+            openFile(path);
+        } catch (Exception failure) {
+            if (failure instanceof com.intellij.openapi.progress.ProcessCanceledException cancelled) throw cancelled;
+            setErrorText(message("configurationSet.createLocalFileFailed", path, failure.getMessage()));
+        }
+    }
+
+    private void openFile(Path path) {
+        if (path == null) return;
+        try {
+            boolean opened = background(() -> StudioNavigator.openFileByNioPath(project, path));
+            setErrorText(opened ? null : message("configurationSet.fileUnavailable", path));
+        } catch (Exception failure) {
+            if (failure instanceof com.intellij.openapi.progress.ProcessCanceledException cancelled) throw cancelled;
+            setErrorText(message("configurationSet.fileUnavailable", path));
+        }
+    }
+
+    private JBList<Path> selectedFileList() {
+        return overrideFiles.isSelectionEmpty() ? baseFiles : overrideFiles;
+    }
+
+    private DefaultListModel<Path> fileModel(JBList<Path> files) {
+        return files == baseFiles ? baseModel : overrideModel;
     }
 
     private void choose() {
@@ -170,44 +282,38 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
 
     private void add(Path path) {
         Path absolute = path.toAbsolutePath().normalize();
-        if (Collections.list(model.elements()).stream().noneMatch(file -> file.path().equals(absolute))) {
-            insertByRole(new ConfigFile(absolute, false));
+        if (!baseModel.contains(absolute) && !overrideModel.contains(absolute)) {
+            baseModel.addElement(absolute);
         }
     }
 
     private void move(int delta) {
+        JBList<Path> files = selectedFileList();
+        DefaultListModel<Path> model = fileModel(files);
         int selected = files.getSelectedIndex();
         int next = selected + delta;
         if (selected < 0 || next < 0 || next >= model.size()) return;
-        if (model.get(selected).override() != model.get(next).override()) return;
-        ConfigFile file = model.remove(selected);
+        Path file = model.remove(selected);
         model.add(next, file);
         files.setSelectedIndex(next);
     }
 
-    private int insertByRole(ConfigFile file) {
-        int index = model.size();
-        if (!file.override()) {
-            while (index > 0 && model.get(index - 1).override()) index--;
-        }
-        model.add(index, file);
-        return index;
-    }
-
     private void changeRole() {
-        int index = files.getSelectedIndex();
+        JBList<Path> source = selectedFileList();
+        int index = source.getSelectedIndex();
         if (index < 0) return;
-        ConfigFile file = model.remove(index);
-        files.setSelectedIndex(insertByRole(new ConfigFile(file.path(), !file.override())));
+        JBList<Path> target = source == baseFiles ? overrideFiles : baseFiles;
+        DefaultListModel<Path> targetModel = fileModel(target);
+        targetModel.addElement(fileModel(source).remove(index));
+        target.setSelectedIndex(targetModel.size() - 1);
+        target.ensureIndexIsVisible(targetModel.size() - 1);
     }
 
     @Override protected void doOKAction() {
         setErrorText(null);
         try {
-            List<ConfigFile> entries = Collections.list(model.elements());
             ConfigurationSet set = new ConfigurationSet(Objects.toString(name.getEditor().getItem(), ""),
-                    entries.stream().filter(file -> !file.override()).map(ConfigFile::path).toList(),
-                    entries.stream().filter(ConfigFile::override).map(ConfigFile::path).toList());
+                    Collections.list(baseModel.elements()), Collections.list(overrideModel.elements()));
             List<String> overlaps = background(() -> overlappingKeys(set.files()));
             if (!overlaps.isEmpty() && Messages.showYesNoDialog(getContentPane(),
                     message("configurationSet.overlaps", String.join("\n", overlaps)),

@@ -1,7 +1,5 @@
 package org.ikasan.studio.ui.component.canvas;
 
-import com.intellij.execution.RunManagerListener;
-import com.intellij.execution.RunnerAndConfigurationSettings;
 import com.intellij.icons.AllIcons;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.actionSystem.ActionUpdateThread;
@@ -361,17 +359,8 @@ public class CanvasPanel extends JBPanel implements Disposable {
             updateEditButton.run();
             selector.addActionListener(select);
         };
-        project.getMessageBus().connect(this).subscribe(RunManagerListener.TOPIC, new RunManagerListener() {
-            private void refreshLater() {
-                ApplicationManager.getApplication().invokeLater(refresh,
-                        ignored -> project.isDisposed() || disposed);
-            }
-
-            @Override public void runConfigurationAdded(@NotNull RunnerAndConfigurationSettings settings) { refreshLater(); }
-            @Override public void runConfigurationRemoved(@NotNull RunnerAndConfigurationSettings settings) { refreshLater(); }
-            @Override public void runConfigurationChanged(@NotNull RunnerAndConfigurationSettings settings) { refreshLater(); }
-            @Override public void runConfigurationSelected(RunnerAndConfigurationSettings settings) { refreshLater(); }
-        });
+        service.onConfigurationSetsChanged(this, () -> ApplicationManager.getApplication().invokeLater(refresh,
+                ignored -> project.isDisposed() || disposed));
         refresh.run();
         return controls;
     }

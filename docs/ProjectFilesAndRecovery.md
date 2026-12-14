@@ -127,6 +127,9 @@ or return to Project defaults, then click Run or Debug.
 - **Override** files supply intentional changes to Studio properties, such as local
   paths or an environment-specific database URL.
 
+The manager shows **Studio files** between the Base and Override lists. Open a
+file from either list with a double-click or **Open File**, or use the links in
+the Studio section to open the generated or developer-owned properties.
 New files start as Base. Select a file and use **Make Override** or **Make Base**
 to change its role. Within a role, later files win for duplicate keys. Existing
 saved sets keep their previous precedence as Override files. Placeholders can

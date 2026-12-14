@@ -3,6 +3,7 @@ package org.ikasan.studio.intellij.execution;
 import com.intellij.execution.ExecutionException;
 import com.intellij.execution.Executor;
 import com.intellij.execution.RunManager;
+import com.intellij.execution.RunManagerListener;
 import com.intellij.execution.RunnerAndConfigurationSettings;
 import com.intellij.execution.application.ApplicationConfiguration;
 import com.intellij.execution.application.ApplicationConfigurationType;
@@ -282,6 +283,15 @@ public final class IkasanRunConfigurationService implements Disposable {
                     || overrideFiles.stream().anyMatch(path -> !path.isAbsolute()))
                 throw new IllegalArgumentException("Select at least one configuration file.");
         }
+    }
+
+    public void onConfigurationSetsChanged(Disposable owner, Runnable refresh) {
+        project.getMessageBus().connect(owner).subscribe(RunManagerListener.TOPIC, new RunManagerListener() {
+            @Override public void runConfigurationAdded(RunnerAndConfigurationSettings settings) { refresh.run(); }
+            @Override public void runConfigurationRemoved(RunnerAndConfigurationSettings settings) { refresh.run(); }
+            @Override public void runConfigurationChanged(RunnerAndConfigurationSettings settings) { refresh.run(); }
+            @Override public void runConfigurationSelected(RunnerAndConfigurationSettings settings) { refresh.run(); }
+        });
     }
 
     public String selectedConfigurationSetName() {

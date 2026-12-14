@@ -16,6 +16,17 @@ import static org.assertj.core.api.Assertions.*;
 class EnvironmentPropertiesTest {
     @TempDir Path root;
 
+    @Test void createsMissingDeveloperConfigurationWithoutReplacingExistingContents() throws Exception {
+        Path file = root.resolve(EnvironmentProperties.USER_CONFIGURATION);
+        EnvironmentProperties.createDeveloperConfiguration(root);
+        assertThat(file).isRegularFile();
+        assertThat(Files.readString(file)).isEmpty();
+
+        Files.writeString(file, "logging.config=\n");
+        EnvironmentProperties.createDeveloperConfiguration(root);
+        assertThat(Files.readString(file)).isEqualTo("logging.config=\n");
+    }
+
     private Path write(String relative, String contents) throws Exception {
         Path path = root.resolve(relative);
         Files.createDirectories(path.getParent());

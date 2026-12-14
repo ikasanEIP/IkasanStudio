@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -117,6 +118,17 @@ public final class EnvironmentProperties {
         for (String key : after.stringPropertyNames()) {
             if (key.equals("spring.profiles") || key.startsWith("spring.profiles.") || key.startsWith("spring.config."))
                 throw new IOException("Remove launch-control property before import: " + key);
+        }
+    }
+
+    /** Creates the developer-owned resource without overwriting an existing file. */
+    public static void createDeveloperConfiguration(Path root) throws IOException {
+        Path target = safePath(root, USER_CONFIGURATION);
+        Files.createDirectories(target.getParent());
+        try {
+            Files.createFile(target);
+        } catch (FileAlreadyExistsException failure) {
+            if (!Files.isRegularFile(target)) throw failure;
         }
     }
 
