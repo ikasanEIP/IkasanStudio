@@ -470,7 +470,9 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
                     || action.kind() == SourceModuleImport.ReviewKind.BEAN) continue;
             String key;
             if (action.kind() == SourceModuleImport.ReviewKind.SCAN) {
-                key = analysis.files().stream().filter(file -> action.subject().contains(file.source())).map(SourceModuleImport.FileChoice::destination).findFirst().orElse(null);
+                key = analysis.files().stream().filter(file -> action.subject().contains(file.source())
+                                || action.evidence().contains(file.source()))
+                        .map(SourceModuleImport.FileChoice::destination).findFirst().orElse(null);
             } else key = action.subject();
             if (key == null) unmatched.add(action);
             else attached.computeIfAbsent(key, ignored -> new ArrayList<>()).add(action);
@@ -635,6 +637,15 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
                 code.getAccessibleContext().setAccessibleName(StudioBundle.message("sourceImport.registration.title"));
                 JBScrollPane scroll = new JBScrollPane(code); scroll.setMinimumSize(JBUI.emptySize());
                 panel.add(scroll, BorderLayout.CENTER);
+                if (!candidate.factoryDetails().isEmpty()) {
+                    JBTextArea details = new JBTextArea(String.join("\n", candidate.factoryDetails()));
+                    details.setEditable(false);
+                    details.setLineWrap(true);
+                    details.setWrapStyleWord(true);
+                    details.setRows(8);
+                    details.getAccessibleContext().setAccessibleName(StudioBundle.message("sourceImport.registration.factoryDetails"));
+                    panel.add(new JBScrollPane(details), BorderLayout.SOUTH);
+                }
                 panel.setMinimumSize(JBUI.size(400, 250)); panel.setPreferredSize(JBUI.size(850, 450));
                 return panel;
             }

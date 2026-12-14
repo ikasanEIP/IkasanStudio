@@ -347,6 +347,63 @@ class SourceModuleImportTest {
         assertThat(SourceModuleImport.previewSpringRegistration(analyse(), Set.of(), Map.of())).isNull();
     }
 
+    private static final String FACTORY_SOURCE = "src/main/java/org/customer/CustomerFactory.java";
+
+    private void copiedFactoryFixture() throws Exception {
+        registrationFixture();
+        write(source(), "src/main/java/org/customer/Bespoke.java",
+                "package org.customer; public class Bespoke implements Runnable { public void run() {} }");
+        write(source(), FACTORY_SOURCE, """
+                package org.customer;
+                @org.springframework.stereotype.Component
+                public class CustomerFactory {
+                    @org.springframework.context.annotation.Bean
+                    @org.springframework.boot.context.properties.ConfigurationProperties(prefix = "customer.filter")
+                    public Helper filterConfiguration() { return new Helper(); }
+
+                    @org.springframework.context.annotation.Bean
+                    public Runnable originalFilter(Helper filterConfiguration) {
+                        Bespoke filter = new Bespoke();
+                        return filter;
+                    }
+                }
+                """);
+    }
+
+    @Test void reviewsCopiedFactoryAsOneImportAndReportsInterfaceReturnMismatch() throws Exception {
+        copiedFactoryFixture();
+        Analysis analysis = analyse();
+        Set<String> files = Set.of(FACTORY_SOURCE, "src/main/java/org/customer/Bespoke.java",
+                "src/main/java/org/customer/Helper.java");
+        SpringRegistration registration = SourceModuleImport.previewSpringRegistration(analysis, files, Map.of());
+        assertNotNull(registration, "Expected a Spring registration preview for the factory");
+        assertThat(registration.components()).containsExactly("org.customer.CustomerFactory");
+        assertThat(registration.javaSource()).contains("org.customer.CustomerFactory.class")
+                .doesNotContain("org.customer.Bespoke.class");
+        assertThat(String.join("\n", registration.factoryDetails())).contains("customer.filter", "originalFilter",
+                "renamedBean : org.customer.Bespoke", "Review the bean name and declared return type");
+        Path report = SourceModuleImport.apply(analysis, files, Set.of(), false, false, Map.of(), registration);
+        assertThat(Files.readString(report)).contains("CustomerFactory", "customer.filter", "originalFilter");
+        assertThat(SourceModuleImport.previewSpringRegistration(analyse(), Set.of(), Map.of())).isNull();
+    }
+
+    @Test void reportsFactoryBeanNameConflictWithoutOfferingRegistration() throws Exception {
+        copiedFactoryFixture();
+        write(target(), "generated/src/main/java/studio/StudioBeans.java", """
+                package studio;
+                @org.springframework.context.annotation.Configuration
+                class StudioBeans {
+                    @org.springframework.context.annotation.Bean Object filterConfiguration() { return new Object(); }
+                }
+                """);
+        Analysis analysis = analyse();
+        Set<String> files = Set.of(FACTORY_SOURCE, "src/main/java/org/customer/Bespoke.java");
+        assertThat(SourceModuleImport.previewSpringRegistration(analysis, files, Map.of())).isNull();
+        assertThat(SourceModuleImport.reviewActions(analysis, files, Set.of()))
+                .anyMatch(action -> action.evidence().stream()
+                        .anyMatch(detail -> detail.contains("Bean name 'filterConfiguration' conflicts")));
+    }
+
     @Test void sourceCopyWithoutRegistrationApprovalDoesNotCreateWiring() throws Exception {
         registrationFixture();
         Analysis analysis = analyse();

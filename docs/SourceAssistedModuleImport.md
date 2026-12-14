@@ -175,7 +175,13 @@ a new user-owned configuration with only those explicit imports. Review the Java
 choose **Create with import**, then **Perform Actions** to create it together with
 the selected source files. **Revert Spring registration** removes that staged choice.
 Existing user files are never overwritten; filename collisions select a fresh name.
-Plain classes, inaccessible/abstract types, custom factory wiring, and multiple bean identities for one class require manual review. Explicit resource names must match the imported component name.
+Source review can also offer an explicit import for a public copied Spring factory.
+The preview lists its bean methods and property-binding prefixes. It flags cases
+where a simple factory body constructs the required class but the method declares
+a different bean name or return type. Review and adjust the copied factory for
+those mismatches. A known bean-name conflict prevents offering the factory import.
+Plain classes, inaccessible or abstract types, and ambiguous wiring require manual
+review. Explicit resource names must match the imported component name.
 The review recognises literal imports from existing scanned user configurations and
 requires reanalysis if that reviewed wiring changes. This keeps copied packages intact
 without scanning unrelated original application configuration.
