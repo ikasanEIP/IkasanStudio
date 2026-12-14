@@ -5,7 +5,7 @@ version's notes, or the Unreleased notes while that version is being prepared.
 
 ## [Unreleased]
 
-- Add **Configuration Sets** in **Import Configuration**. Save named sets such as Dev and Integration with ordered properties files, and switch between them using IntelliJ’s Run configuration selector. Studio creates local Run and Debug configurations for each set. Later files take precedence for duplicate keys, and you can link to files in place or copy them into Git-ignored local configuration.
+- Add **Configuration Sets** in **Import Configuration**. Save named sets such as Dev and Integration with ordered properties files, and switch between them using the canvas Module toolbar. Studio creates local Run and Debug configurations for each set. Later files take precedence for duplicate keys, and you can link to files in place or copy them into Git-ignored local configuration.
 
 - Show existing debug probes as **Debug Payload**. Add **Debug Flow Event** to the bundled Ikasan 3.3.9, 4.1.6 and 5.1.0 packs with a detached breakpoint snapshot, automatically propagated payload type and pass-through event identity. Generate a short breakpoint stub extending shared event snapshot support. Advance the V3.3.9 and V4.1.6 pack revisions to 0.1.4-SNAPSHOT and V5.1.0 to 1.0.13.
 

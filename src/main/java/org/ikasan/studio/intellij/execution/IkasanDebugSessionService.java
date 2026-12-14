@@ -52,7 +52,7 @@ public final class IkasanDebugSessionService implements Disposable {
             Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<ProcessHandler> debugProcesses =
             Collections.newSetFromMap(new IdentityHashMap<>());
-    // Keyed by handler so restartIfRunning() can hand IntelliJ's own restart mechanism the exact environment
+    // Keyed by handler so restartIfRunning() can reuse the running process's executor and target
     // (executor, target, settings) the running process was launched with - not populated for a process this
     // service only discovered via registerAlreadyRunningDebugProcesses() (no ExecutionEnvironment available then).
     private final Map<ProcessHandler, ExecutionEnvironment> environments = new IdentityHashMap<>();
@@ -227,7 +227,7 @@ public final class IkasanDebugSessionService implements Disposable {
      * @return true if a running process for that mode was found and a restart was issued, false if nothing is
      * currently running in that mode - the caller should fall back to a fresh launch
      */
-    public boolean restartIfRunning(boolean debug) {
+    public boolean restartIfRunning(boolean debug, RunnerAndConfigurationSettings settings) {
         ProcessHandler handler;
         ExecutionEnvironment environment;
         synchronized (this) {
@@ -247,7 +247,7 @@ public final class IkasanDebugSessionService implements Disposable {
             return false;
         }
         ExecutionManager.getInstance(project).restartRunProfile(project, environment.getExecutor(),
-                environment.getExecutionTarget(), environment.getRunnerAndConfigurationSettings(), handler);
+                environment.getExecutionTarget(), settings, handler);
         return true;
     }
 

@@ -2,6 +2,7 @@ package org.ikasan.studio.intellij.configuration;
 
 import com.intellij.openapi.fileChooser.FileChooserDescriptor;
 import com.intellij.openapi.progress.ProgressManager;
+import com.intellij.openapi.module.Module;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.ComboBox;
 import com.intellij.openapi.ui.Messages;
@@ -39,9 +40,9 @@ import org.ikasan.studio.ui.StudioBundle;
 import org.ikasan.studio.ui.StudioDialogWrapper;
 
 /** Edits local launch metadata. The selected files are read as independent sources by Spring at startup. */
-final class ConfigurationSetDialog extends StudioDialogWrapper {
+public final class ConfigurationSetDialog extends StudioDialogWrapper {
     private final Project project;
-    private final Path application;
+    private final Path localConfigurationDirectory;
     private final IkasanRunConfigurationService launcher;
     private final ComboBox<String> name = new ComboBox<>();
     private final DefaultListModel<Path> model = new DefaultListModel<>();
@@ -55,10 +56,23 @@ final class ConfigurationSetDialog extends StudioDialogWrapper {
         return savedName;
     }
 
+    public static void showForProject(Project project, String setName) {
+        String applicationPath = StudioProjectFiles.getApplicationBasePath(project);
+        if (applicationPath != null) {
+            new ConfigurationSetDialog(project, Path.of(applicationPath), List.of(), null, setName).show();
+        }
+    }
+
     ConfigurationSetDialog(Project project, Path application, List<Path> discovered, Path suggested) {
+        this(project, application, discovered, suggested, null);
+    }
+
+    private ConfigurationSetDialog(Project project, Path application, List<Path> discovered, Path suggested,
+                                   String setName) {
         super(project, true);
         this.project = project;
-        this.application = application;
+        localConfigurationDirectory = application.resolve("config/local").toAbsolutePath().normalize();
+        copy.setToolTipText(message("configurationSet.copyLocation", localConfigurationDirectory));
         launcher = project.getService(IkasanRunConfigurationService.class);
         List<ConfigurationSet> existing = launcher.configurationSets();
         name.addItem("");
@@ -66,11 +80,16 @@ final class ConfigurationSetDialog extends StudioDialogWrapper {
         name.setEditable(true);
         name.addItemListener(event -> {
             if (event.getStateChange() != java.awt.event.ItemEvent.SELECTED) return;
+            if ("".equals(event.getItem())) model.clear();
             existing.stream().filter(set -> set.name().equals(event.getItem())).findFirst().ifPresent(set -> {
                 model.clear();
                 set.files().forEach(model::addElement);
             });
         });
+        if (setName != null) {
+            name.setSelectedItem(setName);
+            name.setEnabled(false);
+        }
         if (suggested != null) add(suggested);
         files.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         files.getAccessibleContext().setAccessibleName(message("configurationSet.files"));
@@ -89,7 +108,8 @@ final class ConfigurationSetDialog extends StudioDialogWrapper {
         header.add(name, BorderLayout.CENTER);
         header.add(new JBLabel(message("configurationSet.order")), BorderLayout.SOUTH);
         JPanel options = new JPanel(new BorderLayout(0, JBUI.scale(4)));
-        options.add(header, BorderLayout.NORTH);
+        options.add(new JBLabel(message("configurationSet.help")), BorderLayout.NORTH);
+        options.add(header, BorderLayout.CENTER);
         if (!discoveredPaths.isEmpty()) {
             ComboBox<Path> sources = new ComboBox<>(discoveredPaths.toArray(Path[]::new));
             sources.getAccessibleContext().setAccessibleName(message("sourceImport.discoveredProperties"));
@@ -149,20 +169,21 @@ final class ConfigurationSetDialog extends StudioDialogWrapper {
             if (!overlaps.isEmpty() && Messages.showYesNoDialog(getContentPane(),
                     message("configurationSet.overlaps", String.join("\n", overlaps)),
                     message("configurationSet.title"), Messages.getWarningIcon()) != Messages.YES) return;
+            Module module = background(launcher::findConfigurationSetModule);
+            if (module == null || module.isDisposed()) {
+                setErrorText(message("configurationSet.unavailable"));
+                return;
+            }
             ConfigurationSet saved = copy.isSelected()
-                    ? background(() -> new ConfigurationSet(set.name(), copyLocally(application, set.files()))) : set;
-            setOKActionEnabled(false);
-            launcher.prepareConfigurationSet(saved, getDisposable(), success -> {
-                if (success) {
-                    savedName = saved.name();
-                    super.doOKAction();
-                } else {
-                    setOKActionEnabled(true);
-                    setErrorText(message("configurationSet.unavailable"));
-                }
-            });
+                    ? background(() -> new ConfigurationSet(set.name(), copyLocally(localConfigurationDirectory, set.files()))) : set;
+            if (module.isDisposed()) {
+                setErrorText(message("configurationSet.unavailable"));
+                return;
+            }
+            launcher.saveConfigurationSet(module, saved);
+            savedName = saved.name();
+            super.doOKAction();
         } catch (Exception failure) {
-            setOKActionEnabled(true);
             if (failure instanceof com.intellij.openapi.progress.ProcessCanceledException cancelled) throw cancelled;
             Messages.showErrorDialog(getContentPane(), failure.getMessage(), message("configurationSet.title"));
         }
@@ -184,8 +205,7 @@ final class ConfigurationSetDialog extends StudioDialogWrapper {
         return counts.entrySet().stream().filter(entry -> entry.getValue() > 1).map(Map.Entry::getKey).toList();
     }
 
-    private static List<Path> copyLocally(Path application, List<Path> paths) throws IOException {
-        Path local = application.resolve("config/local");
+    private static List<Path> copyLocally(Path local, List<Path> paths) throws IOException {
         Files.createDirectories(local);
         Path folder = Files.createTempDirectory(local, "configuration-set-");
         List<Path> copies = new ArrayList<>();

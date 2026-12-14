@@ -57,6 +57,8 @@
             <action id="IkasanStudio.OpenEditor"
                     class="org.ikasan.studio.intellij.editor.OpenIkasanStudioEditorAction"/>
             <action id="IkasanStudio.SetupProject" class="org.ikasan.studio.intellij.onboarding.SetupStudioProjectAction"/>
+            <action id="IkasanStudio.ManageConfigurationSets"
+                    class="org.ikasan.studio.intellij.configuration.ManageConfigurationSetsAction"/>
             <separator/>
             <group id="IkasanStudio.Tools.ImportExport" popup="true">
                 <action id="IkasanStudio.ImportModuleWizard"

@@ -34,6 +34,31 @@ public class EnvironmentRunConfigurationHeavyTest extends HeavyPlatformTestCase 
         }
     }
 
+    public void testSelectSavedSetAndReturnToProjectDefaults() {
+        IkasanRunConfigurationService service = getProject().getService(IkasanRunConfigurationService.class);
+        RunManager manager = RunManager.getInstance(getProject());
+        Path root = Path.of(getProject().getBasePath());
+        ConfigurationSet dev = new ConfigurationSet("Dev", List.of(root.resolve("dev.properties")));
+        ConfigurationSet integration = new ConfigurationSet("Integration", List.of(root.resolve("int.properties")));
+        List<RunnerAndConfigurationSettings> original = List.copyOf(manager.getAllSettings());
+        try {
+            service.saveConfigurationSet(myModule, dev);
+            assertEquals("Dev", service.selectedConfigurationSetName());
+            service.saveConfigurationSet(myModule, integration);
+            assertEquals("Integration", service.selectedConfigurationSetName());
+            service.selectConfigurationSet("Dev");
+            assertEquals("Dev", service.selectedConfigurationSetName());
+            service.selectConfigurationSet(null);
+            assertNull(service.selectedConfigurationSetName());
+            assertTrue(IkasanRunConfigurationService.matches(
+                    (ApplicationConfiguration) manager.getSelectedConfiguration().getConfiguration(), myModule, false));
+        } finally {
+            for (RunnerAndConfigurationSettings settings : manager.getAllSettings()) {
+                if (!original.contains(settings)) manager.removeConfiguration(settings);
+            }
+        }
+    }
+
     public void testEnvironmentsAndDebugHaveIndependentReusableLocalConfigurations() {
         IkasanRunConfigurationService service = getProject().getService(IkasanRunConfigurationService.class);
         RunnerAndConfigurationSettings dev = service.findOrCreateEnvironmentConfiguration(myModule, false, "dev");

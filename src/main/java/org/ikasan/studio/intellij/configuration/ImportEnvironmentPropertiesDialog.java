@@ -55,6 +55,7 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
     private String sourceName = StudioBundle.message("environment.pasted");
     private EnvironmentProperties.Preview snapshot;
     private String pending;
+    private boolean configurationSetSaved;
     private DocumentContent destinationContent;
 
     public ImportEnvironmentPropertiesDialog(Project project) {
@@ -120,6 +121,8 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
             if (dialog.showAndGet()) {
                 setStatus.setText(StudioBundle.message("configurationSet.saved", dialog.savedName()));
                 setStatus.setVisible(true);
+                configurationSetSaved = true;
+                updateCloseButton();
                 fields.revalidate();
             }
         });
@@ -219,6 +222,14 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
         filesModel.fireTableDataChanged();
         if (filesModel.getRowCount() > 0) files.setRowSelectionInterval(0, 0);
         setOKActionEnabled(pending != null);
+        updateCloseButton();
+    }
+
+    private void updateCloseButton() {
+        if (configurationSetSaved) {
+            setCancelButtonText(StudioBundle.message(pending == null
+                    ? "environment.close" : "environment.discardImport"));
+        }
     }
 
     private boolean destinationUnavailable() {

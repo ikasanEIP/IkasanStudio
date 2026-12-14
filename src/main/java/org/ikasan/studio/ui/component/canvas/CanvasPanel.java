@@ -1,5 +1,7 @@
 package org.ikasan.studio.ui.component.canvas;
 
+import com.intellij.execution.RunManagerListener;
+import com.intellij.execution.RunnerAndConfigurationSettings;
 import com.intellij.icons.AllIcons;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.actionSystem.ActionUpdateThread;
@@ -11,12 +13,14 @@ import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.project.DumbAware;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.project.ProjectManager;
+import com.intellij.openapi.ui.ComboBox;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.util.IconLoader;
 import com.intellij.openapi.wm.IdeFrame;
 import com.intellij.ui.EditorNotificationPanel;
 import com.intellij.ui.JBColor;
 import com.intellij.ui.PopupHandler;
+import com.intellij.ui.components.JBLabel;
 import com.intellij.ui.components.JBPanel;
 import com.intellij.ui.components.JBScrollPane;
 import com.intellij.ui.components.JBTextArea;
@@ -24,15 +28,19 @@ import com.intellij.util.ui.JBUI;
 import java.awt.*;
 import java.awt.FlowLayout;
 import java.awt.event.ActionListener;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.geom.Arc2D;
 import java.awt.geom.Path2D;
 import java.util.List;
 import java.util.Set;
 import javax.swing.*;
-import javax.swing.border.TitledBorder;
 import javax.swing.text.DefaultCaret;
+import org.ikasan.studio.intellij.configuration.ConfigurationSetDialog;
 import org.ikasan.studio.intellij.configuration.HarnessOverridesDialog;
 import org.ikasan.studio.intellij.execution.HarnessOverrideService;
+import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService;
+import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService.ConfigurationSet;
 import org.ikasan.studio.intellij.execution.ModuleStartupDiagnostics;
 import org.ikasan.studio.intellij.settings.IkasanStudioSettings;
 import org.ikasan.studio.intellij.testing.FlowTestPropertiesBanner;
@@ -53,6 +61,7 @@ public class CanvasPanel extends JBPanel implements Disposable {
 
     private final LaunchH2Action h2Action;
     private final Project project;
+    private boolean disposed;
     JButton h2Button = new JButton(StudioBundle.message("button.H2Start"), H2_ICON);
     JButton runModuleButton = new JButton(AllIcons.Actions.Execute);
     JButton debugModuleButton = new JButton(AllIcons.Actions.StartDebugger);
@@ -157,6 +166,7 @@ public class CanvasPanel extends JBPanel implements Disposable {
     JButton startHarnessButton = new JButton(AllIcons.Actions.Execute);
     JButton stopHarnessButton = new JButton(AllIcons.Actions.Suspend);
     private final JBPanel harnessGroupPanel;
+    private final JBLabel harnessLabel = new JBLabel(StudioBundle.message("label.Harness"));
     private final Timer harnessRefreshTimer;
     private final EditorNotificationPanel startupBanner = new EditorNotificationPanel();
     private final JButton harnessOverridesButton = new JButton(AllIcons.General.GearPlain);
@@ -176,7 +186,23 @@ public class CanvasPanel extends JBPanel implements Disposable {
         uiContext.setDesignerCanvas(designerCanvas);
 
         @SuppressWarnings("rawtypes")
-        JBPanel canvasHeaderButtonPanel = new JBPanel();
+        JBPanel canvasHeaderButtonPanel = new JBPanel(new FlowLayout(FlowLayout.CENTER, JBUI.scale(6), JBUI.scale(4))) {
+            @Override public Dimension getPreferredSize() {
+                Dimension size = super.getPreferredSize();
+                int available = CanvasPanel.this.getWidth();
+                Component sidebar = ((BorderLayout) headerPanel.getLayout()).getLayoutComponent(BorderLayout.EAST);
+                if (sidebar != null && sidebar.isVisible()) available -= sidebar.getPreferredSize().width;
+                if (available > 0) {
+                    size.height = toolbarHeight(this, available);
+                }
+                return size;
+            }
+        };
+        addComponentListener(new ComponentAdapter() {
+            @Override public void componentResized(ComponentEvent event) {
+                headerPanel.revalidate();
+            }
+        });
         canvasHeaderButtonPanel.setBorder(null);
 
         setRunModuleState(false, false);
@@ -193,7 +219,14 @@ public class CanvasPanel extends JBPanel implements Disposable {
         // Harness is placed left of Module because a harness (e.g. the test FTP server) needs to be started
         // before the module that depends on it, matching the order the user actually has to click them in.
         HarnessControlActions harnessActions = new HarnessControlActions(project);
-        harnessGroupPanel = titledButtonGroup(StudioBundle.message("label.Harness"));
+        harnessGroupPanel = new JBPanel(new FlowLayout(FlowLayout.LEADING, JBUI.scale(4), 0));
+        harnessGroupPanel.setBorder(BorderFactory.createCompoundBorder(
+                JBUI.Borders.customLine(ThemeAwareColors.getBorderColor(), 0, 0, 0, 1),
+                JBUI.Borders.emptyRight(4)));
+        harnessGroupPanel.add(harnessLabel);
+        compactIconButton(startHarnessButton);
+        compactIconButton(stopHarnessButton);
+        compactIconButton(harnessOverridesButton);
         addButtonsToPanel(harnessGroupPanel, startHarnessButton, harnessActions.startAction(), StudioBundle.message("tooltip.StartHarnesses"));
         addButtonsToPanel(harnessGroupPanel, stopHarnessButton, harnessActions.stopAction(), StudioBundle.message("tooltip.StopHarnesses"));
         startHarnessButton.getAccessibleContext().setAccessibleName(StudioBundle.message("accessible.StartHarnesses"));
@@ -205,7 +238,13 @@ public class CanvasPanel extends JBPanel implements Disposable {
         harnessGroupPanel.setVisible(harnessActions.isAvailable());
         canvasHeaderButtonPanel.add(harnessGroupPanel);
 
-        JBPanel moduleGroupPanel = titledButtonGroup(StudioBundle.message("label.Module"));
+        JBPanel moduleGroupPanel = new JBPanel(new FlowLayout(FlowLayout.LEADING, JBUI.scale(4), 0));
+        moduleGroupPanel.add(new JBLabel(StudioBundle.message("label.Module")));
+        moduleGroupPanel.add(configurationSetSelector());
+        compactIconButton(runModuleButton);
+        compactIconButton(debugModuleButton);
+        compactIconButton(stopModuleButton);
+        compactIconButton(regenerateCodeButton);
         addButtonsToPanel(moduleGroupPanel, runModuleButton, new LaunchApplicationAction(project), StudioBundle.message("tooltip.RunThisModuleUsingTheSelectedRunConfiguration"));
         addButtonsToPanel(moduleGroupPanel, debugModuleButton, new LaunchApplicationAction(project, true), StudioBundle.message("tooltip.DebugThisModuleUsingTheSelectedRunConfiguration"));
         addButtonsToPanel(moduleGroupPanel, stopModuleButton, new StopApplicationAction(project), StudioBundle.message("tooltip.StopModule"));
@@ -268,10 +307,102 @@ public class CanvasPanel extends JBPanel implements Disposable {
                 });
     }
 
+    private record ConfigurationSetOption(String name, String label) {
+        @Override public String toString() { return label; }
+    }
+
+    private JComponent configurationSetSelector() {
+        IkasanRunConfigurationService service = project.getService(IkasanRunConfigurationService.class);
+        ComboBox<ConfigurationSetOption> selector = new ComboBox<>();
+        String label = StudioBundle.message("configurationSet.selector");
+        selector.getAccessibleContext().setAccessibleName(label);
+        selector.setToolTipText(label);
+        selector.setPrototypeDisplayValue(new ConfigurationSetOption(null,
+                StudioBundle.message("configurationSet.defaults")));
+        JButton edit = new JButton();
+        compactIconButton(edit);
+        edit.addActionListener(event -> {
+            if (selector.getSelectedItem() instanceof ConfigurationSetOption option) {
+                ConfigurationSetDialog.showForProject(project, option.name());
+            }
+        });
+        Runnable updateEditButton = () -> {
+            boolean editing = selector.getSelectedItem() instanceof ConfigurationSetOption option && option.name() != null;
+            edit.setIcon(editing ? AllIcons.Actions.Edit : AllIcons.General.Add);
+            String actionLabel = StudioBundle.message(editing ? "configurationSet.edit" : "configurationSet.create");
+            edit.setToolTipText(actionLabel);
+            edit.getAccessibleContext().setAccessibleName(actionLabel);
+        };
+        JPanel controls = new JPanel(new BorderLayout(JBUI.scale(2), 0));
+        controls.setOpaque(false);
+        controls.add(selector, BorderLayout.CENTER);
+        controls.add(edit, BorderLayout.EAST);
+        ActionListener select = event -> {
+            if (selector.getSelectedItem() instanceof ConfigurationSetOption option) {
+                updateEditButton.run();
+                service.selectConfigurationSet(option.name());
+            }
+        };
+        Runnable refresh = () -> {
+            List<ConfigurationSet> sets = service.configurationSets();
+            String selected = service.selectedConfigurationSetName();
+            DefaultComboBoxModel<ConfigurationSetOption> model = new DefaultComboBoxModel<>();
+            model.addElement(new ConfigurationSetOption(null, StudioBundle.message("configurationSet.defaults")));
+            for (ConfigurationSet set : sets) {
+                ConfigurationSetOption option = new ConfigurationSetOption(set.name(), set.name());
+                model.addElement(option);
+                if (set.name().equals(selected)) model.setSelectedItem(option);
+            }
+            selector.removeActionListener(select);
+            selector.setModel(model);
+            selector.setEnabled(!sets.isEmpty());
+            headerPanel.revalidate();
+            headerPanel.repaint();
+            updateEditButton.run();
+            selector.addActionListener(select);
+        };
+        project.getMessageBus().connect(this).subscribe(RunManagerListener.TOPIC, new RunManagerListener() {
+            private void refreshLater() {
+                ApplicationManager.getApplication().invokeLater(refresh,
+                        ignored -> project.isDisposed() || disposed);
+            }
+
+            @Override public void runConfigurationAdded(@NotNull RunnerAndConfigurationSettings settings) { refreshLater(); }
+            @Override public void runConfigurationRemoved(@NotNull RunnerAndConfigurationSettings settings) { refreshLater(); }
+            @Override public void runConfigurationChanged(@NotNull RunnerAndConfigurationSettings settings) { refreshLater(); }
+            @Override public void runConfigurationSelected(RunnerAndConfigurationSettings settings) { refreshLater(); }
+        });
+        refresh.run();
+        return controls;
+    }
+
     private final FlowTestPropertiesBanner testPropertiesBanner;
 
     public void refreshTestPropertyWarning() {
         if (testPropertiesBanner != null) testPropertiesBanner.requestCheck();
+    }
+
+    static int toolbarHeight(Container toolbar, int availableWidth) {
+        FlowLayout layout = (FlowLayout) toolbar.getLayout();
+        Insets insets = toolbar.getInsets();
+        int horizontalGap = layout.getHgap();
+        int verticalGap = layout.getVgap();
+        int rowLimit = availableWidth - insets.left - insets.right - 2 * horizontalGap;
+        int height = insets.top + insets.bottom + 2 * verticalGap;
+        int rowWidth = 0;
+        int rowHeight = 0;
+        for (Component component : toolbar.getComponents()) {
+            if (!component.isVisible()) continue;
+            Dimension size = component.getPreferredSize();
+            if (rowWidth > 0 && rowWidth + size.width > rowLimit) {
+                height += rowHeight + verticalGap;
+                rowWidth = 0;
+                rowHeight = 0;
+            }
+            rowWidth += size.width + horizontalGap;
+            rowHeight = Math.max(rowHeight, size.height);
+        }
+        return height + rowHeight;
     }
 
     private final JPanel headerPanel = new JPanel(new BorderLayout());
@@ -290,20 +421,9 @@ public class CanvasPanel extends JBPanel implements Disposable {
         canvasHeaderButtonPanel.add(newButton);
     }
 
-    /**
-     * A small titled group box for related toolbar buttons (e.g. Module's Run/Debug/Stop, Harness's Start/Stop) -
-     * reuses the same titled-line-border styling as the property panels' subsections
-     * (see ComponentPropertiesPanel#setSubPanel) rather than introducing a new visual convention.
-     */
-    @SuppressWarnings("rawtypes")
-    private JBPanel titledButtonGroup(String title) {
-        JBPanel group = new JBPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        group.setBorder(BorderFactory.createTitledBorder(
-                BorderFactory.createLineBorder(ThemeAwareColors.getBorderColor()),
-                title,
-                TitledBorder.LEFT,
-                TitledBorder.TOP));
-        return group;
+    private static void compactIconButton(JButton button) {
+        button.setMargin(JBUI.emptyInsets());
+        button.setPreferredSize(JBUI.size(28, 28));
     }
 
     /**
@@ -335,8 +455,10 @@ public class CanvasPanel extends JBPanel implements Disposable {
         }
         HarnessStatus harnessState = harnessActions.status();
         updateHarnessState(startHarnessButton, stopHarnessButton, harnessState);
-        if (harnessGroupPanel.getBorder() instanceof TitledBorder border && !border.getTitle().equals(harnessTitle(harnessState))) {
-            border.setTitle(harnessTitle(harnessState)); harnessGroupPanel.revalidate(); harnessGroupPanel.repaint();
+        String harnessStatus = harnessTitle(harnessState);
+        if (!harnessStatus.equals(harnessLabel.getText())) {
+            harnessLabel.setText(harnessStatus);
+            headerPanel.revalidate();
         }
         boolean hasServerControls = harnessActions.isAvailable();
         startHarnessButton.setVisible(hasServerControls);
@@ -351,6 +473,7 @@ public class CanvasPanel extends JBPanel implements Disposable {
 
     @Override
     public void dispose() {
+        disposed = true;
         harnessRefreshTimer.stop();
         Disposer.dispose(testPropertiesBanner);
         designerCanvas.disposeCanvas();
