@@ -47,6 +47,8 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
     private final Project project;
     private final Path root;
     private final List<PropertyFile> discovered;
+    private final PropertyFile suggested;
+    private final Path sourceCheckout;
     private final JBTextArea contents = new JBTextArea(12, 75);
     private final FilesModel filesModel = new FilesModel();
     private final JBTable files = new JBTable(filesModel);
@@ -60,17 +62,29 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
     }
 
     public ImportEnvironmentPropertiesDialog(Project project, List<PropertyFile> discovered) {
-        this(project, Path.of(Objects.requireNonNull(StudioProjectFiles.getApplicationBasePath(project), "Import requires a project directory")), discovered);
+        this(project, discovered, null);
     }
 
-    ImportEnvironmentPropertiesDialog(Project project, Path root) { this(project, root, List.of()); }
+    public ImportEnvironmentPropertiesDialog(Project project, List<PropertyFile> discovered, PropertyFile suggested) {
+        this(project, discovered, suggested, null);
+    }
+
+    public ImportEnvironmentPropertiesDialog(Project project, List<PropertyFile> discovered,
+                                             PropertyFile suggested, Path sourceCheckout) {
+        this(project, Path.of(Objects.requireNonNull(StudioProjectFiles.getApplicationBasePath(project),
+                "Import requires a project directory")), discovered, suggested, sourceCheckout);
+    }
+
+    ImportEnvironmentPropertiesDialog(Project project, Path root) { this(project, root, List.of(), null, null); }
 
     private ImportEnvironmentPropertiesDialog(Project project, Path root,
-            List<PropertyFile> discovered) {
+            List<PropertyFile> discovered, PropertyFile suggested, Path sourceCheckout) {
         super(project, project.getService(UiContext.class).getDesignerCanvas());
         this.project = project;
         this.root = root;
+        this.sourceCheckout = sourceCheckout;
         this.discovered = List.copyOf(discovered);
+        this.suggested = suggested != null && this.discovered.contains(suggested) ? suggested : null;
         contents.getDocument().addDocumentListener(new DocumentListener() {
             @Override public void insertUpdate(DocumentEvent event) { changed(); }
             @Override public void removeUpdate(DocumentEvent event) { changed(); }
@@ -83,7 +97,8 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
         setTitle(StudioBundle.message("environment.title"));
         setOKButtonText(StudioBundle.message("environment.import"));
         init();
-        refreshRow();
+        if (this.suggested != null) loadSource(this.suggested.source(), this.suggested.text());
+        else refreshRow();
     }
 
     @Override protected @NotNull JComponent createStudioContent() {
@@ -94,10 +109,19 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
         JButton choose = new JButton(StudioBundle.message("environment.choose"));
         choose.addActionListener(event -> chooseFile());
         fields.add(choose);
+        JButton sets = new JButton(StudioBundle.message("configurationSet.title"));
+        sets.addActionListener(event -> {
+            List<Path> paths = sourceCheckout == null ? List.of() : discovered.stream()
+                    .map(file -> sourceCheckout.resolve(file.source()).normalize()).toList();
+            Path base = sourceCheckout == null || suggested == null ? null : sourceCheckout.resolve(suggested.source());
+            new ConfigurationSetDialog(project, root, paths, base).show();
+        });
+        fields.add(sets);
         if (!discovered.isEmpty()) {
             ComboBox<String> sources = new ComboBox<>(discovered.stream()
                     .map(PropertyFile::source).toArray(String[]::new));
             sources.getAccessibleContext().setAccessibleName(StudioBundle.message("sourceImport.discoveredProperties"));
+            sources.setSelectedIndex(suggested != null ? discovered.indexOf(suggested) : discovered.size() == 1 ? 0 : -1);
             fields.add(sources);
             JButton use = new JButton(StudioBundle.message("sourceImport.useProperties"));
             use.addActionListener(event -> {
@@ -107,6 +131,8 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
                     loadSource(file.source(), file.text());
                 }
             });
+            use.setEnabled(sources.getSelectedIndex() >= 0);
+            sources.addActionListener(event -> use.setEnabled(sources.getSelectedIndex() >= 0));
             fields.add(use);
         }
         JBLabel label = new JBLabel(StudioBundle.message("environment.contents"));

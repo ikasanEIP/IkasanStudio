@@ -219,6 +219,37 @@ class ExternalMetaPackTest {
     }
 
     @Test
+    void deletingRetainedJarPreservesTheActivePackAndRevisionIdentity() throws Exception {
+        Path directory = temporary.resolve("delete-history");
+        String id = "HistoryPack";
+        Path original = customPack(id, false);
+        MetaPackInstaller.install(original, directory, () -> { });
+        Path current = directory.resolve(id + ".jar");
+        MetaPackStore.stageUpdate(customPack(id, false, "0.2.0"), current, directory, () -> { });
+        freshCall(directory, "activate", new Class<?>[0]);
+        MetaPackStore.RetainedRevision retained = MetaPackStore.retainedRevisions(directory, id).get(0);
+        assertEquals("0.1.0-SNAPSHOT", retained.revision());
+        assertThrows(IOException.class, () -> MetaPackStore.removeRetainedRevision(directory, id, retained, retained.revision()));
+        MetaPackStore.stageRemoval(current, directory);
+        assertThrows(IOException.class, () -> MetaPackStore.removeRetainedRevision(directory, id, retained, "0.2.0"));
+        MetaPackStore.cancel(directory, id);
+        byte[] active = Files.readAllBytes(current);
+        MetaPackStore.removeRetainedRevision(directory, id, retained, "0.2.0");
+        assertTrue(MetaPackStore.retainedRevisions(directory, id).isEmpty());
+        assertNull(MetaPackStore.retainedRevision(directory, id, retained.revision()));
+        assertArrayEquals(active, Files.readAllBytes(current));
+        assertThrows(IOException.class, () -> MetaPackStore.removeRetainedRevision(directory, id, retained, "0.2.0"));
+
+        Path changed = temporary.resolve("changed.jar");
+        Files.copy(original, changed);
+        Files.writeString(changed, "changed", StandardOpenOption.APPEND);
+        assertThrows(MetaPackStore.RevisionConflictException.class,
+                () -> MetaPackStore.stageUpdate(changed, current, directory, () -> { }));
+        MetaPackStore.stageUpdate(original, current, directory, () -> { });
+        assertEquals(retained.revision(), freshCall(directory, "revision", new Class<?>[]{String.class}, id));
+    }
+
+    @Test
     void malformedPendingOperationCanBeCancelledWithoutTouchingTheCurrentJar() throws Exception {
         Path directory = temporary.resolve("invalid-plan");
         MetaPackInstaller.install(customPack("RecoverablePack", false), directory, () -> { });

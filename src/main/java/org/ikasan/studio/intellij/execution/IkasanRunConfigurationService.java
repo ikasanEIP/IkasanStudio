@@ -21,7 +21,11 @@ import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.util.concurrency.AppExecutorUtil;
 import com.intellij.util.execution.ParametersListUtil;
+import java.net.URI;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -39,6 +43,8 @@ import org.ikasan.studio.intellij.project.StudioProjectFiles;
 public final class IkasanRunConfigurationService implements Disposable {
     static final String MAIN_CLASS_NAME = "org.ikasan.studio.boot.Application";
     static final String STUDIO_DEBUG_PROGRAM_PARAMETERS = "--spring.profiles.active=studio-debug";
+    private static final String CONFIGURATION_SET = "--ikasan.studio.configuration-set=";
+    private static final String ADDITIONAL_LOCATIONS = "--spring.config.additional-location=";
     private static final Logger LOG = Logger.getInstance(IkasanRunConfigurationService.class);
 
     private final Project project;
@@ -99,17 +105,18 @@ public final class IkasanRunConfigurationService implements Disposable {
     private boolean selectAndRunOnEdt(Module module, Executor executor) {
         boolean debug = DefaultDebugExecutor.EXECUTOR_ID.equals(executor.getId());
         RunnerAndConfigurationSettings selected = RunManager.getInstance(project).getSelectedConfiguration();
-        String environment = selected != null && selected.getConfiguration() instanceof ApplicationConfiguration configuration
+        ApplicationConfiguration previous = selected != null
+                && selected.getConfiguration() instanceof ApplicationConfiguration configuration
                 && MAIN_CLASS_NAME.equals(configuration.getMainClassName())
-                && Objects.equals(configuration.getConfigurationModule().getModule(), module)
-                ? environmentOf(configuration.getProgramParameters()) : null;
-        Set<String> harnessSelection = selected != null
-                && selected.getConfiguration() instanceof ApplicationConfiguration previous
-                && MAIN_CLASS_NAME.equals(previous.getMainClassName())
-                && Objects.equals(previous.getConfigurationModule().getModule(), module)
-                ? project.getService(HarnessOverrideService.class).selection(previous) : Set.of();
-        RunnerAndConfigurationSettings settings = environment == null
-                ? findOrCreateConfiguration(module, debug, harnessSelection)
+                && Objects.equals(configuration.getConfigurationModule().getModule(), module) ? configuration : null;
+        String parameters = previous == null ? null : previous.getProgramParameters();
+        String environment = environmentOf(parameters);
+        Set<String> harnessSelection = previous == null ? Set.of()
+                : project.getService(HarnessOverrideService.class).selection(previous);
+        ConfigurationSet set = configurationSetOf(parameters);
+        RunnerAndConfigurationSettings settings = set != null
+                ? findOrCreateConfigurationSet(module, debug, set, harnessSelection)
+                : environment == null ? findOrCreateConfiguration(module, debug, harnessSelection)
                 : findOrCreateEnvironmentConfiguration(module, debug, environment, harnessSelection);
         RunManager.getInstance(project).setSelectedConfiguration(settings);
         try {
@@ -171,6 +178,7 @@ public final class IkasanRunConfigurationService implements Disposable {
         boolean hasDebugProfile = STUDIO_DEBUG_PROGRAM_PARAMETERS.equals(configuration.getProgramParameters());
         return MAIN_CLASS_NAME.equals(configuration.getMainClassName())
                 && Objects.equals(configuration.getConfigurationModule().getModule(), module)
+                && configurationSetOf(configuration.getProgramParameters()) == null
                 && environmentOf(configuration.getProgramParameters()) == null
                 && hasDebugProfile == debug;
     }
@@ -245,6 +253,114 @@ public final class IkasanRunConfigurationService implements Disposable {
         settings.storeInLocalWorkspace();
         manager.addConfiguration(settings);
         return settings;
+    }
+
+    public record ConfigurationSet(String name, List<Path> files) {
+        public ConfigurationSet {
+            name = name.strip();
+            if (name.isEmpty() || name.codePoints().anyMatch(Character::isISOControl))
+                throw new IllegalArgumentException("Enter a configuration set name.");
+            files = List.copyOf(files);
+            if (files.isEmpty() || files.stream().anyMatch(path -> !path.isAbsolute()))
+                throw new IllegalArgumentException("Select at least one configuration file.");
+        }
+    }
+
+    public List<ConfigurationSet> configurationSets() {
+        Map<String, ConfigurationSet> sets = new LinkedHashMap<>();
+        for (RunnerAndConfigurationSettings settings : RunManager.getInstance(project).getAllSettings()) {
+            if (settings.getConfiguration() instanceof ApplicationConfiguration configuration
+                    && MAIN_CLASS_NAME.equals(configuration.getMainClassName())) {
+                ConfigurationSet set = configurationSetOf(configuration.getProgramParameters());
+                if (set != null) sets.putIfAbsent(set.name(), set);
+            }
+        }
+        return List.copyOf(sets.values());
+    }
+
+    /** Save both local launchers and select Run for the newly saved set. */
+    public void prepareConfigurationSet(ConfigurationSet set, Consumer<Boolean> completion) {
+        if (project.isDisposed()) return;
+        VirtualFile file = StudioProjectFiles.getVirtualFile(project,
+                "generated/src/main/java/org/ikasan/studio/boot/Application.java");
+        if (file == null) { completion.accept(false); return; }
+        HarnessOverrideService overrides = project.getService(HarnessOverrideService.class);
+        ApplicationConfiguration selected = overrides.selectedConfiguration();
+        Set<String> harness = selected == null ? Set.of() : overrides.selection(selected);
+        ReadAction.nonBlocking(() -> ModuleUtilCore.findModuleForFile(file, project))
+                .inSmartMode(project).expireWith(this)
+                .finishOnUiThread(ModalityState.nonModal(), module -> {
+                    if (project.isDisposed()) return;
+                    if (module == null) { completion.accept(false); return; }
+                    RunManager manager = RunManager.getInstance(project);
+                    for (RunnerAndConfigurationSettings settings : manager.getAllSettings()) {
+                        if (!(settings.getConfiguration() instanceof ApplicationConfiguration configuration)
+                                || !MAIN_CLASS_NAME.equals(configuration.getMainClassName())
+                                || !Objects.equals(configuration.getConfigurationModule().getModule(), module)) continue;
+                        String previous = configuration.getProgramParameters();
+                        ConfigurationSet existing = configurationSetOf(previous);
+                        if (existing != null && existing.name().equals(set.name())) {
+                            List<String> arguments = new ArrayList<>(ParametersListUtil.parse(previous));
+                            arguments.removeIf(arg -> arg.startsWith(CONFIGURATION_SET) || arg.startsWith(ADDITIONAL_LOCATIONS));
+                            arguments.addAll(ParametersListUtil.parse(configurationSetParameters(set, false)));
+                            configuration.setProgramParameters(ParametersListUtil.join(arguments));
+                        }
+                    }
+                    findOrCreateConfigurationSet(module, true, set, harness);
+                    manager.setSelectedConfiguration(findOrCreateConfigurationSet(module, false, set, harness));
+                    completion.accept(true);
+                }).submit(AppExecutorUtil.getAppExecutorService());
+    }
+
+    RunnerAndConfigurationSettings findOrCreateConfigurationSet(Module module, boolean debug, ConfigurationSet set,
+                                                                 Set<String> harnessSelection) {
+        String parameters = configurationSetParameters(set, debug);
+        RunManager manager = RunManager.getInstance(project);
+        for (RunnerAndConfigurationSettings settings : manager.getAllSettings()) {
+            if (settings.getConfiguration() instanceof ApplicationConfiguration configuration
+                    && MAIN_CLASS_NAME.equals(configuration.getMainClassName())
+                    && Objects.equals(configuration.getConfigurationModule().getModule(), module)
+                    && set.equals(configurationSetOf(configuration.getProgramParameters()))
+                    && ParametersListUtil.parse(configuration.getProgramParameters()).contains(STUDIO_DEBUG_PROGRAM_PARAMETERS) == debug
+                    && Objects.equals(harnessSelection, HarnessOverrideService.explicitSelection(configuration.getVMParameters())))
+                return settings;
+        }
+        ApplicationConfigurationType type = ApplicationConfigurationType.getInstance();
+        RunnerAndConfigurationSettings settings = manager.createConfiguration(manager.suggestUniqueName(
+                "Ikasan: " + project.getName() + " — " + set.name() + (debug ? " (Debug)" : ""), type),
+                type.getConfigurationFactories()[0]);
+        ApplicationConfiguration configuration = (ApplicationConfiguration) settings.getConfiguration();
+        configuration.setMainClassName(MAIN_CLASS_NAME);
+        configuration.getConfigurationModule().setModule(module);
+        configuration.setWorkingDirectory(StudioProjectFiles.getApplicationBasePath(project));
+        configuration.setProgramParameters(parameters);
+        configuration.setVMParameters(HarnessOverrideService.withSelection(configuration.getVMParameters(), harnessSelection));
+        settings.storeInLocalWorkspace();
+        manager.addConfiguration(settings);
+        return settings;
+    }
+
+    static String configurationSetParameters(ConfigurationSet set, boolean debug) {
+        String locations = String.join(",", set.files().stream()
+                .map(path -> path.toUri().toASCIIString().replace(",", "%2C").replace(";", "%3B")).toList());
+        List<String> args = new ArrayList<>(List.of(CONFIGURATION_SET + set.name(), ADDITIONAL_LOCATIONS + locations));
+        if (debug) args.add(STUDIO_DEBUG_PROGRAM_PARAMETERS);
+        return ParametersListUtil.join(args);
+    }
+
+    static ConfigurationSet configurationSetOf(String parameters) {
+        if (parameters == null || !parameters.contains(CONFIGURATION_SET)) return null;
+        List<String> args = ParametersListUtil.parse(parameters);
+        String name = args.stream().filter(arg -> arg.startsWith(CONFIGURATION_SET))
+                .map(arg -> arg.substring(CONFIGURATION_SET.length())).findFirst().orElse("");
+        String locations = args.stream().filter(arg -> arg.startsWith(ADDITIONAL_LOCATIONS))
+                .map(arg -> arg.substring(ADDITIONAL_LOCATIONS.length())).findFirst().orElse("");
+        try {
+            return new ConfigurationSet(name, Arrays.stream(locations.split(","))
+                    .map(location -> Path.of(URI.create(location))).toList());
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
     }
 
     static String environmentParameters(String basePath, String environment, boolean debug) {

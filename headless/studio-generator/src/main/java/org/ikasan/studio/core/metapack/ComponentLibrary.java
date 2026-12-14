@@ -9,6 +9,7 @@ import org.ikasan.studio.core.StudioBuildRuntimeException;
 import org.ikasan.studio.core.diagnostics.StudioDiagnosticEvent;
 import org.ikasan.studio.core.metapack.loading.ComponentLibraryLoader;
 import org.ikasan.studio.core.metapack.loading.MetaPackResources;
+import org.ikasan.studio.core.metapack.loading.MetaPackArchive;
 import org.ikasan.studio.core.metapack.model.*;
 import org.ikasan.studio.core.metapack.validation.MetaPackValidator;
 import org.ikasan.studio.core.model.ikasan.instance.ComponentProperty;
@@ -32,6 +33,26 @@ public final class ComponentLibrary {
     /** Session-fixed source index. Pack selection belongs to each project; installed packs activate on restart. */
     private static final class Libraries {
         private static final Map<String, LibrarySnapshot> PACKAGED = loadPackagedLibraries();
+
+        private static void initialize() { /* Initialize the session index before entering inspection. */ }
+    }
+
+    private static final ThreadLocal<Map.Entry<String, LibrarySnapshot>> INSPECTED = new ThreadLocal<>();
+
+    /** Use retained resources and metadata only on the calling thread. */
+    public static <T> T inspectRevision(MetaPackArchive archive, MetaPackResources.Inspection<T> inspection)
+            throws Exception {
+        // Fix the active index before exposing the retained resources.
+        Libraries.initialize();
+        return MetaPackResources.inspect(archive, () -> {
+            Map.Entry<String, LibrarySnapshot> previous = INSPECTED.get();
+            INSPECTED.set(Map.entry(archive.id(), loadSnapshot(archive.id())));
+            try {
+                return inspection.run();
+            } finally {
+                if (previous == null) INSPECTED.remove(); else INSPECTED.set(previous);
+            }
+        });
     }
 
     private record LibrarySnapshot(Map<String, ComponentMeta> byKey,
@@ -53,6 +74,9 @@ public final class ComponentLibrary {
     }
 
     public static boolean versionNotContained(String ikasanMetaDataPackVersion) {
+        Map.Entry<String, LibrarySnapshot> inspected = INSPECTED.get();
+        if (inspected != null && inspected.getKey().equals(ikasanMetaDataPackVersion))
+            return inspected.getValue().validationError() != null;
         return !Libraries.PACKAGED.containsKey(ikasanMetaDataPackVersion)
                 || Libraries.PACKAGED.get(ikasanMetaDataPackVersion).validationError() != null;
     }
@@ -70,7 +94,9 @@ public final class ComponentLibrary {
     }
 
     private static LibrarySnapshot snapshot(String version) throws StudioBuildException {
-        LibrarySnapshot packaged = Libraries.PACKAGED.get(version);
+        Map.Entry<String, LibrarySnapshot> inspected = INSPECTED.get();
+        LibrarySnapshot packaged = inspected != null && inspected.getKey().equals(version)
+                ? inspected.getValue() : Libraries.PACKAGED.get(version);
         LibrarySnapshot selected = packaged != null ? packaged : loadSnapshot(version);
         if (selected.validationError() != null) {
             throw new StudioBuildException(selected.validationError());

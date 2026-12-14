@@ -109,6 +109,20 @@ launch configurations are retained. External files and environment variables ret
 Spring Boot precedence. Settings take effect on the next launch and do not reset
 persisted Ikasan configuration.
 
+To use separate deployment-style property files at startup, open **Configuration
+Sets…** from **Import Configuration…**. Name a set such as Dev or Integration,
+add files and arrange them in load order. When source review finds one matching
+reactor configuration, the editor starts with that base file. You can add other
+discovered files or browse for additional files. Keep direct references or copy
+the files into a Git-ignored directory under `config/local/`.
+
+Studio creates local IntelliJ Run and Debug configurations for the set. Select
+one in the IntelliJ run selector, then use that launcher or Studio's Module
+controls. Spring loads the listed files as additional locations after the
+generated defaults. Later files can override duplicate keys and placeholders can
+refer to values across files. Set names do not activate Spring profiles. Debug
+still activates Studio's debug profile.
+
 Only the selected destination text must pass properties validation. Duplicate keys, malformed
 escapes, multi-document input and `spring.profiles.*` / `spring.config.*` launch controls are
 rejected before writing. The original comparison may contain such controls: leave them out of

@@ -28,6 +28,7 @@ import org.ikasan.studio.core.io.ComponentIO;
 import java.nio.file.Files;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
 import org.ikasan.studio.core.project.PortableModuleBundle;
+import org.ikasan.studio.intellij.metapack.StudioMetaPackDirectoryProvider;
 import org.ikasan.studio.core.project.PortableModuleBundle.Bundle;
 import org.ikasan.studio.core.project.PortableModuleBundle.Identity;
 import org.ikasan.studio.core.project.PortableModuleBundle.Plan;
@@ -123,7 +124,8 @@ public final class PortableModuleActions {
             if (blank == null || !blank.isInitialised() || !blank.getFlows().isEmpty())
                 throw new IllegalStateException(msg("bundle.blankRequired"));
             Bundle bundle = background(project, "bundle.importTitle",
-                    () -> PortableModuleBundle.readBundle(Path.of(archive.getPath())));
+                    () -> PortableModuleBundle.readBundle(Path.of(archive.getPath()),
+                            new StudioMetaPackDirectoryProvider().directory()));
             if (!blank.getVersion().equals(bundle.pack())) throw new IllegalStateException(msg("bundle.packMismatch", bundle.pack()));
             IdentityDialog identity = new IdentityDialog(project, parent, bundle, Identity.of(blank));
             if (!identity.showAndGet()) return false;
@@ -134,7 +136,11 @@ public final class PortableModuleActions {
                 return candidate;
             });
             ImportDialogWrapper preview = new ImportDialogWrapper(project, parent) {
-                { setTitle(msg("bundle.previewTitle")); setOKButtonText(msg("bundle.importTitle")); init(); }
+                {
+                    setTitle(msg("bundle.previewTitle"));
+                    setOKButtonText(msg(bundle.upgrade() == null ? "bundle.importTitle" : "bundle.upgradeAction"));
+                    init();
+                }
                 @Override protected JComponent createStudioContent() {
                     JPanel panel = new JPanel(new BorderLayout(0, JBUI.scale(8)));
                     panel.add(new JBLabel(msg("bundle.previewWarning")), BorderLayout.NORTH);
@@ -185,6 +191,12 @@ public final class PortableModuleActions {
                     "Ikasan Studio module bundle import", restoreNavigation, restoreNavigation);
             StudioUIUtils.displayIdeaInfoMessage(project, msg("bundle.imported", snapshot));
             return true;
+        } catch (PortableModuleBundle.MissingRetainedRevisionException missing) {
+            if (!project.isDisposed()) {
+                reportFailure.accept(msg("bundle.missingRetainedRevision",
+                        missing.pack(), missing.requiredRevision(), missing.installedRevision()));
+            }
+            return false;
         } catch (Exception failure) {
             if (failure.getMessage() != null && failure.getMessage().contains("Automatic restoration was incomplete"))
                 context.blockModelPersistence(failure.getMessage());

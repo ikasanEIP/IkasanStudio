@@ -101,6 +101,49 @@ class SourceCheckoutIdentityTest {
         assertThat(analysis.dependencies()).extracting(d -> d.dependency().getArtifactId()).contains("parent-library").doesNotContain("wrong-library");
     }
 
+    @Test void reactorConfigurationIdentifiesSingleApplicationAndSuggestsOnlyAUniqueMatch() throws Exception {
+        destination("anvil-instrument");
+        module("jar", null);
+        write(source(), "pom.xml", "<project><modelVersion>4.0.0</modelVersion><artifactId>reactor</artifactId><packaging>pom</packaging></project>");
+        String config = "config/anvil-instrument.properties";
+        write(source(), config, "module.name=anvil-instrument\nuser.setting=123\n");
+
+        Analysis analysis = analyse();
+        assertThat(analysis.identity().status()).isEqualTo(SourceCheckoutIdentity.Status.MATCH);
+        assertThat(analysis.identity().candidate().directory()).isEqualTo("jar");
+        assertThat(analysis.suggestedProperties().source()).isEqualTo(config);
+        assertThat(analysis.files()).allMatch(file -> file.source().startsWith("jar/"));
+        assertThat(target().resolve("user")).doesNotExist();
+
+        write(source(), "config/anvil-production.properties", "module.name=anvil-instrument\n");
+        Analysis ambiguous = analyse();
+        assertThat(ambiguous.properties()).extracting(SourceModuleImport.PropertyFile::source)
+                .contains(config, "config/anvil-production.properties");
+        assertThat(ambiguous.suggestedProperties()).isNull();
+        assertThatThrownBy(() -> SourceModuleImport.apply(analysis, Set.of(), Set.of(), false))
+                .hasMessageContaining("changed since review");
+
+        Files.delete(source().resolve("config/anvil-production.properties"));
+        write(source(), config, "module.name=${MODULE_NAME}\n");
+        Analysis filenameOnly = analyse();
+        assertThat(filenameOnly.identity().status()).isEqualTo(SourceCheckoutIdentity.Status.UNVERIFIED);
+        assertThat(filenameOnly.suggestedProperties().source()).isEqualTo(config);
+    }
+
+    @Test void reactorConfigurationDoesNotVerifyAnUnidentifiedSibling() throws Exception {
+        destination("Orders");
+        module("first", null);
+        module("second", null);
+        write(source(), "config/orders.properties", "module.name=Orders\n");
+
+        Inspection inspection = SourceCheckoutIdentity.inspect(source(), target(), () -> { });
+        assertThat(inspection.automaticCandidate()).isNull();
+        Analysis selected = SourceModuleImport.analyse(source(), target(), "second", () -> { });
+        assertThat(selected.identity().status()).isEqualTo(SourceCheckoutIdentity.Status.UNVERIFIED);
+        assertThat(selected.files()).allMatch(file -> file.source().startsWith("second/"));
+        assertThat(selected.suggestedProperties().source()).isEqualTo("config/orders.properties");
+    }
+
     @Test void multiplePlausibleModulesRequireSelectionAndDoNotMergeSiblings() throws Exception {
         destination("Same"); module("one", "Same"); module("two", "Same");
         Inspection inspection = SourceCheckoutIdentity.inspect(source(), target(), () -> { });

@@ -12,6 +12,7 @@ import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.*;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
 import java.util.*;
 import java.util.ArrayList;
@@ -213,6 +214,66 @@ public final class MetaPackStore {
         }
     }
 
+    public record RetainedRevision(String revision, String sha256, FileTime retainedAt) { }
+    private record DeletedRevision(String revision, String sha256) { }
+
+    public static List<RetainedRevision> retainedRevisions(Path directory, String id) throws Exception {
+        List<RetainedRevision> revisions = new ArrayList<>();
+        for (Path file : history(directory, id)) {
+            MetaPackManifest manifest = manifest(file);
+            String hash = sha256(file);
+            if (!id.equals(manifest.id()) || !file.getFileName().toString().equals(hash + ".jar"))
+                throw new IOException("Retained meta-pack failed integrity verification: " + file.getFileName());
+            revisions.add(new RetainedRevision(manifest.packVersion(), hash, Files.getLastModifiedTime(file)));
+        }
+        return revisions.stream().sorted(Comparator.comparing(RetainedRevision::retainedAt).reversed()
+                .thenComparing(RetainedRevision::revision)).toList();
+    }
+
+    /** Delete only a reviewed history artifact and retain its digest to prevent revision reuse. */
+    public static void removeRetainedRevision(Path directory, String id, RetainedRevision reviewed,
+                                               String activeRevision) throws Exception {
+        locked(directory, () -> {
+            if (Files.exists(plan(directory, id))) throw new IOException("Cancel or apply the pending change before removing retained revisions.");
+            Path current = directory.resolve(id + ".jar");
+            if (Objects.equals(activeRevision, reviewed.revision())
+                    || (Files.exists(current) && Objects.equals(manifest(current).packVersion(), reviewed.revision())))
+                throw new IOException("The active or installed revision cannot be removed from history.");
+            if (!reviewed.sha256().matches("[0-9a-f]{64}")) throw new IOException("Invalid retained revision digest.");
+            Path folder = directory.resolve(".history").resolve(id);
+            if (Files.isSymbolicLink(folder) || Files.isSymbolicLink(folder.getParent()))
+                throw new IOException("Retained meta-pack history must not be a symbolic link.");
+            Path file = folder.resolve(reviewed.sha256() + ".jar");
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || !sha256(file).equals(reviewed.sha256()))
+                throw new IOException("The retained revision changed after review. Refresh the history and try again.");
+            MetaPackManifest manifest = manifest(file);
+            if (!id.equals(manifest.id()) || !Objects.equals(manifest.packVersion(), reviewed.revision()))
+                throw new IOException("The retained revision changed after review. Refresh the history and try again.");
+            Path receipt = folder.resolve(reviewed.sha256() + ".deleted.json");
+            Path temporary = Files.createTempFile(folder, ".deleted-", ".tmp");
+            try {
+                Files.writeString(temporary, JSON.writeValueAsString(new DeletedRevision(reviewed.revision(), reviewed.sha256())));
+                Files.move(temporary, receipt, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                Files.delete(file);
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
+            return null;
+        });
+    }
+
+    /** Find a retained revision without scheduling its activation. */
+    public static MetaPackArchive retainedRevision(Path directory, String id, String revision) throws Exception {
+        for (Path file : history(directory, id)) {
+            MetaPackManifest manifest = manifest(file);
+            if (!id.equals(manifest.id()) || !revision.equals(manifest.packVersion())) continue;
+            if (!file.getFileName().toString().equals(sha256(file) + ".jar"))
+                throw new IOException("Retained meta-pack " + id + " revision " + revision + " failed integrity verification");
+            return MetaPackArchive.open(file);
+        }
+        return null;
+    }
+
     /** Called once before session discovery. Failure leaves the plan and original/backup available for recovery. */
     static Map<String, String> activatePending(Path directory) {
         LinkedHashMap<String,String> problems = new LinkedHashMap<>();
@@ -273,6 +334,15 @@ public final class MetaPackStore {
         for (Path historic : history(directory, candidate.id())) {
             if (Objects.equals(manifest(historic).packVersion(), candidate.packVersion()) && !sha256(historic).equals(hash))
                 throw new RevisionConflictException(candidate.id(), candidate.packVersion(), RevisionConflictException.Kind.HISTORY);
+        }
+        Path folder = directory.resolve(".history").resolve(candidate.id());
+        if (!Files.exists(folder)) return;
+        try (Stream<Path> files = Files.list(folder)) {
+            for (Path file : files.filter(path -> path.getFileName().toString().endsWith(".deleted.json")).toList()) {
+                DeletedRevision deleted = JSON.readValue(Files.readString(file), DeletedRevision.class);
+                if (Objects.equals(deleted.revision(), candidate.packVersion()) && !deleted.sha256().equals(hash))
+                    throw new RevisionConflictException(candidate.id(), candidate.packVersion(), RevisionConflictException.Kind.HISTORY);
+            }
         }
     }
 

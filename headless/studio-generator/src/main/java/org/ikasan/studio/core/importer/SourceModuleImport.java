@@ -47,6 +47,7 @@ import org.apache.maven.model.Exclusion;
 import org.apache.maven.model.Model;
 import org.apache.maven.model.io.xpp3.MavenXpp3Reader;
 import org.apache.maven.model.io.xpp3.MavenXpp3Writer;
+import org.ikasan.studio.core.configuration.EnvironmentProperties;
 import org.ikasan.studio.core.generator.DebugTransitionComponentTemplate;
 import org.ikasan.studio.core.generator.DeepCopyUtilTemplate;
 import org.ikasan.studio.core.generator.ProjectArtifactRenderer;
@@ -98,12 +99,28 @@ public final class SourceModuleImport {
     }
     public enum ReviewKind { BEAN, SOURCE, RESOURCE, WIRING, DEPENDENCY, SUPPORT_COMPARE, SUPPORT_REPAIR, SCAN }
     public record ReviewAction(ReviewKind kind, String subject, List<String> evidence) { }
-    public record PropertyFile(String source, String text, String environment) { }
+    public record PropertyFile(String source, String text, String environment, String moduleName) {
+        public PropertyFile(String source, String text, String environment) {
+            this(source, text, environment, null);
+        }
+    }
     public record DependencyChoice(String id, Dependency dependency, boolean importable, String reason) { }
     public record Analysis(Path sourceRoot, Path destinationRoot, List<FileChoice> files,
                            List<BeanRequirement> beans, List<PropertyFile> properties,
                            List<DependencyChoice> dependencies, List<String> notes, String originalPom, Map<String, String> generatedInputs,
                            List<ManagedFile> managedFiles, Map<String, String> supportInputs, SourceCheckoutIdentity.Check identity) {
+        public PropertyFile suggestedProperties() {
+            String expected = identity.expected();
+            if (!SourceCheckoutIdentity.literal(expected)) return null;
+            List<PropertyFile> reactor = properties.stream()
+                    .filter(file -> SourceCheckoutIdentity.reactorProperties(file.source())).toList();
+            List<PropertyFile> exact = reactor.stream().filter(file -> expected.equals(file.moduleName())).toList();
+            if (!exact.isEmpty()) return exact.size() == 1 ? exact.get(0) : null;
+            List<PropertyFile> named = reactor.stream()
+                    .filter(file -> !SourceCheckoutIdentity.literal(file.moduleName())
+                            && Path.of(file.source()).getFileName().toString().equals(expected + ".properties")).toList();
+            return named.size() == 1 ? named.get(0) : null;
+        }
     }
 
     /** Normal and explicitly customisable support sources share the same protected import path. */
@@ -182,8 +199,17 @@ public final class SourceModuleImport {
             } else if (relative.endsWith(".properties") && (relative.startsWith("config/") || relative.contains("/config/")
                     || relative.startsWith("src/main/resources/") || relative.contains("/src/main/resources/"))) {
                 String name = file.getFileName().toString();
-                properties.add(new PropertyFile(relative, new String(read(file), StandardCharsets.ISO_8859_1),
-                        name.startsWith("application-") ? name.substring(12, name.length() - 11) : ""));
+                String text = new String(read(file), StandardCharsets.ISO_8859_1);
+                String moduleName = null;
+                if (SourceCheckoutIdentity.reactorProperties(relative)) {
+                    try {
+                        moduleName = EnvironmentProperties.parse(text).getProperty("module.name");
+                    } catch (IOException invalid) {
+                        // Keep the file available for explicit review.
+                    }
+                }
+                properties.add(new PropertyFile(relative, text,
+                        name.startsWith("application-") ? name.substring(12, name.length() - 11) : "", moduleName));
             } else if (file.getFileName().toString().equals("pom.xml")) poms.add(file);
         }
         ambiguous.forEach(name -> { classes.remove(name); notes.add("Ambiguous class in multiple source modules; no automatic match: " + name); });

@@ -8,6 +8,10 @@ import org.ikasan.studio.core.model.ikasan.instance.FlowElement;
 import java.nio.charset.StandardCharsets;
 import org.ikasan.studio.core.generator.ProjectArtifactRenderer;
 import org.ikasan.studio.core.io.ComponentIO;
+import org.ikasan.studio.core.metapack.ComponentLibrary;
+import org.ikasan.studio.core.metapack.loading.MetaPackArchive;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import org.ikasan.studio.core.model.ikasan.instance.Flow;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
 import org.ikasan.studio.core.project.MavenProjectBootstrap;
@@ -88,6 +92,64 @@ class PortableModuleBundleTest {
         assertThat(ModelTemplate.create(imported)).isEqualTo(ModelTemplate.create(plan.module()));
         assertThatThrownBy(() -> PortableModuleBundle.prepare(target, bundle, Identity.of(imported)))
                 .hasMessageContaining("blank");
+    }
+
+    @Test
+    void reviewsAndImportsAgainstTheActiveRevisionWithoutChangingTheActiveLibrary() throws Exception {
+        String pack = "V3.3.9";
+        String installed = ComponentLibrary.getMetaPackManifest(pack).packVersion();
+        String retainedRevision = "0.0.1-previous";
+        Path bundled = Path.of("src/main/resources/studio/metapack", pack);
+        Path retained = root.resolve("retained.jar");
+        try (ZipOutputStream jar = new ZipOutputStream(Files.newOutputStream(retained));
+             java.util.stream.Stream<Path> resources = Files.walk(bundled)) {
+            for (Path resource : resources.filter(Files::isRegularFile).toList()) {
+                String name = bundled.relativize(resource).toString().replace('\\', '/');
+                jar.putNextEntry(new ZipEntry("studio/metapack/" + pack + "/" + name));
+                byte[] bytes = Files.readAllBytes(resource);
+                if (name.equals("metapack.json")) {
+                    bytes = new String(bytes, StandardCharsets.UTF_8).replace(installed, retainedRevision)
+                            .getBytes(StandardCharsets.UTF_8);
+                }
+                jar.write(bytes);
+                jar.closeEntry();
+            }
+        }
+        Path packDirectory = root.resolve("packs");
+        Path history = Files.createDirectories(packDirectory.resolve(".history").resolve(pack));
+        String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(retained)));
+        Path retainedJar = Files.move(retained, history.resolve(hash + ".jar"));
+
+        Path source = project("source", pack);
+        Path target = project("destination", pack);
+        Path targetModel = target.resolve("jar").resolve(ProjectArtifactRenderer.MODEL);
+        String blank = Files.readString(targetModel);
+        Module original = TestFixtures.getMyFirstModuleIkasanModule(pack,
+                new ArrayList<>(List.of(TestFixtures.getEventGeneratingConsumerCustomConverterDevNullProducerFlow(pack))));
+        Path archive = ComponentLibrary.inspectRevision(MetaPackArchive.open(retainedJar), () -> {
+            assertThat(ComponentLibrary.getMetaPackManifest(pack).packVersion()).isEqualTo(retainedRevision);
+            return PortableModuleBundle.export(source, original, root, () -> {});
+        });
+
+        assertThatThrownBy(() -> PortableModuleBundle.readBundle(archive)).hasMessageContaining(retainedRevision);
+        assertThatThrownBy(() -> PortableModuleBundle.readBundle(archive, root.resolve("empty")))
+                .isInstanceOfSatisfying(PortableModuleBundle.MissingRetainedRevisionException.class, missing -> {
+                    assertThat(missing.pack()).isEqualTo(pack);
+                    assertThat(missing.requiredRevision()).isEqualTo(retainedRevision);
+                    assertThat(missing.installedRevision()).isEqualTo(installed);
+                });
+        Bundle bundle = PortableModuleBundle.readBundle(archive, packDirectory);
+        assertThat(bundle.upgrade().previous()).isEqualTo(retainedRevision);
+        assertThat(bundle.upgrade().installed()).isEqualTo(installed);
+        assertThat(bundle.upgrade().changedGeneratedFiles()).contains(ProjectArtifactRenderer.MODEL);
+        assertThat(ComponentLibrary.getMetaPackManifest(pack).packVersion()).isEqualTo(installed);
+        Plan plan = PortableModuleBundle.prepare(target, bundle, bundle.identity());
+        assertThat(plan.report()).contains(retainedRevision, installed, ProjectArtifactRenderer.MODEL);
+        assertThat(Files.readString(targetModel)).isEqualTo(blank);
+        PortableModuleBundle.apply(target, plan);
+        String imported = Files.readString(targetModel);
+        assertThat(imported).contains(installed).doesNotContain(retainedRevision);
+        assertThat(ComponentIO.validatePersistedModuleJson(imported, "imported", false).getFlows()).hasSize(1);
     }
 
     @Test

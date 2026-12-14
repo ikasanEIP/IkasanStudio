@@ -14,6 +14,9 @@ import com.intellij.util.ui.JBUI;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.nio.file.Path;
+import java.text.DateFormat;
+import java.util.Date;
+import java.util.Objects;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -26,6 +29,7 @@ import org.ikasan.studio.core.metapack.ComponentLibrary;
 import org.ikasan.studio.core.metapack.loading.MetaPackInstaller;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.Candidate;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.Entry;
+import org.ikasan.studio.core.metapack.loading.MetaPackStore.RetainedRevision;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.RevisionConflictException;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore;
 import org.ikasan.studio.core.metapack.model.MetaPackManifest;
@@ -48,6 +52,7 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
     private final JButton update = button("metaPack.Update", this::chooseUpdate);
     private final JButton remove = button("metaPack.Remove", this::remove);
     private final JButton restore = button("metaPack.Restore", this::restore);
+    private final JButton history = button("metaPack.History", this::showHistory);
     private final JButton cancelPending = button("metaPack.CancelPending", this::cancelPending);
     private final Action restartAction = new AbstractAction(StudioBundle.message("metaPack.RestartNow")) {
         @Override public void actionPerformed(ActionEvent event) {
@@ -88,6 +93,7 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
         header.add(note, BorderLayout.NORTH);
         JPanel newPackActions = new JPanel(new FlowLayout(FlowLayout.LEADING));
         newPackActions.add(install);
+        newPackActions.add(history);
         header.add(newPackActions, BorderLayout.CENTER);
         panel.add(header, BorderLayout.NORTH);
         JBScrollPane scroll = new JBScrollPane(packs); scroll.setPreferredSize(JBUI.size(640, 240));
@@ -151,6 +157,7 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
         boolean usable = selected != null && selected.problem() == null;
         boolean pending = usable && selected.pending() != null;
         update.setEnabled(usable && !pending); remove.setEnabled(usable && !pending);
+        history.setEnabled(usable);
         restore.setEnabled(usable && (!pending || "removed".equals(selected.pending())));
         cancelPending.setEnabled(selected != null && selected.pending() != null && !"removed".equals(selected.pending()));
         boolean restartSupported = ApplicationManager.getApplication().isRestartCapable();
@@ -219,6 +226,84 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
             reload();
         });
     }
+    private void showHistory() {
+        Entry selected = packs.getSelectedValue();
+        if (selected == null) return;
+        perform(() -> {
+            String active = MetaPackUiTasks.run(project, StudioBundle.message("metaPack.Loading"),
+                    () -> activePacks.contains(selected.id())
+                            ? ComponentLibrary.getMetaPackManifest(selected.id()).packVersion() : null);
+            DefaultListModel<RetainedRevision> revisions = new DefaultListModel<>();
+            loadHistory(selected.id(), revisions);
+            JBList<RetainedRevision> list = new JBList<>(revisions);
+            list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+            list.getEmptyText().setText(StudioBundle.message("metaPack.NoHistory"));
+            list.getAccessibleContext().setAccessibleName(StudioBundle.message("metaPack.History"));
+            DateFormat dates = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT);
+            DefaultListCellRenderer renderer = new DefaultListCellRenderer();
+            list.setCellRenderer((owner, revision, index, selectedRow, focus) ->
+                    renderer.getListCellRendererComponent(owner, StudioBundle.message("metaPack.HistoryRow",
+                            revision.revision(), dates.format(new Date(revision.retainedAt().toMillis()))),
+                            index, selectedRow, focus));
+            boolean pending = selected.pending() != null && !"removed".equals(selected.pending());
+            StudioDialogWrapper dialog = new StudioDialogWrapper(project, false) {
+                {
+                    setTitle(StudioBundle.message("metaPack.HistoryTitle", selected.id()));
+                    setOKButtonText(StudioBundle.message("metaPack.Close"));
+                    init();
+                }
+                @Override protected Action @NotNull [] createActions() { return new Action[]{getOKAction()}; }
+
+                @Override protected JComponent createStudioContent() {
+                    JPanel panel = new JPanel(new BorderLayout(0, JBUI.scale(8)));
+                    JPanel status = new JPanel(new GridLayout(0, 1));
+                    status.add(new JBLabel(StudioBundle.message("metaPack.HistoryActive",
+                            active == null ? StudioBundle.message("metaPack.HistoryNone") : active)));
+                    if (pending) status.add(new JBLabel(StudioBundle.message("metaPack.Pending." + selected.pending())));
+                    panel.add(status, BorderLayout.NORTH);
+                    JBScrollPane scroll = new JBScrollPane(list);
+                    scroll.setPreferredSize(JBUI.size(460, 200));
+                    panel.add(scroll, BorderLayout.CENTER);
+                    JButton forget = button("metaPack.HistoryRemove", () -> removeHistoryRevision(
+                            panel, selected.id(), active, list.getSelectedValue(), revisions));
+                    forget.setEnabled(false);
+                    list.addListSelectionListener(event -> {
+                        RetainedRevision revision = list.getSelectedValue();
+                        forget.setEnabled(!pending && revision != null && !Objects.equals(active, revision.revision())
+                                && ("removed".equals(selected.pending()) || !selected.revision().equals(revision.revision())));
+                    });
+                    JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING));
+                    actions.add(forget);
+                    panel.add(actions, BorderLayout.SOUTH);
+                    return panel;
+                }
+            };
+            dialog.show();
+            reload();
+        });
+    }
+
+    private void loadHistory(String id, DefaultListModel<RetainedRevision> revisions) throws Exception {
+        List<RetainedRevision> retained = MetaPackUiTasks.run(project, StudioBundle.message("metaPack.Loading"),
+                () -> MetaPackStore.retainedRevisions(directory, id));
+        revisions.clear();
+        retained.forEach(revisions::addElement);
+    }
+
+    private void removeHistoryRevision(Component parent, String id, String active, RetainedRevision revision,
+                                       DefaultListModel<RetainedRevision> revisions) {
+        if (revision == null || project.isDisposed()) return;
+        if (Messages.showYesNoDialog(parent, StudioBundle.message("metaPack.HistoryConfirmRemove", id, revision.revision()),
+                StudioBundle.message("metaPack.HistoryRemove"), Messages.getWarningIcon()) != Messages.YES) return;
+        perform(() -> {
+            MetaPackUiTasks.run(project, StudioBundle.message("metaPack.Progress"), () -> {
+                MetaPackStore.removeRetainedRevision(directory, id, revision, active);
+                return null;
+            });
+            revisions.removeElement(revision);
+        });
+    }
+
     private record Previous(String label, Path file) { @Override public @NotNull String toString() { return label; } }
     private void restore() {
         Entry selected = packs.getSelectedValue();

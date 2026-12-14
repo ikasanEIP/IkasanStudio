@@ -2,6 +2,11 @@ package org.ikasan.studio.core.project;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import org.apache.maven.model.Dependency;
+import org.ikasan.studio.core.metapack.ComponentLibrary;
+import org.ikasan.studio.core.metapack.MetaPackRevisionLock;
+import org.ikasan.studio.core.metapack.loading.MetaPackArchive;
+import org.ikasan.studio.core.metapack.loading.MetaPackStore;
+import org.ikasan.studio.core.metapack.model.MetaPackManifest;
 import org.apache.maven.model.Model;
 import org.apache.maven.model.Parent;
 import org.apache.maven.model.io.xpp3.MavenXpp3Reader;
@@ -41,15 +46,40 @@ public final class PortableModuleBundle {
         }
     }
 
+    public static final class MissingRetainedRevisionException extends IOException {
+        private final String pack;
+        private final String requiredRevision;
+        private final String installedRevision;
+
+        private MissingRetainedRevisionException(String pack, String requiredRevision, String installedRevision) {
+            super("Bundle requires " + pack + " revision " + requiredRevision + ", but the active revision is "
+                    + installedRevision + ". The required revision was not found in Manage Meta-Packs history.");
+            this.pack = pack;
+            this.requiredRevision = requiredRevision;
+            this.installedRevision = installedRevision;
+        }
+
+        public String pack() { return pack; }
+        public String requiredRevision() { return requiredRevision; }
+        public String installedRevision() { return installedRevision; }
+    }
+
+    public record RevisionUpgrade(String previous, String installed, List<String> changedGeneratedFiles) {
+        public RevisionUpgrade { changedGeneratedFiles = List.copyOf(changedGeneratedFiles); }
+    }
+
     public static final class Bundle {
         private final Map<String, byte[]> files;
         private final String modelJson;
         private final Module module;
         private final boolean canChangePackage;
-        private Bundle(Map<String, byte[]> files, String modelJson, Module module) {
+        private final RevisionUpgrade upgrade;
+        private Bundle(Map<String, byte[]> files, String modelJson, Module module, RevisionUpgrade upgrade) {
             this.files = Map.copyOf(files); this.modelJson = modelJson; this.module = module;
             this.canChangePackage = calculatePackageChange();
+            this.upgrade = upgrade;
         }
+        public RevisionUpgrade upgrade() { return upgrade; }
         public Identity identity() { return Identity.of(module); }
         public String pack() { return module.getVersion(); }
         public int flowCount() { return module.getFlows().size(); }
@@ -127,6 +157,10 @@ public final class PortableModuleBundle {
     }
 
     public static Bundle readBundle(Path archive) throws Exception {
+        return readBundle(archive, null);
+    }
+
+    public static Bundle readBundle(Path archive, Path packDirectory) throws Exception {
         Map<String, byte[]> entries = new LinkedHashMap<>();
         Set<String> names = new HashSet<>();
         long total = 0;
@@ -149,13 +183,50 @@ public final class PortableModuleBundle {
         if (entries.keySet().stream().anyMatch(path -> path.startsWith("user-flow-tests/src/"))
                 && !entries.containsKey("user-flow-tests/pom.xml")) throw new IOException("Missing flow-test Maven POM.");
         String json = text(entries.get(MODEL));
+        JsonNode studio = StudioJson.newObjectMapper().readTree(json).path("studio");
+        if (!manifest.path("metaPackRevision").equals(studio.path("metaPackRevision")))
+            throw new IOException("Bundle manifest does not match the model.");
+        if (packDirectory != null && studio.path("metaPack").isTextual() && studio.path("metaPackRevision").isTextual()) {
+            String pack = studio.path("metaPack").asText();
+            String previous = studio.path("metaPackRevision").asText();
+            if (!manifest.path("metaPack").asText().equals(pack))
+                throw new IOException("Bundle manifest does not match the model.");
+            MetaPackManifest active = ComponentLibrary.getMetaPackManifest(pack);
+            if (active.packVersion() != null && !previous.equals(active.packVersion())) {
+                MetaPackArchive retained = MetaPackStore.retainedRevision(packDirectory, pack, previous);
+                if (retained != null) return reviewUpgrade(entries, json, manifest, active, retained);
+                throw new MissingRetainedRevisionException(pack, previous, active.packVersion());
+            }
+        }
+        return new Bundle(entries, json, validateBundleModel(json, manifest), null);
+    }
+
+    private static Module validateBundleModel(String json, JsonNode manifest) throws Exception {
         Module module = ComponentIO.validatePersistedModuleJson(json, "portable module", false);
         if (!module.isInitialised() || !manifest.path("moduleName").asText().equals(module.getIdentity())
                 || !manifest.path("metaPack").asText().equals(module.getVersion())
-                || manifest.path("flowCount").asInt(-1) != module.getFlows().size()
-                || !manifest.path("metaPackRevision").equals(StudioJson.newObjectMapper().readTree(json).path("studio").path("metaPackRevision")))
+                || manifest.path("flowCount").asInt(-1) != module.getFlows().size())
             throw new IOException("Bundle manifest does not match the model.");
-        return new Bundle(entries, json, module);
+        return module;
+    }
+
+    private static Bundle reviewUpgrade(Map<String, byte[]> entries, String json, JsonNode manifest,
+                                        MetaPackManifest active, MetaPackArchive retained) throws Exception {
+        String pom = text(entries.get(APPLICATION_POM));
+        Map<String, String> before = ComponentLibrary.inspectRevision(retained, () -> {
+            MetaPackManifest original = ComponentLibrary.getMetaPackManifest(retained.id());
+            if (!Objects.equals(original.ikasanVersion(), active.ikasanVersion())
+                    || !Objects.equals(original.javaVersion(), active.javaVersion()))
+                throw new IOException("Bundle revision upgrades require the same Ikasan runtime and Java version.");
+            return ProjectArtifactRenderer.render(validateBundleModel(json, manifest), pom);
+        });
+        MetaPackRevisionLock.Plan revision = MetaPackRevisionLock.preview(json);
+        Module upgraded = validateBundleModel(revision.targetJson(), manifest);
+        Map<String, String> after = ProjectArtifactRenderer.render(upgraded, pom);
+        List<String> changed = Stream.concat(before.keySet().stream(), after.keySet().stream())
+                .distinct().filter(path -> !Objects.equals(before.get(path), after.get(path))).sorted().toList();
+        return new Bundle(entries, revision.targetJson(), upgraded,
+                new RevisionUpgrade(revision.previousRevision(), revision.availableRevision(), changed));
     }
 
     public static Plan prepare(Path workspace, Bundle bundle, Identity identity) throws Exception {
@@ -266,7 +337,12 @@ public final class PortableModuleBundle {
             changes.add(change);
         }
         String report = "Import " + bundle.identity().name() + " as " + identity.name() + "\n"
-                + "Meta-pack: " + bundle.pack() + "\nFlows: " + bundle.flowCount()
+                + "Meta-pack: " + bundle.pack()
+                + (bundle.upgrade() == null ? "" : "\nRevision upgrade: " + bundle.upgrade().previous()
+                        + " → " + bundle.upgrade().installed()
+                        + "\nGenerated files that differ between revisions:\n"
+                        + String.join("\n", bundle.upgrade().changedGeneratedFiles()) + "\n")
+                + "\nFlows: " + bundle.flowCount()
                 + "\nApplication package: " + identity.applicationPackage()
                 + "\nHTTP / H2 ports: " + identity.http() + " / " + identity.h2() + " / " + identity.h2Web()
                 + "\nUser Java packages are retained. Existing unrelated starter files are preserved."

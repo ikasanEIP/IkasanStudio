@@ -48,6 +48,20 @@ public class ImportEnvironmentPropertiesDialogHeavyTest extends HeavyPlatformTes
         } finally { dialog.close(DialogWrapper.CANCEL_EXIT_CODE); }
     }
 
+    public void testSuggestedReactorPropertiesAreLoadedWithoutStagingAWrite() throws Exception {
+        PropertyFile other = new PropertyFile("config/other.properties", "custom.other=1", "");
+        PropertyFile suggested = new PropertyFile("config/orders.properties", "module.name=Orders\ncustom.setting=value", "");
+        ImportEnvironmentPropertiesDialog dialog = new ImportEnvironmentPropertiesDialog(
+                getProject(), List.of(other, suggested), suggested);
+        try {
+            assertEquals(suggested.text(), contents(dialog).getText());
+            assertEquals(suggested.source(), table(dialog).getValueAt(0, 0));
+            assertNull(field(dialog, "pending"));
+        } finally {
+            dialog.close(DialogWrapper.CANCEL_EXIT_CODE);
+        }
+    }
+
     public void testCopyRevertAndInputEditsRequireFreshExplicitSelectionAndCancelWritesNothing() throws Exception {
         Path root = Files.createTempDirectory("studio-properties-copy");
         Path target = root.resolve(EnvironmentProperties.USER_CONFIGURATION);

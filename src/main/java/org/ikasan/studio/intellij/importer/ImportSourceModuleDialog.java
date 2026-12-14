@@ -681,11 +681,14 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
         if (savedReport == null) return;
         StudioProjectFiles.refreshConfigurationDirectory(project);
         boolean importProperties = properties.isSelected();
-        List<PropertyFile> discovered = analysis.properties(); close(OK_EXIT_CODE);
+        List<PropertyFile> discovered = analysis.properties();
+        PropertyFile suggested = analysis.suggestedProperties();
+        Path checkout = analysis.sourceRoot();
+        close(OK_EXIT_CODE);
         ApplicationManager.getApplication().invokeLater(() -> {
             if (project.isDisposed()) return;
             Messages.showInfoMessage(project, StudioBundle.message("sourceImport.complete", savedReport.toString()), StudioBundle.message("sourceImport.title"));
-            if (importProperties) new ImportEnvironmentPropertiesDialog(project, discovered).show();
+            if (importProperties) new ImportEnvironmentPropertiesDialog(project, discovered, suggested, checkout).show();
         }, ModalityState.nonModal());
     }
 

@@ -182,7 +182,12 @@ without scanning unrelated original application configuration.
 
 After transferring selected files, **Continue to configuration import** offers the discovered
 `application.properties`, profile-specific files and other properties in resources or
-`config/`. Choose a discovered file, choose **Use Selected Discovered File**, adapt its settings for
+`config/`, including deployment properties at the reactor root when Java lives in a
+child module. Studio preloads a single reactor configuration with a matching literal
+`module.name`. An exact filename can also suggest a file when identity is unverified.
+If multiple files match, choose one explicitly. Root-level properties can verify a
+single-application checkout when their module-name evidence is unambiguous.
+Choose **Use Selected Discovered File** to load a different file, adapt its settings for
 local development, then use **Copy all** or double-click the file row and choose **Save preview**. Import only the relevant settings. Refer to
 [local configuration import](ProjectFilesAndRecovery.md#import-local-configuration)
 for local storage, precedence and Run/Debug configurations.

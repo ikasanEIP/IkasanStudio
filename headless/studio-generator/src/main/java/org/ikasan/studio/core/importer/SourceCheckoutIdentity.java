@@ -56,6 +56,7 @@ public final class SourceCheckoutIdentity {
         public boolean includes(Candidate candidate, Path path) {
             String owner = owner(sourceRoot, path, pomDirectories);
             if (candidate.ownedPomDirectories().contains(owner)) return true;
+            if (reactorProperties(SourceModuleImport.relative(sourceRoot, path))) return true;
             if (!path.getFileName().toString().equals("pom.xml")) return false;
             for (String child : candidate.ownedPomDirectories()) {
                 Set<String> seen = new HashSet<>();
@@ -147,6 +148,13 @@ public final class SourceCheckoutIdentity {
                 evidence.addAll(declarations.getOrDefault(directory, List.of()));
                 unknown |= uncertain.contains(directory);
             }
+            // Root deployment properties can identify a single application, but cannot
+            // establish which child owns the configuration in a multi-application reactor.
+            if (groups.size() == 1 && !group.getValue().contains("")) {
+                evidence.addAll(declarations.getOrDefault("", List.of()).stream()
+                        .filter(declaration -> reactorProperties(declaration.file())).toList());
+                unknown |= uncertain.contains("");
+            }
             candidates.add(new Candidate(group.getKey(), Objects.toString(artifacts.get(group.getKey()), ""),
                     List.copyOf(group.getValue()), List.copyOf(evidence), unknown));
         }
@@ -182,6 +190,10 @@ public final class SourceCheckoutIdentity {
     private static List<Input> sorted(List<Input> inputs) {
         return inputs.stream().distinct().sorted(Comparator.comparing(Input::file)).toList();
     }
+    static boolean reactorProperties(String path) {
+        return path.startsWith("config/") && path.endsWith(".properties");
+    }
+
     private static boolean propertiesLocation(String path) {
         return path.startsWith("config/") || path.contains("/config/")
                 || path.startsWith("src/main/resources/") || path.contains("/src/main/resources/");
@@ -191,7 +203,7 @@ public final class SourceCheckoutIdentity {
         return directories.stream().filter(d -> d.isEmpty() || path.startsWith(d + "/"))
                 .max(Comparator.comparingInt(String::length)).orElse("");
     }
-    private static boolean literal(String value) {
+    static boolean literal(String value) {
         if (value == null || value.isBlank() || value.contains("${") || value.contains("#{")) return false;
         int first = value.indexOf('@');
         return first < 0 || value.indexOf('@', first + 1) < 0;

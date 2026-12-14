@@ -5,6 +5,9 @@ import com.intellij.execution.configurations.JavaRunConfigurationModule;
 import com.intellij.openapi.module.Module;
 import com.intellij.util.execution.ParametersListUtil;
 import org.junit.jupiter.api.Test;
+import java.nio.file.Path;
+import java.util.List;
+import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService.ConfigurationSet;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -25,6 +28,19 @@ class IkasanRunConfigurationServiceTest {
         assertThat(IkasanRunConfigurationService.environmentOf(
                 IkasanRunConfigurationService.environmentParameters("/tmp/project", "", true))).isEmpty();
         assertThat(IkasanRunConfigurationService.environmentOf(IkasanRunConfigurationService.STUDIO_DEBUG_PROGRAM_PARAMETERS)).isNull();
+    }
+
+    @Test
+    void configurationSetRoundTripsOrderedFileUrisAndDoesNotActivateItsNameAsAProfile() {
+        List<Path> files = List.of(Path.of("folder with spaces", "base,common.properties").toAbsolutePath(),
+                Path.of("local", "values;int.properties").toAbsolutePath());
+        ConfigurationSet set = new ConfigurationSet("Integration Environment", files);
+        String run = IkasanRunConfigurationService.configurationSetParameters(set, false);
+        String debug = IkasanRunConfigurationService.configurationSetParameters(set, true);
+        assertThat(IkasanRunConfigurationService.configurationSetOf(run)).isEqualTo(set);
+        assertThat(IkasanRunConfigurationService.configurationSetOf(debug)).isEqualTo(set);
+        assertThat(ParametersListUtil.parse(run)).noneMatch(arg -> arg.startsWith("--spring.profiles.active="));
+        assertThat(ParametersListUtil.parse(debug)).contains(IkasanRunConfigurationService.STUDIO_DEBUG_PROGRAM_PARAMETERS);
     }
 
     @Test

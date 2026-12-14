@@ -5,8 +5,35 @@ import com.intellij.execution.RunnerAndConfigurationSettings;
 import com.intellij.execution.application.ApplicationConfiguration;
 import com.intellij.testFramework.HeavyPlatformTestCase;
 import java.util.List;
+import java.util.Set;
+import java.nio.file.Path;
+import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService.ConfigurationSet;
 
 public class EnvironmentRunConfigurationHeavyTest extends HeavyPlatformTestCase {
+    public void testConfigurationSetsHaveSeparateLocalRunAndDebugLaunchers() {
+        IkasanRunConfigurationService service = getProject().getService(IkasanRunConfigurationService.class);
+        Path root = Path.of(getProject().getBasePath());
+        ConfigurationSet dev = new ConfigurationSet("Dev", List.of(root.resolve("base.properties"), root.resolve("dev.properties")));
+        ConfigurationSet integration = new ConfigurationSet("Integration",
+                List.of(root.resolve("base.properties"), root.resolve("int.properties")));
+        RunnerAndConfigurationSettings run = service.findOrCreateConfigurationSet(myModule, false, dev, Set.of());
+        RunnerAndConfigurationSettings debug = service.findOrCreateConfigurationSet(myModule, true, dev, Set.of());
+        RunnerAndConfigurationSettings other = service.findOrCreateConfigurationSet(myModule, false, integration, Set.of());
+        try {
+            assertNotSame(run, debug);
+            assertNotSame(run, other);
+            assertSame(run, service.findOrCreateConfigurationSet(myModule, false, dev, Set.of()));
+            assertSame(debug, service.findOrCreateConfigurationSet(myModule, true, dev, Set.of()));
+            assertFalse(run.isShared());
+            assertFalse(debug.isShared());
+            assertEquals(Set.of(dev, integration), Set.copyOf(service.configurationSets()));
+            assertFalse(IkasanRunConfigurationService.matches((ApplicationConfiguration) run.getConfiguration(), myModule, false));
+        } finally {
+            RunManager manager = RunManager.getInstance(getProject());
+            for (RunnerAndConfigurationSettings settings : List.of(run, debug, other)) manager.removeConfiguration(settings);
+        }
+    }
+
     public void testEnvironmentsAndDebugHaveIndependentReusableLocalConfigurations() {
         IkasanRunConfigurationService service = getProject().getService(IkasanRunConfigurationService.class);
         RunnerAndConfigurationSettings dev = service.findOrCreateEnvironmentConfiguration(myModule, false, "dev");

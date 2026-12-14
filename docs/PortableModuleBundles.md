@@ -21,6 +21,14 @@ from Project A while keeping Project B independent.
    canvas and reloads Maven. Once indexing finishes, use double-click or **Jump to Code** to open imported source without restarting the IDE. Review configuration and run the imported tests before running
    against real endpoints.
 
+If the bundle was exported with an earlier meta-pack revision, Studio looks for that
+exact revision in **Manage Meta-Packs** history. It validates and renders using both
+revisions, then lists the generated files that differ. Choose **Import and upgrade**
+to import the bundle with the installed revision. This requires the same Ikasan runtime
+and Java version, and leaves the active meta-pack and other projects alone. If the
+older revision is unavailable, restore it from the original JAR or re-export the source
+project under the active revision.
+
 ## What travels
 
 - The authoritative model snapshot, including its external meta-pack ID and revision lock.
