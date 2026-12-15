@@ -78,6 +78,7 @@ import org.ikasan.studio.core.importer.SourceModuleImport;
 import org.ikasan.studio.core.io.ComponentIO;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
 import org.ikasan.studio.intellij.configuration.ImportEnvironmentPropertiesDialog;
+import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService;
 import org.ikasan.studio.intellij.project.ImportDialogWrapper;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
 import org.ikasan.studio.ui.StudioBundle;
@@ -233,12 +234,14 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
             refreshFileVisibility();
         });
         registerComparison(table);
-        table.getColumnModel().getColumn(0).setMaxWidth(JBUI.scale(100));
+        int copyActionWidth = new JButton(StudioBundle.message("sourceImport.copyAnyway")).getPreferredSize().width + JBUI.scale(8);
+        table.getColumnModel().getColumn(0).setPreferredWidth(copyActionWidth);
+        table.getColumnModel().getColumn(0).setMaxWidth(copyActionWidth);
         table.moveColumn(0, 1);
         table.setDefaultRenderer(Boolean.class, (view, value, selected, focused, row, column) -> {
             if (view == table && analysis != null && view.convertRowIndexToModel(row) >= analysis.files().size() + analysis.dependencies().size())
                 return new JBLabel();
-            JButton button = new JButton(StudioBundle.message(Boolean.TRUE.equals(value) ? "sourceImport.revert" : "sourceImport.copyAll"));
+            JButton button = new JButton(copyActionLabel(view, row, Boolean.TRUE.equals(value)));
             button.setEnabled(view.getModel().isCellEditable(view.convertRowIndexToModel(row), view.convertColumnIndexToModel(column)));
             return button;
         });
@@ -674,7 +677,11 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
             // Copy all / Save preview explicitly authorise replacement of these selected files only.
             SpringRegistration registration = approvedRegistration;
             Plan builderSettings = approvedBuilderSettings;
-            savedReport = work(() -> SourceModuleImport.apply(analysis, files, dependencies, true, identityApproved, merges, registration, builderSettings), false);
+            Set<String> confirmedDependencies = analysis.dependencies().stream()
+                    .filter(choice -> !choice.importable() && dependencies.contains(choice.id()))
+                    .map(DependencyChoice::id).collect(Collectors.toUnmodifiableSet());
+            savedReport = work(() -> SourceModuleImport.apply(analysis, files, dependencies, true, identityApproved,
+                    merges, registration, builderSettings, confirmedDependencies), false);
             if (savedReport != null && builderSettings != null) {
                 Module restored = work(() -> ComponentIO.validatePersistedModuleJson(
                         builderSettings.outputs().get(ProjectArtifactRenderer.MODEL), "recovered builder settings", false), false);
@@ -694,12 +701,17 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
         boolean importProperties = properties.isSelected();
         List<PropertyFile> discovered = analysis.properties();
         PropertyFile suggested = analysis.suggestedProperties();
-        Path checkout = analysis.sourceRoot();
+        Path checkout = analysis.sourceRoot().toAbsolutePath().normalize();
+        List<Path> candidates = discovered.stream().map(file -> checkout.resolve(file.source()).normalize())
+                .filter(path -> path.startsWith(checkout)).distinct().toList();
+        Path preferred = suggested == null ? null : checkout.resolve(suggested.source()).normalize();
+        project.getService(IkasanRunConfigurationService.class).rememberDiscoveredConfigurationFiles(
+                candidates, preferred != null && candidates.contains(preferred) ? preferred : null);
         close(OK_EXIT_CODE);
         ApplicationManager.getApplication().invokeLater(() -> {
             if (project.isDisposed()) return;
             Messages.showInfoMessage(project, StudioBundle.message("sourceImport.complete", savedReport.toString()), StudioBundle.message("sourceImport.title"));
-            if (importProperties) new ImportEnvironmentPropertiesDialog(project, discovered, suggested, checkout).show();
+            if (importProperties) new ImportEnvironmentPropertiesDialog(project, discovered, suggested).show();
         }, ModalityState.nonModal());
     }
 
@@ -750,9 +762,11 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
                     StudioBundle.message("sourceImport.originalVersion"), StudioBundle.message("sourceImport.destinationVersion"));
         }
         DependencyChoice dependency = analysis.dependencies().get(row - analysis.files().size());
-        DependencyComparison values = work(() -> SourceModuleImport.compareDependency(analysis, dependency.id()), false);
+        boolean staged = selectedDependencies.contains(dependency.id());
+        DependencyComparison values = work(() -> SourceModuleImport.compareDependency(analysis, dependency.id(), staged), false);
         return values == null ? null : comparison("pom.xml: " + dependency.id(), values.original(), values.destination(),
-                StudioBundle.message("sourceImport.originalDependency"), StudioBundle.message("sourceImport.destinationDependency"));
+                StudioBundle.message("sourceImport.originalDependency"),
+                StudioBundle.message(staged ? "sourceImport.stagedDependency" : "sourceImport.destinationDependency"));
     }
 
     private String plannedBytes(SourceModuleImport.FileChoice file) {
@@ -871,7 +885,50 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
         }
     }
 
-    private static final class CopyButtonEditor extends AbstractCellEditor implements TableCellEditor {
+    private String copyActionLabel(JTable view, int row, boolean staged) {
+        if (staged) return StudioBundle.message("sourceImport.revert");
+        if (view == table && analysis != null) {
+            int index = view.convertRowIndexToModel(row) - analysis.files().size();
+            if (index >= 0 && index < analysis.dependencies().size() && !analysis.dependencies().get(index).importable()) {
+                return StudioBundle.message("sourceImport.copyAnyway");
+            }
+        }
+        return StudioBundle.message("sourceImport.copyAll");
+    }
+
+    private boolean confirmDependencyCopy(DependencyChoice dependency) {
+        DependencyComparison values = work(() -> SourceModuleImport.compareDependency(analysis, dependency.id()), false);
+        if (values == null) return false;
+        StudioDialogWrapper review = new StudioDialogWrapper(project) {
+            {
+                setTitle(StudioBundle.message("sourceImport.dependency.copyAnywayTitle"));
+                setOKButtonText(StudioBundle.message("sourceImport.copyAnyway"));
+                init();
+            }
+
+            @Override protected JComponent createStudioContent() {
+                JPanel panel = new JPanel(new BorderLayout(0, JBUI.scale(8)));
+                JBTextArea explanation = new JBTextArea(StudioBundle.message(
+                        "sourceImport.dependency.copyAnywayHelp", dependency.reason()));
+                explanation.setEditable(false);
+                explanation.setOpaque(false);
+                explanation.setLineWrap(true);
+                explanation.setWrapStyleWord(true);
+                explanation.setColumns(72);
+                explanation.setRows(4);
+                panel.add(explanation, BorderLayout.NORTH);
+                JBTextArea declaration = new JBTextArea(values.original(), 12, 72);
+                declaration.setEditable(false);
+                declaration.setCaretPosition(0);
+                declaration.getAccessibleContext().setAccessibleName(StudioBundle.message("sourceImport.originalDependency"));
+                panel.add(new JBScrollPane(declaration), BorderLayout.CENTER);
+                return panel;
+            }
+        };
+        return review.showAndGet();
+    }
+
+    private final class CopyButtonEditor extends AbstractCellEditor implements TableCellEditor {
         private final JButton button = new JButton();
         private boolean selected;
         CopyButtonEditor() {
@@ -880,7 +937,7 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
         @Override public Object getCellEditorValue() { return selected; }
         @Override public Component getTableCellEditorComponent(JTable view, Object value, boolean focused, int row, int column) {
             selected = Boolean.TRUE.equals(value);
-            button.setText(StudioBundle.message(selected ? "sourceImport.revert" : "sourceImport.copyAll"));
+            button.setText(copyActionLabel(view, row, selected));
             return button;
         }
     }
@@ -891,8 +948,7 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
         @Override public String getColumnName(int column) { return StudioBundle.message(new String[]{"sourceImport.copyAction", "sourceImport.evidence", "sourceImport.destination"}[column]); }
         @Override public Class<?> getColumnClass(int column) { return column == 0 ? Boolean.class : String.class; }
         @Override public boolean isCellEditable(int row, int column) { return column == 0 && analysis != null && (!analysis.identity().requiresApproval() || acceptIdentity.isSelected())
-                && (row < analysis.files().size() || row < analysis.files().size() + analysis.dependencies().size()
-                && analysis.dependencies().get(row - analysis.files().size()).importable()); }
+                && row < analysis.files().size() + analysis.dependencies().size(); }
         @Override public Object getValueAt(int row, int column) {
             if (row >= analysis.files().size() + analysis.dependencies().size()) {
                 ReviewAction issue = standaloneIssues.get(row - analysis.files().size() - analysis.dependencies().size());
@@ -914,19 +970,30 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
             DependencyChoice dependency = analysis.dependencies().get(row - analysis.files().size());
             return switch (column) {
                 case 0 -> selectedDependencies.contains(dependency.id());
-                case 2 -> StudioBundle.message(dependency.importable() ? "sourceImport.dependency.addToPom" : "sourceImport.dependency.manual") + actionSuffix(table, row);
+                case 2 -> StudioBundle.message(dependency.importable() || selectedDependencies.contains(dependency.id())
+                        ? "sourceImport.dependency.addToPom" : "sourceImport.dependency.manual") + actionSuffix(table, row);
                 default -> dependency.id();
             };
         }
         @Override public void setValueAt(Object value, int row, int column) {
-            Set<String> selection; String id;
-            if (row < analysis.files().size()) { selection = selectedFiles; id = analysis.files().get(row).source(); }
-            else { selection = selectedDependencies; id = analysis.dependencies().get(row - analysis.files().size()).id(); }
             boolean copy = Boolean.TRUE.equals(value);
             if (row < analysis.files().size()) {
                 copyFile(analysis.files().get(row), copy);
+            } else {
+                DependencyChoice dependency = analysis.dependencies().get(row - analysis.files().size());
+                if (!copy) selectedDependencies.remove(dependency.id());
+                else if (dependency.importable()) selectedDependencies.add(dependency.id());
+                else {
+                    Analysis reviewed = analysis;
+                    ApplicationManager.getApplication().invokeLater(() -> {
+                        if (isDisposed() || analysis != reviewed || !confirmDependencyCopy(dependency) || analysis != reviewed) return;
+                        selectedDependencies.add(dependency.id());
+                        fireTableRowsUpdated(row, row);
+                        refreshReview();
+                    }, ModalityState.current());
+                    return;
+                }
             }
-            if (copy) selection.add(id); else selection.remove(id);
             fireTableRowsUpdated(row, row); refreshReview();
         }
     }

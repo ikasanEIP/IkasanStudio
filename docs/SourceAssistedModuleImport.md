@@ -157,6 +157,11 @@ extra rows or warning markers in the source-import screen.
 file when **Perform Actions** is applied. No extra replacement checkbox is required;
 unchecked/unstaged files are untouched and stale-review checks still protect intervening edits.
 
+For a dependency marked for manual review, **Copy Anyway** explains why it was
+held back and previews the declaration. Confirming stages only that dependency.
+**Revert** discards the staged addition. **Perform Actions** writes approved
+declarations into the destination POM.
+
 Finish the wiring under `user/`, in a package scanned by the generated application's
 `@ComponentScan`, or add an explicit, narrowly scoped registration there. Classes keep
 their original packages; copying a class does not automatically put its package into the
@@ -194,7 +199,7 @@ child module. Studio preloads a single reactor configuration with a matching lit
 If multiple files match, choose one explicitly. Root-level properties can verify a
 single-application checkout when their module-name evidence is unambiguous.
 Choose **Use Selected Discovered File** to load a different file, adapt its settings for
-local development, then use **Copy all** or double-click the file row and choose **Save preview**. Import only the relevant settings. Refer to
+local development, then use **Copy All** or open **Selective Copy** and choose **Save preview**. Import only the relevant settings. Refer to
 [local configuration import](ProjectFilesAndRecovery.md#import-local-configuration)
 for local storage, precedence and Run/Debug configurations.
 

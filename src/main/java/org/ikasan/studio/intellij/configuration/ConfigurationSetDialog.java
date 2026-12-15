@@ -44,6 +44,7 @@ import javax.swing.ListSelectionModel;
 import org.ikasan.studio.core.configuration.EnvironmentProperties;
 import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService;
 import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService.ConfigurationSet;
+import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService.DiscoveredConfigurationFiles;
 import org.ikasan.studio.intellij.navigation.StudioNavigator;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
 import org.ikasan.studio.ui.StudioBundle;
@@ -61,30 +62,19 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
     private final DefaultListModel<Path> overrideModel = new DefaultListModel<>();
     private final JBList<Path> baseFiles = new JBList<>(baseModel);
     private final JBList<Path> overrideFiles = new JBList<>(overrideModel);
-    private final List<Path> discoveredPaths;
+    private final DiscoveredConfigurationFiles discovered;
     private final JCheckBox copy = new JCheckBox(message("configurationSet.copy"));
-
-    private String savedName;
-
-    String savedName() {
-        return savedName;
-    }
 
     public static void showForProject(Project project, String setName) {
         String applicationPath = StudioProjectFiles.getApplicationBasePath(project);
         if (applicationPath != null) {
-            ConfigurationSetDialog dialog = new ConfigurationSetDialog(project, Path.of(applicationPath), List.of(), null, setName);
+            ConfigurationSetDialog dialog = new ConfigurationSetDialog(project, Path.of(applicationPath), setName);
             dialog.setModal(false);
             dialog.show();
         }
     }
 
-    ConfigurationSetDialog(Project project, Path application, List<Path> discovered, Path suggested) {
-        this(project, application, discovered, suggested, null);
-    }
-
-    private ConfigurationSetDialog(Project project, Path application, List<Path> discovered, Path suggested,
-                                   String setName) {
+    ConfigurationSetDialog(Project project, Path application, String setName) {
         super(project, true);
         this.project = project;
         applicationDirectory = application.toAbsolutePath().normalize();
@@ -92,6 +82,7 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
         localConfigurationDirectory = localExecutionOverrides.getParent();
         copy.setToolTipText(message("configurationSet.copyLocation", localConfigurationDirectory));
         launcher = project.getService(IkasanRunConfigurationService.class);
+        discovered = launcher.discoveredConfigurationFiles();
         List<ConfigurationSet> existing = launcher.configurationSets();
         name.addItem("");
         existing.forEach(set -> name.addItem(set.name()));
@@ -116,12 +107,10 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
         } else {
             addDefaultOverride();
         }
-        if (suggested != null) add(suggested);
         configureFileList(baseFiles, "configurationSet.baseFiles");
         configureFileList(overrideFiles, "configurationSet.overrideFiles");
         setTitle(message("configurationSet.title"));
         setOKButtonText(message("configurationSet.save"));
-        discoveredPaths = List.copyOf(discovered);
         init();
     }
 
@@ -136,8 +125,9 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
         JPanel options = new JPanel(new BorderLayout(0, JBUI.scale(4)));
         options.add(new JBLabel(message("configurationSet.help")), BorderLayout.NORTH);
         options.add(header, BorderLayout.CENTER);
-        if (!discoveredPaths.isEmpty()) {
-            ComboBox<Path> sources = new ComboBox<>(discoveredPaths.toArray(Path[]::new));
+        if (!discovered.files().isEmpty()) {
+            ComboBox<Path> sources = new ComboBox<>(discovered.files().toArray(Path[]::new));
+            sources.setSelectedItem(discovered.suggested() != null ? discovered.suggested() : discovered.files().get(0));
             sources.getAccessibleContext().setAccessibleName(message("sourceImport.discoveredProperties"));
             JPanel discovered = new JPanel(new BorderLayout(JBUI.scale(8), 0));
             discovered.add(sources, BorderLayout.CENTER);
@@ -349,7 +339,6 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
                 return;
             }
             launcher.saveConfigurationSet(module, saved);
-            savedName = saved.name();
             super.doOKAction();
         } catch (Exception failure) {
             if (failure instanceof com.intellij.openapi.progress.ProcessCanceledException cancelled) throw cancelled;

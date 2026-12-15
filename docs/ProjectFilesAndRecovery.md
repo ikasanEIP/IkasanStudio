@@ -74,17 +74,17 @@ Choose **Tools → Ikasan Studio → Import & Export → Import Configuration…
 or paste properties to be added. Files use ISO-8859-1 with Unicode escapes; pasted Unicode
 is escaped for Spring Boot. Source import can also supply discovered properties files.
 
-The file row shows the original file (or **Pasted properties**), the action and the destination:
-`user/src/main/resources/studio-local.properties`.
+The editor heading identifies where the source text came from and indicates when
+you edit a loaded file. The destination is `user/src/main/resources/studio-local.properties`.
 
-- **Copy all** stages the complete input for import. **Revert** discards that pending selection.
-- Double-click an entry or press Enter to open the original on the left and an editable
+- **Copy All** stages the current source text for import. **Revert** discards that pending selection.
+- **Selective Copy** opens the current source text on the left and an editable
   destination preview on the right. Copy selected differences or edit the preview, then choose
   **Save preview**. **Cancel** leaves the pending import unchanged.
 - **Import Configuration** writes the explicitly selected contents. Editing or loading new input
   clears the previous selection. Cancelling the import writes nothing.
 
-Existing destination contents are replaced only after **Copy all** or **Save preview** explicitly
+Existing destination contents are replaced only after **Copy All** or **Save preview** explicitly
 selects them. There is no implicit merge: properties omitted from the selected destination text
 are removed from that file. A destination or generated application configuration changed since
 comparison blocks import; use **Revert** and compare again.
@@ -111,11 +111,11 @@ persisted Ikasan configuration.
 
 To use separate deployment-style property files at startup, open **Tools → Ikasan Studio →
 Manage Configuration Sets…**, or use the plus button beside **Project defaults** in the
-Module toolbar. You can also open **Configuration Sets…** from **Import Configuration…**.
-Name a set such as Dev or Integration,
-add files and arrange them in load order. When source review finds one matching
-reactor configuration, the editor starts with that base file. You can add other
-discovered files or browse for additional files. Keep direct references or copy
+Module toolbar. Name a set such as Dev or Integration, add files and arrange
+them in load order. After source import, **Add Discovered File** adds an original
+properties file as Base. When source review identifies a matching reactor
+configuration, it is preselected in the discovered-file chooser. These
+suggestions are available for the current IDE project session. Keep direct references or copy
 the files into a Git-ignored directory under `config/local/`.
 
 Studio creates local IntelliJ Run and Debug configurations for the set and selects it

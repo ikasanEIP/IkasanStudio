@@ -592,15 +592,29 @@ public final class SourceModuleImport {
                 }
                 String id = coordinate(dependency);
                 if (existing.contains(id) || "test".equals(dependency.getScope())) continue;
-                boolean platform = dependency.getGroupId() == null || dependency.getGroupId().startsWith("org.ikasan")
-                        || dependency.getGroupId().startsWith("org.springframework");
-                boolean importable = !platform && (dependency.getVersion() == null || !dependency.getVersion().contains("${")) && !id.contains("${") && dependency.getSystemPath() == null
-                        && dependency.getExclusions().stream().noneMatch(e -> Objects.toString(e.getGroupId(), "").contains("${") || Objects.toString(e.getArtifactId(), "").contains("${"))
-                        && (dependency.getScope() == null || Set.of("compile", "runtime", "provided").contains(dependency.getScope()));
-                DependencyChoice candidate = new DependencyChoice(id, dependency, importable, relative(source, path)
-                        + (platform ? ": platform dependency; retain the selected meta-pack baseline."
-                        : importable ? ": original Maven declaration included by default; versions, exclusions, scopes and optional flags are retained. An omitted version uses destination dependency management."
-                        : ": unresolved expression, non-portable declaration or unsupported scope; resolve manually."));
+                List<String> reasons = new ArrayList<>();
+                if (dependency.getGroupId() == null || dependency.getGroupId().startsWith("org.ikasan")
+                        || dependency.getGroupId().startsWith("org.springframework")) {
+                    reasons.add("Platform dependency. Adding it may change the selected meta-pack's baseline.");
+                }
+                if (Objects.toString(dependency.getVersion(), "").contains("${")) {
+                    reasons.add("Unresolved version expression " + dependency.getVersion() + ".");
+                }
+                if (id.contains("${")) reasons.add("Unresolved expression in the Maven coordinates.");
+                if (dependency.getSystemPath() != null) reasons.add("System path must be available in the destination.");
+                if (dependency.getExclusions().stream().anyMatch(exclusion ->
+                        Objects.toString(exclusion.getGroupId(), "").contains("${")
+                                || Objects.toString(exclusion.getArtifactId(), "").contains("${"))) {
+                    reasons.add("Unresolved expression in a dependency exclusion.");
+                }
+                if (dependency.getScope() != null && !Set.of("compile", "runtime", "provided").contains(dependency.getScope())) {
+                    reasons.add("Scope '" + dependency.getScope() + "' requires manual review.");
+                }
+                String reason = reasons.isEmpty()
+                        ? "Original Maven declaration included by default; versions, exclusions, scopes and optional flags are retained. An omitted version uses destination dependency management."
+                        : String.join(" ", reasons);
+                DependencyChoice candidate = new DependencyChoice(id, dependency, reasons.isEmpty(),
+                        relative(source, path) + ": " + reason);
                 DependencyChoice previous = candidates.putIfAbsent(id, candidate);
                 if (previous != null && !Objects.equals(previous.dependency().getVersion(), dependency.getVersion()))
                     candidates.put(id, new DependencyChoice(id, dependency, false, "Different source modules declare different versions; resolve manually."));
@@ -625,11 +639,15 @@ public final class SourceModuleImport {
     private static Model pom(String text) throws Exception { return new MavenXpp3Reader().read(new StringReader(text)); }
 
     public static String pomAfter(Analysis analysis, Set<String> dependencies) throws Exception {
+        return pomAfter(analysis, dependencies, Set.of());
+    }
+
+    private static String pomAfter(Analysis analysis, Set<String> dependencies, Set<String> confirmedDependencies) throws Exception {
         if (dependencies.isEmpty()) return decode(analysis.originalPom());
         Model model = pom(decode(analysis.originalPom()));
         for (String id : new TreeSet<>(dependencies)) {
             DependencyChoice choice = analysis.dependencies().stream().filter(d -> d.id().equals(id)).findFirst().orElseThrow();
-            if (!choice.importable()) throw new IOException("Resolve dependency manually: " + id);
+            if (!choice.importable() && !confirmedDependencies.contains(id)) throw new IOException("Resolve dependency manually: " + id);
             model.addDependency(choice.dependency().clone());
         }
         StringWriter writer = new StringWriter(); new MavenXpp3Writer().write(writer, model); return writer.toString();
@@ -639,8 +657,12 @@ public final class SourceModuleImport {
 
     /** Compare the selected declaration, including review-only dependencies, without approving an import. */
     public static DependencyComparison compareDependency(Analysis analysis, String id) throws Exception {
+        return compareDependency(analysis, id, false);
+    }
+
+    public static DependencyComparison compareDependency(Analysis analysis, String id, boolean staged) throws Exception {
         DependencyChoice choice = analysis.dependencies().stream().filter(d -> d.id().equals(id)).findFirst().orElseThrow();
-        Dependency target = pom(decode(analysis.originalPom())).getDependencies().stream()
+        Dependency target = staged ? choice.dependency() : pom(decode(analysis.originalPom())).getDependencies().stream()
                 .filter(d -> coordinate(d).equals(id)).findFirst().orElse(null);
         return new DependencyComparison(dependencyXml(choice.dependency()), dependencyXml(target));
     }
@@ -1138,6 +1160,12 @@ public final class SourceModuleImport {
     public static Path apply(Analysis analysis, Set<String> files, Set<String> dependencies, boolean replaceExisting,
                              boolean acceptIdentity, Map<String, String> reviewedJava, SpringRegistration registration,
                              SourceBuilderSettingsRecovery.Plan builderSettings) throws Exception {
+        return apply(analysis, files, dependencies, replaceExisting, acceptIdentity, reviewedJava, registration, builderSettings, Set.of());
+    }
+
+    public static Path apply(Analysis analysis, Set<String> files, Set<String> dependencies, boolean replaceExisting,
+                             boolean acceptIdentity, Map<String, String> reviewedJava, SpringRegistration registration,
+                             SourceBuilderSettingsRecovery.Plan builderSettings, Set<String> confirmedDependencies) throws Exception {
         if (builderSettings != null && !builderSettings.equals(SourceBuilderSettingsRecovery.preview(analysis)))
             throw new IOException("Builder settings or source changed since review. Analyse and review again.");
         if (registration != null && !registration.equals(previewSpringRegistration(analysis, files, reviewedJava)))
@@ -1212,7 +1240,7 @@ public final class SourceModuleImport {
         if (!dependencies.isEmpty()) {
             Path target = safe(analysis.destinationRoot(), "pom.xml");
             if (!Objects.equals(existing(target), analysis.originalPom())) throw new IOException("pom.xml changed since review. Analyse again.");
-            originals.put(target, analysis.originalPom()); writes.put(target, encode(pomAfter(analysis, dependencies).getBytes(StandardCharsets.UTF_8)));
+            originals.put(target, analysis.originalPom()); writes.put(target, encode(pomAfter(analysis, dependencies, confirmedDependencies).getBytes(StandardCharsets.UTF_8)));
         }
         if (builderSettings != null) {
             for (Entry<String,String> output : builderSettings.outputs().entrySet()) {
@@ -1228,6 +1256,8 @@ public final class SourceModuleImport {
         Path report = safe(analysis.destinationRoot(), "user/import-reviews/" + UUID.randomUUID() + ".md");
         originals.put(report, null); writes.put(report, encode((report(analysis, files, dependencies, registration)
                 + (analysis.identity().requiresApproval() && acceptIdentity ? "\nDeveloper explicitly approved the mismatched/unverified checkout identity.\n" : "")
+                + (confirmedDependencies.isEmpty() ? "" : "\nDependencies explicitly approved despite manual review: "
+                        + new TreeSet<>(confirmedDependencies) + "\n")
                 + (reviewedJava.isEmpty() ? "" : "\nStaged Java merges applied: " + new TreeSet<>(reviewedJava.keySet()) + "\n")
                 + (builderSettings == null ? "" : "\n## Reviewed builder settings\n\n" + builderSettings.settings() + "\n")
                 + (registration == null ? "" : "\n## Reviewed Spring registration\n\nCreated " + registration.destination()

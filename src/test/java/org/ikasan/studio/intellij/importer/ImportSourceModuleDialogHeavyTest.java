@@ -133,10 +133,11 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
             assertEquals(Boolean.TRUE, model.getValueAt(3, 0));
             assertEquals(Boolean.FALSE, model.getValueAt(4, 0));
             assertEquals(StudioBundle.message("sourceImport.dependency.manual"), model.getValueAt(4, 2));
-            assertFalse(model.isCellEditable(4, 0));
+            assertTrue(model.isCellEditable(4, 0));
             int manualRow = table.convertRowIndexToView(4);
             Component checkbox = table.getCellRenderer(manualRow, 1).getTableCellRendererComponent(table, Boolean.FALSE, false, false, manualRow, 1);
-            assertFalse(checkbox.isEnabled());
+            assertTrue(checkbox.isEnabled());
+            assertEquals(StudioBundle.message("sourceImport.copyAnyway"), ((JButton) checkbox).getText());
             model.setValueAt(Boolean.TRUE, 0, 0);
             assertEquals(Boolean.TRUE, model.getValueAt(0, 0));
             Method validate = dialog.getClass().getDeclaredMethod("doValidate"); validate.setAccessible(true);

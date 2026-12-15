@@ -557,6 +557,17 @@ class SourceModuleImportTest {
         assertThat(report).exists();
     }
 
+    @Test void pomAfterRejectsDependenciesRequiringExplicitConfirmation() throws Exception {
+        fixture();
+        Analysis analysis = analyse();
+        DependencyChoice platform = analysis.dependencies().stream()
+                .filter(choice -> choice.dependency().getGroupId().equals("org.ikasan"))
+                .findFirst().orElseThrow();
+        assertThatThrownBy(() -> SourceModuleImport.pomAfter(analysis, Set.of(platform.id())))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining(platform.id());
+    }
+
     @Test void dependenciesKeepPinnedVersionsAndExclusionsWithoutGuessingManagedOrPlatformVersions() throws Exception {
         fixture(); Analysis analysis = analyse();
         DependencyChoice custom = analysis.dependencies().stream().filter(d -> d.dependency().getArtifactId().equals("custom-client")).findFirst().orElseThrow();
@@ -614,6 +625,41 @@ class SourceModuleImportTest {
         }
         assertThat(target().resolve("user")).doesNotExist();
         assertThat(Files.readString(target().resolve("pom.xml"))).doesNotContain("custom-client");
+    }
+
+    @Test void dependencyComparisonShowsStagedDeclarationAndRestoresCurrentOnRevert() throws Exception {
+        fixture();
+        Analysis analysis = analyse();
+        String id = analysis.dependencies().stream()
+                .filter(choice -> choice.dependency().getArtifactId().equals("custom-client"))
+                .findFirst().orElseThrow().id();
+
+        DependencyComparison staged = SourceModuleImport.compareDependency(analysis, id, true);
+        assertThat(staged.destination()).isEqualTo(staged.original()).contains("2.3.4", "old.xml");
+        assertThat(SourceModuleImport.compareDependency(analysis, id, false).destination()).isEmpty();
+        assertThat(Files.readString(target().resolve("pom.xml"))).doesNotContain("custom-client");
+    }
+
+    @Test void manualDependencyCanBeStagedAndWrittenOnlyWithExplicitApproval() throws Exception {
+        fixture();
+        Analysis analysis = analyse();
+        DependencyChoice platform = analysis.dependencies().stream()
+                .filter(choice -> choice.dependency().getArtifactId().equals("ikasan-parent"))
+                .findFirst().orElseThrow();
+        Set<String> dependency = Set.of(platform.id());
+
+        assertThat(platform.importable()).isFalse();
+        assertThat(platform.reason()).contains("meta-pack's baseline");
+        DependencyComparison staged = SourceModuleImport.compareDependency(analysis, platform.id(), true);
+        assertThat(staged.destination()).isEqualTo(staged.original());
+        assertThatThrownBy(() -> SourceModuleImport.apply(analysis, Set.of(), dependency, false))
+                .hasMessageContaining("Resolve dependency manually");
+        assertThat(Files.readString(target().resolve("pom.xml"))).doesNotContain("ikasan-parent");
+
+        Path report = SourceModuleImport.apply(analysis, Set.of(), dependency, false, false,
+                Map.of(), null, null, dependency);
+        assertThat(Files.readString(target().resolve("pom.xml"))).contains("ikasan-parent");
+        assertThat(Files.readString(report)).contains("explicitly approved", platform.id());
     }
 
     @Test void existingUserCodeNeedsExplicitReplacementAndStaleSourceOrDestinationBlocksAllWrites() throws Exception {

@@ -35,6 +35,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import org.ikasan.studio.core.configuration.EnvironmentProperties;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
+import org.jetbrains.annotations.NotNull;
 
 /**
  * Creates, selects, and runs the standard IntelliJ Java Application configuration
@@ -261,6 +262,22 @@ public final class IkasanRunConfigurationService implements Disposable {
         return settings;
     }
 
+    public record DiscoveredConfigurationFiles(List<Path> files, Path suggested) {
+        public DiscoveredConfigurationFiles {
+            files = List.copyOf(files);
+        }
+    }
+
+    private DiscoveredConfigurationFiles discoveredConfigurationFiles = new DiscoveredConfigurationFiles(List.of(), null);
+
+    public void rememberDiscoveredConfigurationFiles(List<Path> files, Path suggested) {
+        discoveredConfigurationFiles = new DiscoveredConfigurationFiles(files, suggested);
+    }
+
+    public DiscoveredConfigurationFiles discoveredConfigurationFiles() {
+        return discoveredConfigurationFiles;
+    }
+
     public record ConfigurationSet(String name, List<Path> baseFiles, List<Path> overrideFiles) {
         public ConfigurationSet(String name, List<Path> files) {
             this(name, List.of(), files);
@@ -287,9 +304,9 @@ public final class IkasanRunConfigurationService implements Disposable {
 
     public void onConfigurationSetsChanged(Disposable owner, Runnable refresh) {
         project.getMessageBus().connect(owner).subscribe(RunManagerListener.TOPIC, new RunManagerListener() {
-            @Override public void runConfigurationAdded(RunnerAndConfigurationSettings settings) { refresh.run(); }
-            @Override public void runConfigurationRemoved(RunnerAndConfigurationSettings settings) { refresh.run(); }
-            @Override public void runConfigurationChanged(RunnerAndConfigurationSettings settings) { refresh.run(); }
+            @Override public void runConfigurationAdded(@NotNull RunnerAndConfigurationSettings settings) { refresh.run(); }
+            @Override public void runConfigurationRemoved(@NotNull RunnerAndConfigurationSettings settings) { refresh.run(); }
+            @Override public void runConfigurationChanged(@NotNull RunnerAndConfigurationSettings settings) { refresh.run(); }
             @Override public void runConfigurationSelected(RunnerAndConfigurationSettings settings) { refresh.run(); }
         });
     }

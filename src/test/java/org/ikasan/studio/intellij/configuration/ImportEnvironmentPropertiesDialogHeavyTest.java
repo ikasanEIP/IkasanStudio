@@ -16,9 +16,9 @@ import java.util.List;
 import java.util.Objects;
 import javax.swing.*;
 import javax.swing.JButton;
-import javax.swing.JTable;
 import org.ikasan.studio.core.configuration.EnvironmentProperties;
 import org.ikasan.studio.core.importer.SourceModuleImport.PropertyFile;
+import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
 import org.ikasan.studio.ui.StudioBundle;
 import org.mockito.MockedStatic;
@@ -30,14 +30,15 @@ public class ImportEnvironmentPropertiesDialogHeavyTest extends HeavyPlatformTes
                 "src/main/resources/application-int.properties", "custom.value=${SERVICE_VALUE}", "int");
         ImportEnvironmentPropertiesDialog dialog = new ImportEnvironmentPropertiesDialog(getProject(), List.of(discovered));
         try (MockedStatic<StudioProjectFiles> projectFiles = Mockito.mockStatic(StudioProjectFiles.class)) {
-            JButton use = findButton(Objects.requireNonNull(dialog.createCenterPanel()),
-                    StudioBundle.message("sourceImport.useProperties"));
+            JComponent panel = Objects.requireNonNull(dialog.createCenterPanel());
+            assertNull(findButton(panel, StudioBundle.message("configurationSet.title")));
+            JButton use = findButton(panel, StudioBundle.message("sourceImport.useProperties"));
             assertNotNull(use);
             use.doClick();
             assertEquals(discovered.text(), contents(dialog).getText());
-            JTable table = table(dialog);
-            assertEquals(discovered.source(), table.getValueAt(0, 0));
-            assertEquals(EnvironmentProperties.USER_CONFIGURATION, table.getValueAt(0, 2));
+            assertEquals(StudioBundle.message("environment.contents", discovered.source()), sourceLabel(dialog).getText());
+            assertNotNull(findButton(panel, StudioBundle.message("environment.copyAll")));
+            assertNotNull(findButton(panel, StudioBundle.message("environment.selectiveCopy")));
             assertNotNull(dialog.doValidate());
             SimpleDiffRequest diff = dialog.comparison();
             assertNotNull(diff);
@@ -55,10 +56,35 @@ public class ImportEnvironmentPropertiesDialogHeavyTest extends HeavyPlatformTes
                 getProject(), List.of(other, suggested), suggested);
         try {
             assertEquals(suggested.text(), contents(dialog).getText());
-            assertEquals(suggested.source(), table(dialog).getValueAt(0, 0));
+            assertEquals(StudioBundle.message("environment.contents", suggested.source()), sourceLabel(dialog).getText());
+            contents(dialog).setText("custom.setting=edited");
+            assertEquals(StudioBundle.message("environment.contents",
+                    StudioBundle.message("environment.editedSource", suggested.source())), sourceLabel(dialog).getText());
             assertNull(field(dialog, "pending"));
         } finally {
             dialog.close(DialogWrapper.CANCEL_EXIT_CODE);
+        }
+    }
+
+    public void testDiscoveredSuggestionCanBeAddedAsBaseInDedicatedManager() throws Exception {
+        Path root = Path.of(Objects.requireNonNull(getProject().getBasePath()));
+        Path other = root.resolve("original/config/other.properties");
+        Path suggested = root.resolve("original/config/orders.properties");
+        IkasanRunConfigurationService service = getProject().getService(IkasanRunConfigurationService.class);
+        service.rememberDiscoveredConfigurationFiles(List.of(other, suggested), suggested);
+        ConfigurationSetDialog dialog = new ConfigurationSetDialog(getProject(), root, null);
+        try {
+            JComponent panel = Objects.requireNonNull(dialog.createCenterPanel());
+            JButton add = findButton(panel, StudioBundle.message("configurationSet.addDiscovered"));
+            assertNotNull(add);
+            DefaultListModel<?> base = (DefaultListModel<?>) field(dialog, "baseModel");
+            assertTrue(base.isEmpty());
+            add.doClick();
+            assertEquals(1, base.size());
+            assertEquals(suggested, base.get(0));
+        } finally {
+            dialog.close(DialogWrapper.CANCEL_EXIT_CODE);
+            service.rememberDiscoveredConfigurationFiles(List.of(), null);
         }
     }
 
@@ -70,7 +96,7 @@ public class ImportEnvironmentPropertiesDialogHeavyTest extends HeavyPlatformTes
         ImportEnvironmentPropertiesDialog dialog = new ImportEnvironmentPropertiesDialog(getProject(), root);
         try (MockedStatic<StudioProjectFiles> projectFiles = Mockito.mockStatic(StudioProjectFiles.class)) {
             contents(dialog).setText("custom.value=original-secret\n");
-            table(dialog).getModel().setValueAt(true, 0, 1);
+            ((JButton) field(dialog, "copyAllButton")).doClick();
             assertNull(dialog.doValidate());
             assertEquals("custom.value=original-secret\n", field(dialog, "pending"));
             assertEquals("custom.value=original-secret\n", contents(dialog).getText());
@@ -78,10 +104,10 @@ public class ImportEnvironmentPropertiesDialogHeavyTest extends HeavyPlatformTes
             assertNotNull(diff);
             Document pendingDocument = ((DocumentContent) diff.getContents().get(1)).getDocument();
             assertEquals("custom.value=original-secret\n", pendingDocument.getText());
-            table(dialog).getModel().setValueAt(false, 0, 1);
+            ((JButton) field(dialog, "revertButton")).doClick();
             assertNotNull(dialog.doValidate());
             assertFalse(pendingDocument.isWritable());
-            table(dialog).getModel().setValueAt(true, 0, 1);
+            ((JButton) field(dialog, "copyAllButton")).doClick();
             contents(dialog).setText("custom.value=revised\n");
             assertNotNull(dialog.doValidate());
             dialog.close(DialogWrapper.CANCEL_EXIT_CODE);
@@ -134,7 +160,7 @@ public class ImportEnvironmentPropertiesDialogHeavyTest extends HeavyPlatformTes
     }
 
     private JTextArea contents(ImportEnvironmentPropertiesDialog dialog) throws Exception { return (JTextArea) field(dialog, "contents"); }
-    private JTable table(ImportEnvironmentPropertiesDialog dialog) throws Exception { return (JTable) field(dialog, "files"); }
+    private JLabel sourceLabel(ImportEnvironmentPropertiesDialog dialog) throws Exception { return (JLabel) field(dialog, "sourceLabel"); }
     private Object field(Object owner, String name) throws Exception {
         Field field = owner.getClass().getDeclaredField(name);
         field.setAccessible(true);
