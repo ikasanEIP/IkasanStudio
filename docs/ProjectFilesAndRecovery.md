@@ -77,6 +77,10 @@ is escaped for Spring Boot. Source import can also supply discovered properties 
 The editor heading identifies where the source text came from and indicates when
 you edit a loaded file. The destination is `user/src/main/resources/studio-local.properties`.
 
+- **Compare to Generated Properties…** matches source keys with generated
+  `application.properties`. New keys are selected by default. Review duplicates,
+  edit import values if needed, and apply the selection back to the source editor.
+  Unchanged selections retain their original order and formatting.
 - **Copy All** stages the current source text for import. **Revert** discards that pending selection.
 - **Selective Copy** opens the current source text on the left and an editable
   destination preview on the right. Copy selected differences or edit the preview, then choose

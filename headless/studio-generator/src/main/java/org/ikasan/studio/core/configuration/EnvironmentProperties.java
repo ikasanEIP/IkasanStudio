@@ -91,6 +91,11 @@ public final class EnvironmentProperties {
                 List.of(), Set.of(), Set.of(), read(safePath(root, APPLICATION_CONFIGURATION)));
     }
 
+    public static GeneratedPropertiesComparison compareGenerated(Path root, String source) throws IOException {
+        String generated = read(safePath(root, APPLICATION_CONFIGURATION));
+        return generated == null ? null : GeneratedPropertiesComparison.compare(source, generated);
+    }
+
     public static Preview preview(Path root, Selection selection) throws IOException {
         Path target = safePath(root, selection.relativePath());
         String previous = read(target);

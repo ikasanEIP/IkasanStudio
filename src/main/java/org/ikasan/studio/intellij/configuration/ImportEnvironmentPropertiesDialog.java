@@ -19,8 +19,10 @@ import com.intellij.ui.components.JBScrollPane;
 import com.intellij.ui.components.JBTextArea;
 import com.intellij.util.ui.JBUI;
 import java.awt.*;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.*;
@@ -28,6 +30,7 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import org.ikasan.studio.core.configuration.EnvironmentProperties.Preview;
 import org.ikasan.studio.core.configuration.EnvironmentProperties;
+import org.ikasan.studio.core.configuration.GeneratedPropertiesComparison;
 import org.ikasan.studio.core.importer.SourceModuleImport.PropertyFile;
 import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService;
 import org.ikasan.studio.intellij.importer.SourceComparisonDialog;
@@ -43,9 +46,10 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
     private final Project project;
     private final Path root;
     private final List<PropertyFile> discovered;
-    private final PropertyFile suggested;
+    private final ComboBox<String> sources = new ComboBox<>();
     private final JBTextArea contents = new JBTextArea(12, 75);
     private final JBLabel sourceLabel = new JBLabel();
+    private final JButton generatedComparisonButton = new JButton(StudioBundle.message("environment.generatedComparison"));
     private final JButton copyAllButton = new JButton(StudioBundle.message("environment.copyAll"));
     private final JButton selectiveCopyButton = new JButton(StudioBundle.message("environment.selectiveCopy"));
     private final JButton revertButton = new JButton(StudioBundle.message("sourceImport.revert"));
@@ -76,7 +80,12 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
         this.project = project;
         this.root = root;
         this.discovered = List.copyOf(discovered);
-        this.suggested = suggested != null && this.discovered.contains(suggested) ? suggested : null;
+        this.discovered.forEach(file -> sources.addItem(file.source()));
+        int initialSelection = suggested == null ? -1 : this.discovered.indexOf(suggested);
+        if (initialSelection < 0 && this.discovered.size() == 1) initialSelection = 0;
+        sources.setSelectedIndex(initialSelection);
+        sources.getAccessibleContext().setAccessibleName(StudioBundle.message("sourceImport.discoveredProperties"));
+        sources.addActionListener(event -> loadSelectedSource());
         contents.getDocument().addDocumentListener(new DocumentListener() {
             @Override public void insertUpdate(DocumentEvent event) { changed(); }
             @Override public void removeUpdate(DocumentEvent event) { changed(); }
@@ -86,14 +95,15 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
                 discardSelection();
             }
         });
+        generatedComparisonButton.addActionListener(event -> compareGenerated());
         copyAllButton.addActionListener(event -> copyAll());
         selectiveCopyButton.addActionListener(event -> compare());
         revertButton.addActionListener(event -> discardSelection());
         setTitle(StudioBundle.message("environment.title"));
         setOKButtonText(StudioBundle.message("environment.import"));
         init();
-        if (this.suggested != null) loadSource(this.suggested.source(), this.suggested.text());
-        else refreshControls();
+        loadSelectedSource();
+        refreshControls();
     }
 
     @Override protected @NotNull JComponent createStudioContent() {
@@ -101,31 +111,24 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
         panel.add(new JBLabel(StudioBundle.message("environment.help")), BorderLayout.NORTH);
         JPanel editor = new JPanel(new BorderLayout(0, JBUI.scale(6)));
         JPanel fields = new JPanel(new BorderLayout(0, JBUI.scale(4)));
-        JPanel sourceActions = new JPanel(new FlowLayout(FlowLayout.LEADING, JBUI.scale(4), 0));
+        JPanel sourceActions = new JPanel(new BorderLayout(JBUI.scale(8), 0));
         JButton choose = new JButton(StudioBundle.message("environment.choose"));
         choose.addActionListener(event -> chooseFile());
-        if (!discovered.isEmpty()) {
-            ComboBox<String> sources = new ComboBox<>(discovered.stream()
-                    .map(PropertyFile::source).toArray(String[]::new));
-            sources.getAccessibleContext().setAccessibleName(StudioBundle.message("sourceImport.discoveredProperties"));
-            sources.setSelectedIndex(suggested != null ? discovered.indexOf(suggested) : discovered.size() == 1 ? 0 : -1);
-            fields.add(sources, BorderLayout.NORTH);
-            JButton use = new JButton(StudioBundle.message("sourceImport.useProperties"));
-            use.addActionListener(event -> {
-                int index = sources.getSelectedIndex();
-                if (index >= 0) {
-                    PropertyFile file = discovered.get(index);
-                    loadSource(file.source(), file.text());
-                }
-            });
-            use.setEnabled(sources.getSelectedIndex() >= 0);
-            sources.addActionListener(event -> use.setEnabled(sources.getSelectedIndex() >= 0));
-            sourceActions.add(use);
+        if (discovered.isEmpty()) {
+            sourceActions.add(choose, BorderLayout.WEST);
+        } else {
+            sourceActions.add(sources, BorderLayout.CENTER);
+            JPanel browse = new JPanel(new FlowLayout(FlowLayout.LEADING, JBUI.scale(6), 0));
+            browse.add(new JBLabel(StudioBundle.message("environment.sourceOr")));
+            browse.add(choose);
+            sourceActions.add(browse, BorderLayout.EAST);
         }
-        sourceActions.add(choose);
         fields.add(sourceActions, BorderLayout.CENTER);
         sourceLabel.setLabelFor(contents);
-        fields.add(sourceLabel, BorderLayout.SOUTH);
+        JPanel sourceHeader = new JPanel(new BorderLayout(JBUI.scale(8), 0));
+        sourceHeader.add(sourceLabel, BorderLayout.CENTER);
+        sourceHeader.add(generatedComparisonButton, BorderLayout.EAST);
+        fields.add(sourceHeader, BorderLayout.SOUTH);
         editor.add(fields, BorderLayout.NORTH);
         JBScrollPane contentScroll = new JBScrollPane(contents);
         contentScroll.setMinimumSize(new Dimension(0, 0));
@@ -146,6 +149,14 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
         return panel;
     }
 
+    private void loadSelectedSource() {
+        int index = sources.getSelectedIndex();
+        if (index >= 0) {
+            PropertyFile file = discovered.get(index);
+            loadSource(file.source(), file.text());
+        }
+    }
+
     private void loadSource(String name, String text) {
         contents.setText(text);
         contents.setCaretPosition(0);
@@ -161,6 +172,7 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
                         .withTitle(StudioBundle.message("environment.choose")), result -> {
                     if (isDisposed() || project.isDisposed()) return;
                     if (result.content() == null) { error(result.errorMessage()); return; }
+                    sources.setSelectedIndex(-1);
                     loadSource(result.path(), result.content());
                 });
     }
@@ -186,6 +198,7 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
         sourceLabel.setToolTipText(label);
         contents.getAccessibleContext().setAccessibleName(label);
         boolean hasSource = !contents.getText().isBlank();
+        generatedComparisonButton.setEnabled(hasSource);
         copyAllButton.setEnabled(hasSource);
         selectiveCopyButton.setEnabled(hasSource);
         revertButton.setVisible(pending != null);
@@ -235,6 +248,29 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
         return new SimpleDiffRequest(EnvironmentProperties.USER_CONFIGURATION, original, destinationContent,
                 StudioBundle.message("environment.original", sourceDescription()),
                 StudioBundle.message("environment.destination", EnvironmentProperties.USER_CONFIGURATION));
+    }
+
+    private void compareGenerated() {
+        String source = contents.getText();
+        GeneratedPropertiesComparison comparison = background(() -> {
+            GeneratedPropertiesComparison result = EnvironmentProperties.compareGenerated(root, source);
+            if (result == null) throw new IOException(StudioBundle.message("environment.generatedUnavailable"));
+            return result;
+        });
+        if (comparison == null) return;
+        GeneratedPropertiesComparisonDialog review = new GeneratedPropertiesComparisonDialog(
+                project, getContentPane(), comparison.properties());
+        if (!review.showAndGet()) return;
+        if (!source.equals(contents.getText())) {
+            error(StudioBundle.message("environment.generatedComparisonStale"));
+            return;
+        }
+        Map<String, String> selected = review.selectedValues();
+        String updated = background(() -> comparison.applySelection(selected));
+        if (updated != null && !updated.equals(source)) {
+            contents.setText(updated);
+            contents.setCaretPosition(0);
+        }
     }
 
     private void compare() {

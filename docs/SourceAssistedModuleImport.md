@@ -198,7 +198,7 @@ child module. Studio preloads a single reactor configuration with a matching lit
 `module.name`. An exact filename can also suggest a file when identity is unverified.
 If multiple files match, choose one explicitly. Root-level properties can verify a
 single-application checkout when their module-name evidence is unambiguous.
-Choose **Use Selected Discovered File** to load a different file, adapt its settings for
+Select a different file in the discovered-files dropdown to load it, adapt its settings for
 local development, then use **Copy All** or open **Selective Copy** and choose **Save preview**. Import only the relevant settings. Refer to
 [local configuration import](ProjectFilesAndRecovery.md#import-local-configuration)
 for local storage, precedence and Run/Debug configurations.

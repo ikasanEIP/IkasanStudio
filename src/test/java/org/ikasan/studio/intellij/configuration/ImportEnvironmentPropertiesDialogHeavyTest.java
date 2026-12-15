@@ -13,10 +13,12 @@ import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import javax.swing.*;
 import javax.swing.JButton;
 import org.ikasan.studio.core.configuration.EnvironmentProperties;
+import org.ikasan.studio.core.configuration.GeneratedPropertiesComparison.Property;
 import org.ikasan.studio.core.importer.SourceModuleImport.PropertyFile;
 import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
@@ -25,6 +27,22 @@ import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 public class ImportEnvironmentPropertiesDialogHeavyTest extends HeavyPlatformTestCase {
+    public void testGeneratedComparisonIncludesNewKeysAndLetsDeveloperEditAnOverride() throws Exception {
+        GeneratedPropertiesComparisonDialog dialog = new GeneratedPropertiesComparisonDialog(getProject(), null, List.of(
+                new Property("custom.key", "original", null),
+                new Property("same", "value", "value"),
+                new Property("server.port", "10002", "8080")));
+        try {
+            JTable table = (JTable) field(dialog, "table");
+            assertEquals(Map.of("custom.key", "original"), dialog.selectedValues());
+            table.getModel().setValueAt("9090", 2, 1);
+            table.getModel().setValueAt(Boolean.FALSE, 0, 4);
+            assertEquals(Map.of("server.port", "9090"), dialog.selectedValues());
+        } finally {
+            dialog.close(DialogWrapper.CANCEL_EXIT_CODE);
+        }
+    }
+
     public void testDiscoveredPropertiesShowOriginalAndDeveloperOwnedDestinationWithoutWriting() throws Exception {
         PropertyFile discovered = new PropertyFile(
                 "src/main/resources/application-int.properties", "custom.value=${SERVICE_VALUE}", "int");
@@ -32,9 +50,6 @@ public class ImportEnvironmentPropertiesDialogHeavyTest extends HeavyPlatformTes
         try (MockedStatic<StudioProjectFiles> projectFiles = Mockito.mockStatic(StudioProjectFiles.class)) {
             JComponent panel = Objects.requireNonNull(dialog.createCenterPanel());
             assertNull(findButton(panel, StudioBundle.message("configurationSet.title")));
-            JButton use = findButton(panel, StudioBundle.message("sourceImport.useProperties"));
-            assertNotNull(use);
-            use.doClick();
             assertEquals(discovered.text(), contents(dialog).getText());
             assertEquals(StudioBundle.message("environment.contents", discovered.source()), sourceLabel(dialog).getText());
             assertNotNull(findButton(panel, StudioBundle.message("environment.copyAll")));
@@ -61,6 +76,12 @@ public class ImportEnvironmentPropertiesDialogHeavyTest extends HeavyPlatformTes
             assertEquals(StudioBundle.message("environment.contents",
                     StudioBundle.message("environment.editedSource", suggested.source())), sourceLabel(dialog).getText());
             assertNull(field(dialog, "pending"));
+            JComboBox<?> sources = (JComboBox<?>) field(dialog, "sources");
+            sources.setSelectedItem(other.source());
+            assertEquals(other.text(), contents(dialog).getText());
+            assertEquals(StudioBundle.message("environment.contents", other.source()), sourceLabel(dialog).getText());
+            sources.setSelectedItem(suggested.source());
+            assertEquals(suggested.text(), contents(dialog).getText());
         } finally {
             dialog.close(DialogWrapper.CANCEL_EXIT_CODE);
         }

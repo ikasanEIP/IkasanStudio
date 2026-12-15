@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import org.ikasan.studio.core.configuration.EnvironmentProperties.Preview;
 import org.ikasan.studio.core.configuration.EnvironmentProperties.Selection;
@@ -15,6 +16,27 @@ import static org.assertj.core.api.Assertions.*;
 
 class EnvironmentPropertiesTest {
     @TempDir Path root;
+
+    @Test void generatedComparisonMatchesByKeyAndRetainsSourceOrderAndFormatting() throws Exception {
+        String source = "# source comment\r\n"
+                + "server.port: 10002\r\n"
+                + "custom.list=one,\\\r\n two\r\n"
+                + "same : value\r\n"
+                + "custom.key=${EXTERNAL_VALUE}";
+        write(EnvironmentProperties.APPLICATION_CONFIGURATION, "same=value\nserver.port=8080\n");
+
+        GeneratedPropertiesComparison comparison = EnvironmentProperties.compareGenerated(root, source);
+        assertThat(comparison.properties()).containsExactly(
+                new GeneratedPropertiesComparison.Property("server.port", "10002", "8080"),
+                new GeneratedPropertiesComparison.Property("custom.list", "one,two", null),
+                new GeneratedPropertiesComparison.Property("same", "value", "value"),
+                new GeneratedPropertiesComparison.Property("custom.key", "${EXTERNAL_VALUE}", null));
+        assertThat(comparison.applySelection(Map.of("custom.list", "one,two", "custom.key", "${EXTERNAL_VALUE}",
+                "server.port", "9090"))).isEqualTo(
+                "# source comment\r\nserver.port=9090\r\ncustom.list=one,\\\r\n two\r\ncustom.key=${EXTERNAL_VALUE}");
+        assertThat(Files.readString(root.resolve(EnvironmentProperties.APPLICATION_CONFIGURATION)))
+                .isEqualTo("same=value\nserver.port=8080\n");
+    }
 
     @Test void sharedPackSeedsOnlyTheLocalExecutionSettings() throws Exception {
         Properties shared = EnvironmentProperties.parse(EnvironmentProperties.initialLocalExecutionOverrides("SharedIkasan5"));
