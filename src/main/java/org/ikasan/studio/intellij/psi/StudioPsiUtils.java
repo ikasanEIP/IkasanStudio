@@ -12,8 +12,12 @@ import com.intellij.openapi.project.DumbService;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.roots.ProjectFileIndex;
 import com.intellij.openapi.vfs.VirtualFile;
+import com.intellij.openapi.vfs.VfsUtilCore;
 import com.intellij.psi.JavaPsiFacade;
 import com.intellij.psi.PsiAnnotation;
+import com.intellij.psi.PsiAnnotationMemberValue;
+import com.intellij.psi.PsiArrayInitializerMemberValue;
+import com.intellij.psi.PsiLiteralExpression;
 import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiClassType;
 import com.intellij.psi.PsiField;
@@ -27,7 +31,13 @@ import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.util.InheritanceUtil;
 import com.intellij.psi.util.TypeConversionUtil;
 import com.intellij.util.concurrency.AppExecutorUtil;
+import java.io.IOException;
+import java.io.StringReader;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.Properties;
+import java.util.Set;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
@@ -42,27 +52,28 @@ import java.util.function.Consumer;
 public final class StudioPsiUtils {
     private StudioPsiUtils() {}
 
-    /** Checks a compiled factory on the generated flow's runtime classpath from a background thread. */
-    public static boolean isResolvedSpringFactory(Project project, VirtualFile generatedFlow,
+    /**
+     * Resolves a compiled factory from a background thread. Returns the library bean name when Spring Boot
+     * registers it, an empty string for a directly importable component, or null when unresolved.
+     */
+    public static String resolveSpringFactory(Project project, VirtualFile generatedFlow,
                                                   String factoryClass, boolean stringParameter, String beanClass) {
-        return ReadAction.nonBlocking(() -> {
-            if (DumbService.isDumb(project) || !generatedFlow.isValid()) return false;
+        return ReadAction.<String>nonBlocking(() -> {
+            if (DumbService.isDumb(project) || !generatedFlow.isValid()) return null;
             Module module = ModuleUtilCore.findModuleForFile(generatedFlow, project);
-            if (module == null) return false;
+            if (module == null) return null;
             GlobalSearchScope scope = GlobalSearchScope.moduleRuntimeScope(module, false);
             JavaPsiFacade facade = JavaPsiFacade.getInstance(project);
             PsiClass[] candidates = facade.findClasses(factoryClass, scope);
-            if (candidates.length != 1) return false;
+            if (candidates.length != 1) return null;
             PsiClass factory = candidates[0];
             VirtualFile declaration = factory.getContainingFile().getVirtualFile();
             if (declaration == null || !ProjectFileIndex.getInstance(project).isInLibraryClasses(declaration)
                     || !factory.hasModifierProperty(PsiModifier.PUBLIC) || factory.isInterface()
-                    || factory.hasModifierProperty(PsiModifier.ABSTRACT)
-                    || !factory.hasAnnotation("org.springframework.stereotype.Component")
-                    || !unconditionalSpringComponent(factory)) return false;
+                    || factory.hasModifierProperty(PsiModifier.ABSTRACT)) return null;
             PsiClass bean = facade.findClass(beanClass, scope);
             PsiTypeParameter[] typeParameters = factory.getTypeParameters();
-            if (bean == null || typeParameters.length != (stringParameter ? 1 : 0)) return false;
+            if (bean == null || typeParameters.length != (stringParameter ? 1 : 0)) return null;
             PsiType stringType = PsiType.getJavaLangString(factory.getManager(), scope);
             PsiSubstitutor factoryTypes = stringParameter
                     ? PsiSubstitutor.EMPTY.put(typeParameters[0], stringType) : PsiSubstitutor.EMPTY;
@@ -76,10 +87,59 @@ public final class StudioPsiUtils {
                         || !method.getParameterList().getParameters()[1].getType().equals(stringType)) continue;
                 PsiType returnType = methodTypes.substitute(method.getReturnType());
                 if (returnType instanceof PsiClassType classType
-                        && InheritanceUtil.isInheritorOrSelf(classType.resolve(), bean, true)) return true;
+                        && InheritanceUtil.isInheritorOrSelf(classType.resolve(), bean, true)) {
+                    Set<String> existing = autoConfiguredFactoryBeans(facade, scope, factory,
+                            ProjectFileIndex.getInstance(project).getClassRootForFile(declaration));
+                    if (!existing.isEmpty()) return existing.size() == 1 ? existing.iterator().next() : null;
+                    return factory.hasAnnotation("org.springframework.stereotype.Component")
+                            && unconditionalSpringComponent(factory) ? "" : null;
+                }
             }
-            return false;
+            return null;
         }).executeSynchronously();
+    }
+
+    private static Set<String> autoConfiguredFactoryBeans(JavaPsiFacade facade, GlobalSearchScope scope,
+                                                          PsiClass factory, VirtualFile libraryRoot) {
+        if (libraryRoot == null) return Set.of();
+        Set<String> configurations = new LinkedHashSet<>();
+        String autoConfiguration = "org.springframework.boot.autoconfigure.EnableAutoConfiguration";
+        VirtualFile imports = libraryRoot.findFileByRelativePath(
+                "META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports");
+        VirtualFile factories = libraryRoot.findFileByRelativePath("META-INF/spring.factories");
+        try {
+            if (imports != null) {
+                VfsUtilCore.loadText(imports).lines().map(line -> line.split("#", 2)[0].strip())
+                        .filter(line -> !line.isEmpty()).forEach(configurations::add);
+            }
+            if (factories != null) {
+                Properties properties = new Properties();
+                properties.load(new StringReader(VfsUtilCore.loadText(factories)));
+                Arrays.stream(properties.getProperty(autoConfiguration, "").split(","))
+                        .map(String::strip).filter(name -> !name.isEmpty()).forEach(configurations::add);
+            }
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+        Set<String> beans = new LinkedHashSet<>();
+        for (String configuration : configurations) {
+            PsiClass owner = facade.findClass(configuration, scope);
+            if (owner == null) continue;
+            for (PsiMethod method : owner.getMethods()) {
+                PsiAnnotation annotation = method.getAnnotation("org.springframework.context.annotation.Bean");
+                if (annotation == null || !(method.getReturnType() instanceof PsiClassType returnType)
+                        || !InheritanceUtil.isInheritorOrSelf(returnType.resolve(), factory, true)) continue;
+                PsiAnnotationMemberValue name = annotation.findDeclaredAttributeValue("name");
+                if (name == null) name = annotation.findDeclaredAttributeValue("value");
+                if (name instanceof PsiArrayInitializerMemberValue array)
+                    name = array.getInitializers().length == 0 ? null : array.getInitializers()[0];
+                if (name instanceof PsiLiteralExpression literal && literal.getValue() instanceof String value && !value.isBlank())
+                    beans.add(value);
+                else if (name == null)
+                    beans.add(method.getName());
+            }
+        }
+        return beans;
     }
 
     private static boolean unconditionalSpringComponent(PsiClass factory) {

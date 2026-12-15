@@ -117,19 +117,19 @@ public final class SourceModuleImport {
                            List<BeanRequirement> beans, List<PropertyFile> properties,
                            List<DependencyChoice> dependencies, List<String> notes, String originalPom, Map<String, String> generatedInputs,
                            List<ManagedFile> managedFiles, Map<String, String> supportInputs, SourceCheckoutIdentity.Check identity,
-                           List<InlineFactoryCall> inlineFactoryCalls, Set<BeanRequirement> resolvedLibraryFactories) {
+                           List<InlineFactoryCall> inlineFactoryCalls, Map<BeanRequirement, String> resolvedLibraryFactories) {
         public Analysis(Path sourceRoot, Path destinationRoot, List<FileChoice> files,
                         List<BeanRequirement> beans, List<PropertyFile> properties, List<DependencyChoice> dependencies,
                         List<String> notes, String originalPom, Map<String, String> generatedInputs,
                         List<ManagedFile> managedFiles, Map<String, String> supportInputs, SourceCheckoutIdentity.Check identity) {
             this(sourceRoot, destinationRoot, files, beans, properties, dependencies, notes, originalPom,
-                    generatedInputs, managedFiles, supportInputs, identity, List.of(), Set.of());
+                    generatedInputs, managedFiles, supportInputs, identity, List.of(), Map.of());
         }
 
-        public Analysis withResolvedLibraryFactories(Set<BeanRequirement> resolved) {
+        public Analysis withResolvedLibraryFactories(Map<BeanRequirement, String> resolved) {
             if (resolved.equals(resolvedLibraryFactories)) return this;
             return new Analysis(sourceRoot, destinationRoot, files, beans, properties, dependencies, notes, originalPom,
-                    generatedInputs, managedFiles, supportInputs, identity, inlineFactoryCalls, Set.copyOf(resolved));
+                    generatedInputs, managedFiles, supportInputs, identity, inlineFactoryCalls, Map.copyOf(resolved));
         }
 
         public PropertyFile suggestedProperties() {
@@ -411,7 +411,7 @@ public final class SourceModuleImport {
         return new Analysis(source, destination, List.copyOf(choices), List.copyOf(beans), List.copyOf(properties),
                 dependencies, List.copyOf(notes), originalPom, Map.copyOf(generatedInputs), List.copyOf(managed), Map.copyOf(supportInputs),
                 new SourceCheckoutIdentity.Check(inspection, candidate, recommended.stream().map(java -> java.pkg() + "." + java.path().getFileName().toString().replace(".java", "")).sorted().toList()),
-                inlineFactoryCalls(units, classes.keySet(), beans, checkCancelled), Set.of());
+                inlineFactoryCalls(units, classes.keySet(), beans, checkCancelled), Map.of());
     }
 
     /** Keep the reflected binary name without duplicating its enclosing Spring configuration. */
@@ -1218,7 +1218,7 @@ public final class SourceModuleImport {
             return "Another candidate supplies this bean name or type. Review the existing Spring wiring.";
         if (scanned.stream().anyMatch(provider -> provider.type().equals(call.factoryClass()))
                 || available.stream().anyMatch(provider -> provider.directImport() && provider.type().equals(call.factoryClass()))
-                || call.explicitlyImported() || analysis.resolvedLibraryFactories().contains(call.bean())) return null;
+                || call.explicitlyImported() || analysis.resolvedLibraryFactories().containsKey(call.bean())) return null;
         return "Could not verify how Spring registers " + call.factoryClass()
                 + ". Review the original component scan or library configuration and register the factory before exposing its result.";
     }
@@ -1382,7 +1382,8 @@ public final class SourceModuleImport {
         StringBuilder inlineBeans = new StringBuilder();
         int adapterNumber = 0;
         for (InlineFactoryCall call : inline) {
-            if (scanned.stream().noneMatch(provider -> provider.type().equals(call.factoryClass()))) {
+            String existingBean = analysis.resolvedLibraryFactories().getOrDefault(call.bean(), "");
+            if (existingBean.isEmpty() && scanned.stream().noneMatch(provider -> provider.type().equals(call.factoryClass()))) {
                 components.add(call.factoryClass());
             }
             inlineInputs.putAll(call.sourceInputs());
@@ -1393,8 +1394,12 @@ public final class SourceModuleImport {
             factoryDetails.add(call.location() + " — " + signature + " " + call.bean().type()
                     + " via " + call.factoryClass() + ".create(" + arguments + ")");
             inlineBeans.append("\n    ").append(signature).append("\n    public ").append(call.bean().type())
-                    .append(" studioImportedFactoryBean").append(++adapterNumber).append("(")
-                    .append(call.factoryType()).append(" factory) {\n        return factory.create(").append(arguments)
+                    .append(" studioImportedFactoryBean").append(++adapterNumber).append("(");
+            if (!existingBean.isEmpty()) {
+                inlineBeans.append("@org.springframework.beans.factory.annotation.Qualifier(")
+                        .append(new StringLiteralExpr().setString(existingBean)).append(") ");
+            }
+            inlineBeans.append(call.factoryType()).append(" factory) {\n        return factory.create(").append(arguments)
                     .append(");\n    }\n");
         }
         if (components.isEmpty() && inline.isEmpty()) return null;

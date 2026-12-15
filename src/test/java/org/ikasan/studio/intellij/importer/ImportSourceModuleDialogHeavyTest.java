@@ -17,7 +17,6 @@ import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.testFramework.HeavyPlatformTestCase;
 import com.intellij.testFramework.PlatformTestUtil;
-import com.intellij.ui.components.JBTextArea;
 import com.intellij.ui.table.JBTable;
 import java.awt.Component;
 import java.awt.Rectangle;
@@ -75,16 +74,31 @@ import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
-    public void testSpringReviewDetailsStartCollapsedWithAccessibleTitles() {
-        for (String title : List.of(StudioBundle.message("sourceImport.registration.viewFile"),
-                StudioBundle.message("sourceImport.registration.factoryDetails"))) {
-            JBTextArea text = new JBTextArea();
-            JPanel section = SpringReviewDetails.collapsed(title, text);
-            assertEquals(title, text.getAccessibleContext().getAccessibleName());
-            Component scrollPane = SwingUtilities.getAncestorOfClass(JScrollPane.class, text);
-            assertNotNull(scrollPane);
-            assertTrue(SwingUtilities.isDescendingFrom(scrollPane, section));
-            assertFalse(scrollPane.isVisible());
+    public void testSpringReviewOffersPreviewButtonsAndTracksViewportWidth() throws Exception {
+        ImportSourceModuleDialog dialog = previewDialog();
+        try {
+            Method content = dialog.getClass().getDeclaredMethod("springRegistrationContent",
+                    SpringRegistration.class, JCheckBox.class);
+            content.setAccessible(true);
+            SpringRegistration candidate = new SpringRegistration("user/ImportedSourceComponents.java",
+                    "class ImportedSourceComponents {}", List.of("test.ComponentFactory"), List.of("Example bean"),
+                    List.of(), Map.of());
+            JScrollPane review = (JScrollPane) content.invoke(dialog, candidate, new JCheckBox());
+            assertEquals(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER, review.getHorizontalScrollBarPolicy());
+            assertTrue(((Scrollable) review.getViewport().getView()).getScrollableTracksViewportWidth());
+
+            Method preview = dialog.getClass().getDeclaredMethod("springPreviewButton",
+                    String.class, String.class, String.class, boolean.class);
+            preview.setAccessible(true);
+            for (String key : List.of("sourceImport.registration.viewFile", "sourceImport.registration.factoryDetails")) {
+                String label = StudioBundle.message(key);
+                JPanel controls = (JPanel) preview.invoke(dialog, label, label, "Preview text", true);
+                JButton button = (JButton) controls.getComponent(0);
+                assertEquals(label, button.getText());
+                assertTrue(button.isEnabled());
+            }
+        } finally {
+            dialog.close(DialogWrapper.CANCEL_EXIT_CODE);
         }
     }
 
@@ -116,6 +130,26 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
                 "<T:Ljava/lang/Object;>Lfixture/Base<Lfixture/Router<TT;>;>;", "fixture/Base", null);
         factory.visitAnnotation("Lorg/springframework/stereotype/Component;", true).visitEnd();
         writeClass(output, "fixture/Factory", factory);
+        ClassWriter beanAnnotation = new ClassWriter(0);
+        beanAnnotation.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT
+                        | Opcodes.ACC_ANNOTATION, "org/springframework/context/annotation/Bean", null, "java/lang/Object",
+                new String[]{"java/lang/annotation/Annotation"});
+        writeClass(output, "org/springframework/context/annotation/Bean", beanAnnotation);
+        ClassWriter configuration = new ClassWriter(0);
+        configuration.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "fixture/FactoryAutoConfiguration", null, "java/lang/Object", null);
+        MethodVisitor bean = configuration.visitMethod(Opcodes.ACC_PUBLIC, "xpathRouterComponentFactory",
+                "()Lfixture/Factory;", "()Lfixture/Factory<Ljava/lang/String;>;", null);
+        bean.visitAnnotation("Lorg/springframework/context/annotation/Bean;", true).visitEnd();
+        bean.visitCode();
+        bean.visitInsn(Opcodes.ACONST_NULL);
+        bean.visitInsn(Opcodes.ARETURN);
+        bean.visitMaxs(1, 1);
+        bean.visitEnd();
+        writeClass(output, "fixture/FactoryAutoConfiguration", configuration);
+        Path bootImports = output.resolve("META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports");
+        Files.createDirectories(bootImports.getParent());
+        Files.writeString(bootImports, "fixture.FactoryAutoConfiguration\n");
+
 
         Path generated = Files.createDirectory(workspace.resolve("generated"));
         Path flowPath = Files.writeString(generated.resolve("Flow.java"), "class Flow {}");
@@ -125,11 +159,11 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
         ModuleRootModificationUtil.addModuleLibrary(getModule(), "compiled fixture", List.of(output.toUri().toString()), List.of());
         VirtualFile flow = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(flowPath);
         assertNotNull(flow);
-        Future<Boolean> resolved = ApplicationManager.getApplication().executeOnPooledThread(() -> {
+        Future<String> resolved = ApplicationManager.getApplication().executeOnPooledThread(() -> {
             DumbService.getInstance(getProject()).waitForSmartMode();
-            return StudioPsiUtils.isResolvedSpringFactory(getProject(), flow, "fixture.Factory", true, "fixture.Router");
+            return StudioPsiUtils.resolveSpringFactory(getProject(), flow, "fixture.Factory", true, "fixture.Router");
         });
-        assertTrue(PlatformTestUtil.waitForFuture(resolved));
+        assertEquals("xpathRouterComponentFactory", PlatformTestUtil.waitForFuture(resolved));
     }
 
     private static void writeClass(Path root, String name, ClassWriter writer) throws Exception {

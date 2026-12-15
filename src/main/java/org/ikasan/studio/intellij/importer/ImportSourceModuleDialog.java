@@ -89,6 +89,7 @@ import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService;
 import org.ikasan.studio.intellij.project.ImportDialogWrapper;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
 import org.ikasan.studio.ui.StudioBundle;
+import org.ikasan.studio.ui.component.ScrollableGridbagPanel;
 import org.ikasan.studio.ui.StudioDialogWrapper;
 import org.ikasan.studio.ui.StudioUIUtils;
 import org.ikasan.studio.ui.UiContext;
@@ -398,16 +399,16 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
     }
 
     private Analysis resolveLibraryFactories(Analysis reviewed) {
-        Set<BeanRequirement> resolved = new HashSet<>();
+        Map<BeanRequirement, String> resolved = new LinkedHashMap<>();
         for (InlineFactoryCall call : reviewed.inlineFactoryCalls()) {
-            if (call.explicitlyImported() || call.factoryType() == null || call.arguments().size() != 2
+            if (call.factoryType() == null || call.arguments().size() != 2
                     || call.arguments().stream().anyMatch(Objects::isNull)) continue;
             try {
                 VirtualFile generatedFlow = StudioProjectFiles.getVirtualFile(project, call.bean().generatedFile());
-                if (generatedFlow != null && StudioPsiUtils.isResolvedSpringFactory(project, generatedFlow,
-                        call.factoryClass(), call.factoryType().endsWith("<java.lang.String>"), call.bean().type())) {
-                    resolved.add(call.bean());
-                }
+                if (generatedFlow == null) continue;
+                String existingBean = StudioPsiUtils.resolveSpringFactory(project, generatedFlow,
+                        call.factoryClass(), call.factoryType().endsWith("<java.lang.String>"), call.bean().type());
+                if (existingBean != null) resolved.put(call.bean(), existingBean);
             } catch (ProcessCanceledException cancelled) {
                 throw cancelled;
             } catch (RuntimeException failure) {
@@ -692,40 +693,79 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
             sections.add(new JBScrollPane(classes));
         }
 
-        String registrationLabel = StudioBundle.message("sourceImport.registration.viewFile");
-        JBTextArea code = springReviewText(candidate.javaSource(), 12);
-        code.setLineWrap(false);
-        sections.add(SpringReviewDetails.collapsed(registrationLabel, code));
+        sections.add(springPreviewButton(StudioBundle.message("sourceImport.registration.viewFile"),
+                Path.of(candidate.destination()).getFileName().toString(), candidate.javaSource(), false));
 
         if (!candidate.adaptations().isEmpty()) {
             JPanel changes = new JPanel();
             changes.setLayout(new BoxLayout(changes, BoxLayout.Y_AXIS));
-            changes.add(new TitledSeparator(StudioBundle.message("sourceImport.registration.changes")));
+            TitledSeparator changesHeading = new TitledSeparator(StudioBundle.message("sourceImport.registration.changes"));
+            changesHeading.setAlignmentX(Component.LEFT_ALIGNMENT);
+            changes.add(changesHeading);
             for (FactoryAdaptation adaptation : candidate.adaptations()) {
-                JButton diff = new JButton(StudioBundle.message("sourceImport.registration.viewDiff", adaptation.destination()));
+                JButton diff = new JButton(StudioBundle.message("sourceImport.registration.viewDiff",
+                        Path.of(adaptation.destination()).getFileName().toString()));
+                diff.setToolTipText(adaptation.destination());
+                diff.setAlignmentX(Component.LEFT_ALIGNMENT);
                 diff.addActionListener(event -> DiffManager.getInstance().showDiff(project,
                         comparison(adaptation.destination(), adaptation.originalJavaSource(), adaptation.javaSource(),
                                 StudioBundle.message("sourceImport.registration.before"),
                                 StudioBundle.message("sourceImport.registration.after")), DiffDialogHints.MODAL));
                 changes.add(diff);
             }
+            adaptFactories.setAlignmentX(Component.LEFT_ALIGNMENT);
             changes.add(adaptFactories);
             sections.add(changes);
         }
 
         if (!candidate.factoryDetails().isEmpty()) {
             String beansLabel = StudioBundle.message("sourceImport.registration.factoryDetails");
-            JBTextArea beans = springReviewText(String.join("\n", candidate.factoryDetails()), 8);
-            sections.add(SpringReviewDetails.collapsed(beansLabel, beans));
+            sections.add(springPreviewButton(beansLabel, beansLabel, String.join("\n", candidate.factoryDetails()), true));
+        }
+        for (Component section : sections.getComponents()) {
+            ((JComponent) section).setAlignmentX(Component.LEFT_ALIGNMENT);
         }
 
         JPanel content = new JPanel(new BorderLayout());
         content.add(sections, BorderLayout.NORTH);
-        JBScrollPane review = new JBScrollPane(content);
+        ScrollableGridbagPanel viewportContent = new ScrollableGridbagPanel(content) {
+            @Override public boolean getScrollableTracksViewportWidth() {
+                return true;
+            }
+        };
+        JBScrollPane review = new JBScrollPane(viewportContent);
+        review.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         review.setBorder(JBUI.Borders.empty());
         review.setMinimumSize(JBUI.size(400, 250));
         review.setPreferredSize(JBUI.size(850, 450));
         return review;
+    }
+
+    private JPanel springPreviewButton(@Nls String label, @Nls String title, String text, boolean wrap) {
+        JButton button = new JButton(label);
+        button.addActionListener(event -> new StudioDialogWrapper(project, button, false, IdeModalityType.IDE) {
+            {
+                setTitle(title);
+                setOKButtonText(StudioBundle.message("button.Close"));
+                init();
+            }
+
+            @Override protected Action @NotNull [] createActions() {
+                return new Action[]{getOKAction()};
+            }
+
+            @Override protected JComponent createStudioContent() {
+                JBTextArea previewText = springReviewText(text, 16);
+                previewText.setLineWrap(wrap);
+                previewText.getAccessibleContext().setAccessibleName(title);
+                JBScrollPane preview = new JBScrollPane(previewText);
+                preview.setPreferredSize(JBUI.size(760, 350));
+                return preview;
+            }
+        }.show());
+        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, JBUI.scale(4)));
+        controls.add(button);
+        return controls;
     }
 
     private static JBTextArea springReviewText(String text, int rows) {

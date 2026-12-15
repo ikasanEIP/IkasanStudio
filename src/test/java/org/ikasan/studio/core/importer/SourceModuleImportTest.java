@@ -134,7 +134,7 @@ class SourceModuleImportTest {
         inlineRouterFixture("", "\"OrdersFlow\"");
         Analysis offline = analyse();
         assertThat(SourceModuleImport.previewSpringRegistration(offline, Set.of(), Map.of())).isNull();
-        Analysis resolved = offline.withResolvedLibraryFactories(Set.of(offline.inlineFactoryCalls().get(0).bean()));
+        Analysis resolved = offline.withResolvedLibraryFactories(Map.of(offline.inlineFactoryCalls().get(0).bean(), ""));
         SpringRegistration registration = SourceModuleImport.previewSpringRegistration(resolved, Set.of(), Map.of());
         assertNotNull(registration);
         assertThat(registration.components()).containsExactly("org.partner.XPathRouterFactory");
@@ -143,6 +143,20 @@ class SourceModuleImportTest {
                 .hasMessageContaining("Spring registration review changed");
         SourceModuleImport.apply(resolved, Set.of(), Set.of(), false, false, Map.of(), registration);
         assertThat(Files.readString(target().resolve(registration.destination()))).isEqualTo(registration.javaSource());
+    }
+
+    @Test void reusesAnAutoConfiguredFactoryWithoutImportingItAgain() throws Exception {
+        inlineRouterFixture("", "\"OrdersFlow\"");
+        Analysis offline = analyse();
+        Analysis resolved = offline.withResolvedLibraryFactories(
+                Map.of(offline.inlineFactoryCalls().get(0).bean(), "xpathRouterComponentFactory"));
+        SpringRegistration registration = SourceModuleImport.previewSpringRegistration(resolved, Set.of(), Map.of());
+        assertNotNull(registration);
+        assertThat(registration.components()).isEmpty();
+        assertThat(registration.javaSource())
+                .contains("@org.springframework.beans.factory.annotation.Qualifier(\"xpathRouterComponentFactory\")",
+                        "factory.create(\"OrdersFlow\", \"orders.route\")")
+                .doesNotContain("@org.springframework.context.annotation.Import");
     }
 
     @Test void flagsInlineFactoriesWithoutVerifiableRegistrationOrLiteralArguments() throws Exception {
