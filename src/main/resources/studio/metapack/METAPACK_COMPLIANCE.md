@@ -92,6 +92,8 @@ Before a meta-pack is released:
    Audit those exact versions too; do not exempt a whole group or add Maven pins to conceal mismatches.
 6. Test a minimal module as well as the maximal fixture so optional components do not hide missing basics.
 7. Run the Ikasan Studio Gradle test suite; manifest and metadata validation failures are release blockers.
+8. For supported third-party factory wiring, verify the [component wiring contract](METAPACK.md#component-wiring-contracts)
+   using the published binary dependency, including runtime import and regeneration where supported.
 
 The manifest is loaded and validated before Studio exposes a packaged component library. Missing manifests,
 mixed Ikasan versions, conflicting explicit versions, blank override reasons, and mismatched BOM versions make

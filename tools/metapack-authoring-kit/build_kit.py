@@ -39,9 +39,9 @@ def run(command, cwd=ROOT, log=None):
             subprocess.run(list(map(str, command)), cwd=cwd, stdout=output, stderr=subprocess.STDOUT, check=True)
 
 
-def copy_public_tree(source, target):
+def copy_public_tree(source, target, *, dirs_exist_ok=False):
     shutil.copytree(source, target, ignore=shutil.ignore_patterns(
-        "target", "build", ".git", ".idea", "__pycache__", "*.pyc"))
+        "target", "build", ".git", ".idea", "__pycache__", "*.pyc"), dirs_exist_ok=dirs_exist_ok)
 
 
 def prepare_starter(destination):
@@ -287,7 +287,7 @@ def main():
         prepare_starter(kit / "starter")
         baseline_revision = json.loads((ROOT / "src/main/resources/studio/metapack/V4.1.6/metapack.json").read_text(encoding="utf-8"))["packVersion"]
     shutil.copy2(kit / "docs/STARTER.md", kit / "starter/README.md")
-    copy_public_tree(kit / ".github", kit / "starter/.github")
+    copy_public_tree(kit / ".github", kit / "starter/.github", dirs_exist_ok=True)
     docs = kit / "reference"
     docs.mkdir()
     for name in ("CustomMetaPackHandover.md", "IndependentMetaPackArtifacts.md", "IkasanRuntimeJson.md", "TestingEngineAndMetaPacks.md", "ComponentDocumentation.md"):

@@ -3,6 +3,7 @@ package org.ikasan.studio.intellij.importer;
 import com.intellij.CommonBundle;
 import com.intellij.diff.DiffContentFactory;
 import com.intellij.diff.DiffManager;
+import com.intellij.diff.DiffDialogHints;
 import com.intellij.diff.contents.DocumentContent;
 import com.intellij.diff.requests.SimpleDiffRequest;
 import com.intellij.diff.util.DiffUserDataKeys;
@@ -20,7 +21,9 @@ import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.Messages;
 import com.intellij.openapi.ui.ValidationInfo;
 import com.intellij.openapi.util.Disposer;
+import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.ui.JBColor;
+import com.intellij.ui.TitledSeparator;
 import com.intellij.ui.components.*;
 import com.intellij.ui.components.JBLabel;
 import com.intellij.ui.components.JBScrollPane;
@@ -69,11 +72,15 @@ import org.ikasan.studio.core.importer.SourceCheckoutIdentity;
 import org.ikasan.studio.core.importer.SourceModuleImport.Analysis;
 import org.ikasan.studio.core.importer.SourceModuleImport.DependencyChoice;
 import org.ikasan.studio.core.importer.SourceModuleImport.DependencyComparison;
+import org.ikasan.studio.core.importer.SourceModuleImport.FactoryAdaptation;
 import org.ikasan.studio.core.importer.SourceModuleImport.FileChoice;
+import org.ikasan.studio.core.importer.SourceModuleImport.BeanRequirement;
+import org.ikasan.studio.core.importer.SourceModuleImport.InlineFactoryCall;
 import org.ikasan.studio.core.importer.SourceModuleImport.ManagedFile;
 import org.ikasan.studio.core.importer.SourceModuleImport.PropertyFile;
 import org.ikasan.studio.core.importer.SourceModuleImport.ReviewAction;
 import org.ikasan.studio.core.importer.SourceModuleImport.SpringRegistration;
+import org.ikasan.studio.intellij.psi.StudioPsiUtils;
 import org.ikasan.studio.core.importer.SourceModuleImport;
 import org.ikasan.studio.core.io.ComponentIO;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
@@ -387,6 +394,20 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
                 .forEach(dependency -> selectedDependencies.add(dependency.id()));
     }
 
+    private Analysis resolveLibraryFactories(Analysis reviewed) {
+        Set<BeanRequirement> resolved = new HashSet<>();
+        for (InlineFactoryCall call : reviewed.inlineFactoryCalls()) {
+            if (call.explicitlyImported() || call.factoryType() == null || call.arguments().size() != 2
+                    || call.arguments().stream().anyMatch(Objects::isNull)) continue;
+            VirtualFile generatedFlow = StudioProjectFiles.getVirtualFile(project, call.bean().generatedFile());
+            if (generatedFlow != null && StudioPsiUtils.isResolvedSpringFactory(project, generatedFlow,
+                    call.factoryClass(), call.factoryType().endsWith("<java.lang.String>"), call.bean().type())) {
+                resolved.add(call.bean());
+            }
+        }
+        return reviewed.withResolvedLibraryFactories(resolved);
+    }
+
     private void refreshReview() {
         if (analysis == null) return;
         copyAllNewButton.setEnabled((!analysis.identity().requiresApproval() || acceptIdentity.isSelected())
@@ -407,8 +428,9 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
         CompletableFuture.supplyAsync(() -> {
                     if (sequence != reviewSequence.get()) return new ReviewState(List.of(), null, null);
                     try {
-                        return new ReviewState(SourceModuleImport.reviewActions(reviewed, files, dependencies, merges),
-                                SourceModuleImport.previewSpringRegistration(reviewed, files, merges), SourceBuilderSettingsRecovery.preview(reviewed));
+                        Analysis withLibraries = resolveLibraryFactories(reviewed);
+                        return new ReviewState(SourceModuleImport.reviewActions(withLibraries, files, dependencies, merges),
+                                SourceModuleImport.previewSpringRegistration(withLibraries, files, merges), SourceBuilderSettingsRecovery.preview(reviewed));
                     } catch (Exception failure) { throw new CompletionException(failure); }
                 }, reviewWorker)
                 .whenComplete((actions, failure) -> ApplicationManager.getApplication().invokeLater(() -> {
@@ -437,9 +459,11 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
                     StudioUIUtils.setAttentionPulse(registrationButton, registrationCandidate != null && approvedRegistration == null);
                     registrationButton.setText(StudioBundle.message(approvedRegistration == null
                             ? "sourceImport.registration.review" : "sourceImport.registration.revert"));
-                    registrationSummary.setText(registrationCandidate == null ? "" : StudioBundle.message(
-                            approvedRegistration == null ? "sourceImport.registration.available" : "sourceImport.registration.staged",
-                            registrationCandidate.components().size()));
+                    registrationSummary.setText(registrationCandidate == null ? "" :
+                            registrationCandidate.inlineSourceInputs().isEmpty() ? StudioBundle.message(
+                                    approvedRegistration == null ? "sourceImport.registration.available" : "sourceImport.registration.staged",
+                                    registrationCandidate.components().size()) : StudioBundle.message(approvedRegistration == null
+                                    ? "sourceImport.registration.inlineAvailable" : "sourceImport.registration.inlineStaged"));
                     registrationSummary.setToolTipText(registrationCandidate == null ? null : registrationCandidate.destination());
                     attachActions(actions.actions().stream().filter(action ->
                             SourceModuleImport.requiresReviewAfterRegistration(approvedRegistration, action)).toList());
@@ -631,46 +655,76 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
             { setTitle(StudioBundle.message("sourceImport.registration.title"));
               setOKButtonText(StudioBundle.message("sourceImport.registration.stage")); init(); }
             @Override protected JComponent createStudioContent() {
-                JPanel panel = new JPanel(new BorderLayout(0, JBUI.scale(8)));
-                JBTextArea explanation = new JBTextArea(StudioBundle.message("sourceImport.registration.explanation", candidate.destination()));
-                explanation.setEditable(false); explanation.setOpaque(false); explanation.setLineWrap(true); explanation.setWrapStyleWord(true);
-                // Wrapped text areas otherwise measure at zero width during DialogWrapper packing,
-                // producing a minimum height that can stretch the popup to the whole screen.
-                explanation.setColumns(80); explanation.setRows(4); explanation.setMinimumSize(JBUI.emptySize());
-                panel.add(explanation, BorderLayout.NORTH);
-                JBTextArea code = new JBTextArea(candidate.javaSource()); code.setEditable(false);
-                code.setRows(16); code.setColumns(90);
-                code.setFont(JBUI.Fonts.create("Monospaced", 12));
-                code.getAccessibleContext().setAccessibleName(StudioBundle.message("sourceImport.registration.title"));
-                JBScrollPane scroll = new JBScrollPane(code); scroll.setMinimumSize(JBUI.emptySize());
-                panel.add(scroll, BorderLayout.CENTER);
-                if (!candidate.factoryDetails().isEmpty()) {
-                    String detailsText = String.join("\n", candidate.factoryDetails());
-                    JPanel detailsPanel = new JPanel(new BorderLayout(0, JBUI.scale(4)));
-                    if (!candidate.adaptations().isEmpty()) {
-                        detailsPanel.add(adaptFactories, BorderLayout.NORTH);
-                        String changes = candidate.adaptations().stream()
-                                .map(adaptation -> adaptation.destination() + "\n" + String.join("\n", adaptation.changes()))
-                                .collect(Collectors.joining("\n\n"));
-                        detailsText = changes + "\n\n" + detailsText;
-                    }
-                    JBTextArea details = new JBTextArea(detailsText);
-                    details.setEditable(false);
-                    details.setLineWrap(true);
-                    details.setWrapStyleWord(true);
-                    details.setRows(8);
-                    details.setCaretPosition(0);
-                    details.getAccessibleContext().setAccessibleName(StudioBundle.message("sourceImport.registration.factoryDetails"));
-                    detailsPanel.add(new JBScrollPane(details), BorderLayout.CENTER);
-                    panel.add(detailsPanel, BorderLayout.SOUTH);
-                }
-                panel.setMinimumSize(JBUI.size(400, 250)); panel.setPreferredSize(JBUI.size(850, 450));
-                return panel;
+                return springRegistrationContent(candidate, adaptFactories);
             }
         };
         StudioUIUtils.setAttentionPulse(registrationButton, false);
         if (review.showAndGet()) approvedRegistration = adaptFactories.isSelected() ? candidate : candidate.withoutAdaptations();
         refreshReview();
+    }
+
+    private JComponent springRegistrationContent(SpringRegistration candidate, JCheckBox adaptFactories) {
+        JPanel sections = new JPanel();
+        sections.setLayout(new BoxLayout(sections, BoxLayout.Y_AXIS));
+
+        JBTextArea explanation = springReviewText(
+                StudioBundle.message("sourceImport.registration.explanation", candidate.destination()), 6);
+        explanation.setOpaque(false);
+        sections.add(explanation);
+        if (!candidate.components().isEmpty()) {
+            sections.add(new TitledSeparator(StudioBundle.message("sourceImport.registration.classes")));
+            JBTextArea classes = springReviewText(String.join("\n", candidate.components()),
+                    Math.min(candidate.components().size(), 4));
+            classes.getAccessibleContext().setAccessibleName(StudioBundle.message("sourceImport.registration.classes"));
+            sections.add(new JBScrollPane(classes));
+        }
+
+        String registrationLabel = StudioBundle.message("sourceImport.registration.viewFile");
+        JBTextArea code = springReviewText(candidate.javaSource(), 12);
+        code.setLineWrap(false);
+        sections.add(SpringReviewDetails.collapsed(registrationLabel, code));
+
+        if (!candidate.adaptations().isEmpty()) {
+            JPanel changes = new JPanel();
+            changes.setLayout(new BoxLayout(changes, BoxLayout.Y_AXIS));
+            changes.add(new TitledSeparator(StudioBundle.message("sourceImport.registration.changes")));
+            for (FactoryAdaptation adaptation : candidate.adaptations()) {
+                JButton diff = new JButton(StudioBundle.message("sourceImport.registration.viewDiff", adaptation.destination()));
+                diff.addActionListener(event -> DiffManager.getInstance().showDiff(project,
+                        comparison(adaptation.destination(), adaptation.originalJavaSource(), adaptation.javaSource(),
+                                StudioBundle.message("sourceImport.registration.before"),
+                                StudioBundle.message("sourceImport.registration.after")), DiffDialogHints.MODAL));
+                changes.add(diff);
+            }
+            changes.add(adaptFactories);
+            sections.add(changes);
+        }
+
+        if (!candidate.factoryDetails().isEmpty()) {
+            String beansLabel = StudioBundle.message("sourceImport.registration.factoryDetails");
+            JBTextArea beans = springReviewText(String.join("\n", candidate.factoryDetails()), 8);
+            sections.add(SpringReviewDetails.collapsed(beansLabel, beans));
+        }
+
+        JPanel content = new JPanel(new BorderLayout());
+        content.add(sections, BorderLayout.NORTH);
+        JBScrollPane review = new JBScrollPane(content);
+        review.setBorder(JBUI.Borders.empty());
+        review.setMinimumSize(JBUI.size(400, 250));
+        review.setPreferredSize(JBUI.size(850, 450));
+        return review;
+    }
+
+    private static JBTextArea springReviewText(String text, int rows) {
+        JBTextArea area = new JBTextArea(text);
+        area.setEditable(false);
+        area.setLineWrap(true);
+        area.setWrapStyleWord(true);
+        area.setRows(rows);
+        area.setColumns(80);
+        area.setCaretPosition(0);
+        area.setMinimumSize(JBUI.emptySize());
+        return area;
     }
 
     @Override protected void doOKAction() {
@@ -695,8 +749,8 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
             Set<String> confirmedDependencies = analysis.dependencies().stream()
                     .filter(choice -> !choice.importable() && dependencies.contains(choice.id()))
                     .map(DependencyChoice::id).collect(Collectors.toUnmodifiableSet());
-            savedReport = work(() -> SourceModuleImport.apply(analysis, files, dependencies, true, identityApproved,
-                    merges, registration, builderSettings, confirmedDependencies), false);
+            savedReport = work(() -> SourceModuleImport.apply(registration == null ? analysis : resolveLibraryFactories(analysis),
+                    files, dependencies, true, identityApproved, merges, registration, builderSettings, confirmedDependencies), false);
             if (savedReport != null && builderSettings != null) {
                 Module restored = work(() -> ComponentIO.validatePersistedModuleJson(
                         builderSettings.outputs().get(ProjectArtifactRenderer.MODEL), "recovered builder settings", false), false);

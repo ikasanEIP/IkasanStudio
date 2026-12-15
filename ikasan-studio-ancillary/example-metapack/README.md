@@ -4,6 +4,8 @@ This Java 17/Maven project builds `ExampleIkasan4`, a complete pack for Ikasan 4
 and a separate runtime library. Copy this directory or generate it using
 `org.ikasan.studio:ikasan-studio-metapack-archetype:0.1.0-SNAPSHOT`.
 
+For Copilot and manual changes, follow the [meta-pack authoring rules](AGENTS.md).
+
 ## Build
 
 Studio artifacts are not yet published to a remote Maven repository. From a Studio

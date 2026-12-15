@@ -84,6 +84,95 @@ class SourceModuleImportTest {
     }
     private SourceModuleImport.Analysis analyse() throws Exception { return SourceModuleImport.analyse(source(), target(), () -> { }); }
 
+    private static final String INLINE_FLOW = "src/main/java/org/customer/OrdersFlow.java";
+
+    private void inlineRouterFixture(String registration, String suffix) throws Exception {
+        fixture();
+        write(target(), "generated/src/main/java/studio/Application.java", """
+                package studio;
+                @org.springframework.context.annotation.ComponentScan("org.ikasan.studio.boot")
+                class Application { }
+                """);
+        write(target(), "generated/src/main/java/studio/ComponentFactoryOrders.java", """
+                package studio;
+                class ComponentFactoryOrders {
+                    @jakarta.annotation.Resource org.partner.XPathRouter orderRouter;
+                }
+                """);
+        write(source(), INLINE_FLOW, """
+                package org.customer;
+                import org.partner.XPathRouterFactory;
+                @org.springframework.context.annotation.Configuration
+                %s
+                public class OrdersFlow {
+                    static final String PREFIX = "orders.route";
+                    static final String SUFFIX = %s;
+                    @jakarta.annotation.Resource XPathRouterFactory<String> routerFactory;
+                    @org.springframework.context.annotation.Bean
+                    public Object orders() {
+                        return builder.getFlowBuilder("Orders")
+                            .singleRecipientRouter("Order Router", routerFactory.create(SUFFIX, PREFIX));
+                    }
+                }
+                """.formatted(registration, suffix));
+    }
+
+    @Test void importsAnInlineFactoryCallWithItsOriginalArguments() throws Exception {
+        inlineRouterFixture("@org.springframework.context.annotation.Import(XPathRouterFactory.class)", "\"OrdersFlow\"");
+        Analysis analysis = analyse();
+        SpringRegistration registration = SourceModuleImport.previewSpringRegistration(analysis, Set.of(), Map.of());
+        assertNotNull(registration);
+        assertThat(registration.components()).containsExactly("org.partner.XPathRouterFactory");
+        assertThat(registration.javaSource()).contains("@org.springframework.context.annotation.Bean(\"orderRouter\")",
+                "org.partner.XPathRouterFactory<java.lang.String> factory", "factory.create(\"OrdersFlow\", \"orders.route\")");
+        assertThat(registration.inlineSourceInputs()).containsKey(INLINE_FLOW);
+        SourceModuleImport.apply(analysis, Set.of(), Set.of(), false, false, Map.of(), registration);
+        assertThat(Files.readString(target().resolve(registration.destination()))).isEqualTo(registration.javaSource());
+    }
+
+    @Test void offersAnAdapterWhenTheIdeVerifiesTheCompiledFactory() throws Exception {
+        inlineRouterFixture("", "\"OrdersFlow\"");
+        Analysis offline = analyse();
+        assertThat(SourceModuleImport.previewSpringRegistration(offline, Set.of(), Map.of())).isNull();
+        Analysis resolved = offline.withResolvedLibraryFactories(Set.of(offline.inlineFactoryCalls().get(0).bean()));
+        SpringRegistration registration = SourceModuleImport.previewSpringRegistration(resolved, Set.of(), Map.of());
+        assertNotNull(registration);
+        assertThat(registration.components()).containsExactly("org.partner.XPathRouterFactory");
+        assertThat(registration.javaSource()).contains("factory.create(\"OrdersFlow\", \"orders.route\")");
+        assertThatThrownBy(() -> SourceModuleImport.apply(offline, Set.of(), Set.of(), false, false, Map.of(), registration))
+                .hasMessageContaining("Spring registration review changed");
+        SourceModuleImport.apply(resolved, Set.of(), Set.of(), false, false, Map.of(), registration);
+        assertThat(Files.readString(target().resolve(registration.destination()))).isEqualTo(registration.javaSource());
+    }
+
+    @Test void flagsInlineFactoriesWithoutVerifiableRegistrationOrLiteralArguments() throws Exception {
+        inlineRouterFixture("", "\"OrdersFlow\"");
+        Analysis missingRegistration = analyse();
+        assertThat(SourceModuleImport.previewSpringRegistration(missingRegistration, Set.of(), Map.of())).isNull();
+        assertThat(SourceModuleImport.reviewActions(missingRegistration, Set.of(), Set.of())).anySatisfy(action -> {
+            assertThat(action.subject()).contains("inline factory call for orderRouter");
+            assertThat(action.evidence()).anyMatch(line -> line.startsWith(INLINE_FLOW + ":"))
+                    .anyMatch(line -> line.contains("Could not verify how Spring registers"));
+        });
+        inlineRouterFixture("@org.springframework.context.annotation.Import(XPathRouterFactory.class)", "System.getenv(\"SUFFIX\")");
+        Analysis dynamicArgument = analyse();
+        assertThat(SourceModuleImport.previewSpringRegistration(dynamicArgument, Set.of(), Map.of())).isNull();
+        assertThat(SourceModuleImport.reviewActions(dynamicArgument, Set.of(), Set.of())).anySatisfy(action ->
+                assertThat(action.evidence()).anyMatch(line -> line.contains("Could not resolve both factory arguments")));
+    }
+
+    @Test void rejectsAReviewedFactoryCallWhenTheOriginalFlowChanges() throws Exception {
+        String registrationAnnotation = "@org.springframework.context.annotation.Import(XPathRouterFactory.class)";
+        inlineRouterFixture(registrationAnnotation, "\"OrdersFlow\"");
+        Analysis analysis = analyse();
+        SpringRegistration registration = SourceModuleImport.previewSpringRegistration(analysis, Set.of(), Map.of());
+        assertNotNull(registration);
+        inlineRouterFixture(registrationAnnotation, "\"OtherFlow\"");
+        assertThatThrownBy(() -> SourceModuleImport.apply(analysis, Set.of(), Set.of(), false, false, Map.of(), registration))
+                .hasMessageContaining("Original factory call or registration changed since review");
+        assertThat(target().resolve(registration.destination())).doesNotExist();
+    }
+
     private static final String CONTEXT_BINARY = "org.ikasan.studio.boot.flow.orders.ComponentFactoryOrders$TrustedOrderConsumerContextFactory";
     private static final String CONTEXT_SOURCE = "generated/src/main/java/org/ikasan/studio/boot/flow/orders/ComponentFactoryOrders.java";
 
@@ -388,6 +477,7 @@ class SourceModuleImportTest {
                         + "    public org.customer.Bespoke originalFilter");
         assertThat(registration.adaptations()).singleElement().satisfies(adaptation -> {
             assertThat(adaptation.source()).isEqualTo(FACTORY_SOURCE);
+            assertThat(adaptation.originalJavaSource()).isEqualTo(original);
             assertThat(adaptation.javaSource()).isEqualTo(adapted);
             assertThat(adaptation.changes()).contains("- Runnable", "+ org.customer.Bespoke");
         });

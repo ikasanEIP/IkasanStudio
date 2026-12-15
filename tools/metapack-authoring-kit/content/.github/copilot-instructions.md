@@ -14,6 +14,12 @@ a local IDE and prompt instructions are not data-isolation controls.
   Record evidence in the inventory, including inherited APIs and configuration classes. Mark uncertainties.
 - Build the smallest working component first. A base Ikasan builder may instantiate the base type,
   not the shared subclass. Prove the actual constructed class and property bindings in tests.
+- Generate Java for applications, runtime adapters, authoring helpers and tests. Introduce Kotlin
+  only for a specific IntelliJ API that warrants a small adapter, and document that API.
+- Use the library's published API. For factory-backed components, expose the Spring registration,
+  bean name and type, and the source and order of arguments such as the suffix and prefix.
+  Preserve placeholders and flag configuration gaps for review. Verify generated wiring with the
+  published binary. See the component wiring rules in GENERATION_RULES.md.
 - Keep implementations in the existing runtime library. Pack JARs contain descriptors, templates,
   schemas/artwork and no business implementation classes. A small adapter is a separate runtime artifact.
 - Add runtime dependencies to generated applications using verified descriptor dependencies. Test-only

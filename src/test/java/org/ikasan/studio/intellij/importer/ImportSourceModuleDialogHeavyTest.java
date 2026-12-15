@@ -9,10 +9,14 @@ import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.WriteAction;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.roots.ModuleRootModificationUtil;
 import com.intellij.openapi.ui.DialogWrapper;
 import com.intellij.openapi.util.io.FileUtil;
+import com.intellij.openapi.vfs.LocalFileSystem;
+import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.testFramework.HeavyPlatformTestCase;
 import com.intellij.testFramework.PlatformTestUtil;
+import com.intellij.ui.components.JBTextArea;
 import com.intellij.ui.table.JBTable;
 import java.awt.Component;
 import java.awt.Rectangle;
@@ -30,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.Future;
 import javax.swing.*;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -58,13 +63,79 @@ import org.ikasan.studio.core.importer.SourceModuleImport;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
 import org.ikasan.studio.intellij.project.GeneratedProjectSynchronizer;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
+import org.ikasan.studio.intellij.psi.StudioPsiUtils;
 import org.ikasan.studio.ui.StudioBundle;
+import org.jetbrains.org.objectweb.asm.ClassWriter;
+import org.jetbrains.org.objectweb.asm.MethodVisitor;
+import org.jetbrains.org.objectweb.asm.Opcodes;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
+    public void testSpringReviewDetailsStartCollapsedWithAccessibleTitles() {
+        for (String title : List.of(StudioBundle.message("sourceImport.registration.viewFile"),
+                StudioBundle.message("sourceImport.registration.factoryDetails"))) {
+            JBTextArea text = new JBTextArea();
+            JPanel section = SpringReviewDetails.collapsed(title, text);
+            assertEquals(title, text.getAccessibleContext().getAccessibleName());
+            Component scrollPane = SwingUtilities.getAncestorOfClass(JScrollPane.class, text);
+            assertNotNull(scrollPane);
+            assertTrue(SwingUtilities.isDescendingFrom(scrollPane, section));
+            assertFalse(scrollPane.isVisible());
+        }
+    }
+
+    public void testResolvesACompiledSpringFactoryWithAnInheritedGenericReturnType() throws Exception {
+        Path workspace = createTempDirectory().toPath();
+        Path output = Files.createDirectory(workspace.resolve("classes"));
+        ClassWriter component = new ClassWriter(0);
+        component.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT
+                        | Opcodes.ACC_ANNOTATION, "org/springframework/stereotype/Component", null, "java/lang/Object",
+                new String[]{"java/lang/annotation/Annotation"});
+        writeClass(output, "org/springframework/stereotype/Component", component);
+        ClassWriter router = new ClassWriter(0);
+        router.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "fixture/Router", "<T:Ljava/lang/Object;>Ljava/lang/Object;",
+                "java/lang/Object", null);
+        writeClass(output, "fixture/Router", router);
+        ClassWriter base = new ClassWriter(0);
+        base.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "fixture/Base", "<C:Ljava/lang/Object;>Ljava/lang/Object;",
+                "java/lang/Object", null);
+        MethodVisitor create = base.visitMethod(Opcodes.ACC_PUBLIC, "create",
+                "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Object;", "(Ljava/lang/String;Ljava/lang/String;)TC;", null);
+        create.visitCode();
+        create.visitInsn(Opcodes.ACONST_NULL);
+        create.visitInsn(Opcodes.ARETURN);
+        create.visitMaxs(1, 3);
+        create.visitEnd();
+        writeClass(output, "fixture/Base", base);
+        ClassWriter factory = new ClassWriter(0);
+        factory.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "fixture/Factory",
+                "<T:Ljava/lang/Object;>Lfixture/Base<Lfixture/Router<TT;>;>;", "fixture/Base", null);
+        factory.visitAnnotation("Lorg/springframework/stereotype/Component;", true).visitEnd();
+        writeClass(output, "fixture/Factory", factory);
+
+        Path generated = Files.createDirectory(workspace.resolve("generated"));
+        Path flowPath = Files.writeString(generated.resolve("Flow.java"), "class Flow {}");
+        VirtualFile root = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(generated);
+        assertNotNull(root);
+        ModuleRootModificationUtil.addContentRoot(getModule(), root);
+        ModuleRootModificationUtil.addModuleLibrary(getModule(), "compiled fixture", List.of(output.toUri().toString()), List.of());
+        VirtualFile flow = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(flowPath);
+        assertNotNull(flow);
+        Future<Boolean> resolved = ApplicationManager.getApplication().executeOnPooledThread(() ->
+                StudioPsiUtils.isResolvedSpringFactory(getProject(), flow, "fixture.Factory", true, "fixture.Router"));
+        assertTrue(PlatformTestUtil.waitForFuture(resolved));
+    }
+
+    private static void writeClass(Path root, String name, ClassWriter writer) throws Exception {
+        writer.visitEnd();
+        Path file = root.resolve(name + ".class");
+        Files.createDirectories(file.getParent());
+        Files.write(file, writer.toByteArray());
+    }
+
     public void testMissingDestinationIsLabelledAndCopyGuidanceTracksStagingAfterSorting() throws Exception {
         ImportSourceModuleDialog dialog = previewDialog();
         try {

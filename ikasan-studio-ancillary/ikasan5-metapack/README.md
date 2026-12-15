@@ -14,6 +14,8 @@ Its baseline is the released 5.1.0 pack in `headless/studio-pack-v5-release`, re
 old snapshot example from `demo/external-ikasan5-metapack`. Future changes are independent;
 advance `packVersion` and the Maven artifact version together when distributing changed bytes.
 
+For Copilot and manual changes, follow the [meta-pack authoring rules](AGENTS.md).
+
 ## Build and tests
 
 Use JDK 17 for pack authoring. Bootstrap the engine/test-kit once from the matching Studio

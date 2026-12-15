@@ -17,6 +17,22 @@ Read schemas/component.schema.json and reference/METAPACK.md alongside the publi
 | Runtime Maven library | jarDependencies on generated output, plus explicit authoring test dependencies |
 | Deployment credentials | Secret/password treatment and synthetic fixture placeholders; no real values in the pack |
 
+## Language and factory wiring
+
+Use Java for generated applications, runtime adapters, authoring helpers and tests. A Kotlin adapter
+is appropriate when a specific IntelliJ API makes it necessary. Document the API it wraps and keep
+application and pack logic in Java.
+
+Keep component construction behind the library's public API. Generated Java should show how
+Spring obtains the factory, the name and type of any bean the flow injects, and how the factory
+gets its arguments. For `create(suffix, prefix)`, preserve argument order and map each value to
+its original configuration setting. Give separately configured instances distinct identities.
+If the runtime export lacks a required value, surface the choice for review.
+
+Compile and start representative generated flows with the published binary dependency. Verify the
+bindings for two instances where supported, and exercise export, import and regeneration for
+components that support runtime import. See the [component wiring contract](../reference/METAPACK.md#component-wiring-contracts).
+
 For REST-aware components, runtimeConfigurationProperties declares verified bindings.
 runtimeConfigurationClass must match the reported configuration class, or it is derived from the
 configuration property's usageDataType. runtimeConfigurationMappings is REST name → Studio name,

@@ -158,6 +158,29 @@ Category help should explain the general concept once. Component help should add
 that implementation. Studio presents the category help first and the component-specific help in a subsequent
 paragraph.
 
+### Component wiring contracts
+
+Use these rules when authoring a pack by hand or with a coding assistant.
+
+1. **Build against the published library API.** Declare the Maven dependency and supported version through the
+   pack's dependency rules. Call the library's documented constructor, builder or factory and keep the
+   library responsible for creating and configuring its components.
+2. **Make Spring wiring visible in generated Java.** Show how the factory enters the Spring context and how
+   the flow gets the instance. When the flow injects a named bean, expose that name with a compatible declared
+   return type. For a factory call such as `create(suffix, prefix)`, keep the argument order and the link to
+   the component's settings visible. Give separately configured instances distinct identities.
+3. **Preserve the public configuration contract.** Record the exact exported component and configuration
+   classes, property names and value types using the supported metadata. Model any prefix or suffix that
+   affects binding through supported metadata and templates. Preserve deployment placeholders. If export
+   payloads omit wiring information, make the required choice visible for review before generating that wiring.
+4. **Verify the binary-only path.** Resolve the published dependency in a clean generated project and start a
+   representative flow. Where the library supports two instances of one type, give them different settings
+   and verify that each binds to its own configuration. For supported runtime import, verify that an exported
+   flow can be imported, regenerated and run with the same wiring and routing behaviour.
+
+For legacy imports, source review can recover application-specific choices such as a prefix and suffix.
+The pack owns the reusable mapping from those choices to the library's public API.
+
 ## Templates and ownership
 
 Templates generate two broad kinds of output:
