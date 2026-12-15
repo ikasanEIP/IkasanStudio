@@ -15,12 +15,14 @@ import com.intellij.openapi.application.WriteAction;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory;
+import com.intellij.openapi.fileEditor.FileDocumentManager;
 import com.intellij.openapi.progress.ProcessCanceledException;
 import com.intellij.openapi.progress.ProgressManager;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.Messages;
 import com.intellij.openapi.ui.ValidationInfo;
 import com.intellij.openapi.util.Disposer;
+import com.intellij.openapi.util.Key;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.ui.JBColor;
 import com.intellij.ui.TitledSeparator;
@@ -74,13 +76,11 @@ import org.ikasan.studio.core.importer.SourceModuleImport.DependencyChoice;
 import org.ikasan.studio.core.importer.SourceModuleImport.DependencyComparison;
 import org.ikasan.studio.core.importer.SourceModuleImport.FactoryAdaptation;
 import org.ikasan.studio.core.importer.SourceModuleImport.FileChoice;
-import org.ikasan.studio.core.importer.SourceModuleImport.BeanRequirement;
-import org.ikasan.studio.core.importer.SourceModuleImport.InlineFactoryCall;
 import org.ikasan.studio.core.importer.SourceModuleImport.ManagedFile;
 import org.ikasan.studio.core.importer.SourceModuleImport.PropertyFile;
 import org.ikasan.studio.core.importer.SourceModuleImport.ReviewAction;
 import org.ikasan.studio.core.importer.SourceModuleImport.SpringRegistration;
-import org.ikasan.studio.intellij.psi.StudioPsiUtils;
+import org.ikasan.studio.intellij.importer.SourceImportFollowUp.Checkpoint;
 import org.ikasan.studio.core.importer.SourceModuleImport;
 import org.ikasan.studio.core.io.ComponentIO;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
@@ -99,7 +99,13 @@ import org.jetbrains.annotations.Nullable;
 
 /** Second stage of the module wizard. Analysis is read-only; apply transfers only explicitly reviewed items. */
 public final class ImportSourceModuleDialog extends ImportDialogWrapper {
+    private static final Key<ImportSourceModuleDialog> OPEN = Key.create("ikasan.sourceImport");
     private final Project project;
+    private final CardLayout pages = new CardLayout();
+    private final JPanel cards = new JPanel(pages);
+    private final SourceImportReviewPanel followUp;
+    private final JButton resume = new JButton(StudioBundle.message("sourceImport.session.resume"));
+    private final JBTextArea transferNotice = new JBTextArea();
     private final JBTextField source = new JBTextField();
     private final JBCheckBox properties = new JBCheckBox(StudioBundle.message("sourceImport.properties"), true);
     private final JBCheckBox acceptIdentity = new JBCheckBox(StudioBundle.message("sourceImport.identity.override"));
@@ -113,6 +119,7 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
     private final Choices choices = new Choices();
     private final JBTable table = new JBTable(choices);
     private final JButton copyAllNewButton = new JButton(StudioBundle.message("sourceImport.files.copyAllNew"));
+    private final JButton reviewPom = new JButton(StudioBundle.message("sourceImport.session.pom"));
     private final JBCheckBox showIdenticalFiles = new JBCheckBox(StudioBundle.message("sourceImport.files.showIdentical"));
     private final JTabbedPane reviewTabs = new JBTabbedPane();
     private final SupportChoices supportChoices = new SupportChoices();
@@ -144,6 +151,7 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
     private Path analysedSource;
     private final AtomicLong reviewSequence = new AtomicLong();
     private boolean springReviewPending;
+    private boolean reviewFailed;
     private final ExecutorService reviewWorker = AppExecutorUtil
             .createBoundedApplicationPoolExecutor("Ikasan source review", 1);
     private final Set<String> selectedFiles = new LinkedHashSet<>(), selectedDependencies = new LinkedHashSet<>();
@@ -152,9 +160,28 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
         this(project, true);
     }
 
+    public static void open(Project project, boolean importPropertiesAfterwards) {
+        ImportSourceModuleDialog current = project.getUserData(OPEN);
+        if (current != null && !current.isDisposed()) {
+            current.getWindow().toFront();
+            return;
+        }
+        ImportSourceModuleDialog dialog = new ImportSourceModuleDialog(project, importPropertiesAfterwards);
+        project.putUserData(OPEN, dialog);
+        Disposer.register(dialog.getDisposable(), () -> project.putUserData(OPEN, null));
+        dialog.show();
+    }
+
     public ImportSourceModuleDialog(Project project, boolean importPropertiesAfterwards) {
+        this(project, importPropertiesAfterwards, SourceImportFollowUp::reload);
+    }
+
+    ImportSourceModuleDialog(Project project, boolean importPropertiesAfterwards, SourceImportFollowUp.MavenSync sync) {
         super(project, project.getService(UiContext.class).getDesignerCanvas());
         this.project = project;
+        // Maven import and indexing must be able to dispatch non-modal IDE work during this session.
+        setModal(false);
+        followUp = new SourceImportReviewPanel(project, sync, reviewWorker, getDisposable(), this::updatePrimaryAction);
         properties.setSelected(importPropertiesAfterwards);
         setTitle(StudioBundle.message("sourceImport.title"));
         setOKButtonText(StudioBundle.message("sourceImport.apply"));
@@ -172,7 +199,23 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
         JPanel top = new JPanel(new BorderLayout(0, JBUI.scale(6)));
         JBTextArea help = new JBTextArea(StudioBundle.message("sourceImport.help"));
         help.setEditable(false); help.setLineWrap(true); help.setWrapStyleWord(true); help.setOpaque(false); help.setFocusable(false);
-        top.add(help, BorderLayout.NORTH);
+        JPanel intro = new JPanel(new BorderLayout(JBUI.scale(6), 0));
+        intro.add(help, BorderLayout.CENTER);
+        Checkpoint pending = Checkpoint.pending(project);
+        resume.setVisible(pending != null);
+        if (pending != null) {
+            resume.setToolTipText(pending.checkout().toString());
+            resume.addActionListener(event -> {
+                String base = StudioProjectFiles.getApplicationBasePath(project);
+                if (base == null || !Path.of(base).toAbsolutePath().normalize().equals(pending.destination())) {
+                    error(StudioBundle.message("sourceImport.session.identityChanged"));
+                    return;
+                }
+                showFollowUp(pending);
+            });
+        }
+        intro.add(resume, BorderLayout.EAST);
+        top.add(intro, BorderLayout.NORTH);
         JPanel path = new JPanel(new BorderLayout(JBUI.scale(6), 0));
         JBLabel label = new JBLabel(StudioBundle.message("sourceImport.checkout")); label.setLabelFor(source);
         path.add(label, BorderLayout.WEST); path.add(source, BorderLayout.CENTER);
@@ -261,7 +304,12 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
         copyAllNewButton.setToolTipText(StudioBundle.message("sourceImport.files.copyAllNewHint"));
         copyAllNewButton.setEnabled(false);
         copyAllNewButton.addActionListener(event -> copyAllNewFiles());
-        fileActions.add(showIdenticalFiles); fileActions.add(copyAllNewButton);
+        reviewPom.setVisible(false);
+        reviewPom.addActionListener(event -> {
+            SimpleDiffRequest request = pomComparison();
+            if (request != null) DiffManager.getInstance().showDiff(project, request);
+        });
+        fileActions.add(showIdenticalFiles); fileActions.add(copyAllNewButton); fileActions.add(reviewPom);
         filePanel.add(fileActions, BorderLayout.NORTH);
         filePanel.add(files, BorderLayout.CENTER);
         configureDetails(table, fileDetails, fileDetailsPane);
@@ -307,20 +355,30 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
         content.add(supportNotice, BorderLayout.NORTH); content.add(tabs, BorderLayout.CENTER);
         stagedSummary.setVisible(false); content.add(stagedSummary, BorderLayout.SOUTH);
         panel.add(content, BorderLayout.CENTER);
-        JPanel options = new JPanel(new GridLayout(0, 1));
+        JPanel options = new JPanel();
+        options.setLayout(new BoxLayout(options, BoxLayout.Y_AXIS));
         registrationPanel.add(registrationButton); registrationPanel.add(registrationSummary);
         registrationPanel.setVisible(false); StudioUIUtils.setAttentionPulse(registrationButton, false);
         registrationButton.addActionListener(event -> reviewSpringRegistration());
         builderSettingsPanel.add(builderSettingsButton); builderSettingsPanel.add(builderSettingsSummary);
         builderSettingsPanel.setVisible(false);
         builderSettingsButton.addActionListener(event -> reviewBuilderSettings());
-        options.add(registrationPanel); options.add(builderSettingsPanel); options.add(properties);
+        transferNotice.setOpaque(false); transferNotice.setEditable(false);
+        transferNotice.setLineWrap(true); transferNotice.setWrapStyleWord(true);
+        transferNotice.setFont(UIUtil.getLabelFont());
+        transferNotice.setVisible(false);
+        for (JComponent option : List.of(registrationPanel, builderSettingsPanel, properties, transferNotice)) {
+            option.setAlignmentX(Component.LEFT_ALIGNMENT);
+            options.add(option);
+        }
         panel.add(options, BorderLayout.SOUTH); panel.setPreferredSize(JBUI.size(920, 650));
-        return panel;
+        cards.add(panel, "transfer");
+        cards.add(followUp, "review");
+        return cards;
     }
 
     private void analyse() {
-        if (analysing || isDisposed() || project.isDisposed() || source.getText().isBlank()) return;
+        if (analysing || isDisposed() || project.isDisposed() || followUp.active() || source.getText().isBlank()) return;
         analysing = true; lastAttempt = source.getText().trim();
         try {
             Path selected;
@@ -328,8 +386,12 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
             catch (RuntimeException failure) { showAnalysisProblem(StudioBundle.message("sourceImport.chooseCheckout")); return; }
             if (source.getText().isBlank()) { error(StudioBundle.message("sourceImport.chooseCheckout")); return; }
             StudioProjectFiles.saveConfigurationDocuments(project, List.of("pom.xml", ProjectArtifactRenderer.MODEL, "src/main/model/model.json"));
-            clearAnalysis();
             Path destination = Path.of(Objects.requireNonNull(StudioProjectFiles.getApplicationBasePath(project), "Import requires a project directory"));
+            if (analysis != null && selected.equals(analysedSource)) {
+                refreshComparison(selected, destination);
+                return;
+            }
+            clearAnalysis();
             Inspection inspection = work(() -> SourceCheckoutIdentity.inspect(selected, destination, ProgressManager::checkCanceled), true);
             if (inspection == null || project.isDisposed() || isDisposed()) return;
             Candidate candidate = inspection.automaticCandidate();
@@ -345,11 +407,52 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
         } finally { analysing = false; }
     }
 
+    /** Enter on the same checkout refreshes evidence without quietly losing merges or approving a new revision. */
+    private void refreshComparison(Path selected, Path destination) {
+        Analysis previous = analysis;
+        record Refresh(Analysis current, boolean sameModule, Set<String> unchanged) { }
+        Refresh refresh = work(() -> {
+            Analysis current = SourceModuleImport.analyse(selected, destination, previous.identity().candidate().directory(),
+                    ProgressManager::checkCanceled);
+            boolean same = previous.identity().inspection().equals(current.identity().inspection())
+                    && previous.identity().candidate().equals(current.identity().candidate());
+            Set<FileChoice> originals = new HashSet<>(SourceModuleImport.importableFiles(previous));
+            Set<String> unchanged = SourceModuleImport.importableFiles(current).stream().filter(originals::contains)
+                    .map(FileChoice::source).collect(Collectors.toSet());
+            return new Refresh(current, same, same ? unchanged : Set.of());
+        }, true);
+        if (refresh == null || project.isDisposed() || isDisposed()) return;
+        Set<String> changed = new LinkedHashSet<>(selectedFiles);
+        changed.removeAll(refresh.unchanged());
+        if (!changed.isEmpty() && Messages.showOkCancelDialog(getContentPane(),
+                StudioBundle.message("sourceImport.session.changed", String.join("\n", changed)),
+                StudioBundle.message("sourceImport.title"), StudioBundle.message("sourceImport.session.refreshComparison"),
+                CommonBundle.getCancelButtonText(), Messages.getWarningIcon()) != Messages.OK) return;
+        if (!refresh.sameModule()) {
+            acceptAnalysis(refresh.current(), selected);
+            return;
+        }
+        selectedFiles.retainAll(refresh.unchanged());
+        Map<String, String> merges = new LinkedHashMap<>(stagedJava);
+        discardMerges();
+        merges.keySet().retainAll(selectedFiles);
+        stagedJava.putAll(merges);
+        analysis = refresh.current();
+        // Original dependency declarations are covered by the checkout identity snapshots.
+        selectedDependencies.retainAll(analysis.dependencies().stream().map(DependencyChoice::id).toList());
+        identitySummary.setVisible(analysis.identity().requiresApproval());
+        choices.fireTableDataChanged();
+        supportChoices.fireTableDataChanged();
+        refreshReview(); // Reuse registration and builder approvals only if their exact previews still match.
+    }
+
     private void clearAnalysis() {
         reviewSequence.incrementAndGet();
         springReviewPending = false;
+        transferNotice.setVisible(false);
         setOKButtonText(StudioBundle.message("sourceImport.apply"));
         analysis = null; analysedSource = null; selectedFiles.clear(); selectedDependencies.clear();
+        reviewPom.setVisible(false);
         copyAllNewButton.setEnabled(false);
         registrationCandidate = null; approvedRegistration = null; registrationPanel.setVisible(false); StudioUIUtils.setAttentionPulse(registrationButton, false);
         resetBuilderSettings();
@@ -372,6 +475,7 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
     void acceptAnalysis(SourceModuleImport.Analysis result, Path selected) {
         source.setText(selected.toString());
         analysis = result; analysedSource = selected; lastAttempt = source.getText().trim();
+        resume.setVisible(false);
         registrationCandidate = null; approvedRegistration = null; registrationPanel.setVisible(false); StudioUIUtils.setAttentionPulse(registrationButton, false);
         resetBuilderSettings();
         inlineActions = Map.of(); standaloneIssues = List.of();
@@ -398,28 +502,15 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
                 .forEach(dependency -> selectedDependencies.add(dependency.id()));
     }
 
-    private Analysis resolveLibraryFactories(Analysis reviewed) {
-        Map<BeanRequirement, String> resolved = new LinkedHashMap<>();
-        for (InlineFactoryCall call : reviewed.inlineFactoryCalls()) {
-            if (call.factoryType() == null || call.arguments().size() != 2
-                    || call.arguments().stream().anyMatch(Objects::isNull)) continue;
-            try {
-                VirtualFile generatedFlow = StudioProjectFiles.getVirtualFile(project, call.bean().generatedFile());
-                if (generatedFlow == null) continue;
-                String existingBean = StudioPsiUtils.resolveSpringFactory(project, generatedFlow,
-                        call.factoryClass(), call.factoryType().endsWith("<java.lang.String>"), call.bean().type());
-                if (existingBean != null) resolved.put(call.bean(), existingBean);
-            } catch (ProcessCanceledException cancelled) {
-                throw cancelled;
-            } catch (RuntimeException failure) {
-                Logger.getInstance(ImportSourceModuleDialog.class).warn("Could not verify dependency factory " + call.factoryClass(), failure);
-            }
-        }
-        return reviewed.withResolvedLibraryFactories(resolved);
+    private void updatePrimaryAction(@Nls String label, boolean enabled) {
+        setOKButtonText(label);
+        setOKActionEnabled(enabled);
     }
 
     private void refreshReview() {
-        if (analysis == null) return;
+        if (analysis == null || followUp.active()) return;
+        mergeRefresh.stop();
+        reviewPom.setVisible(!selectedDependencies.isEmpty());
         copyAllNewButton.setEnabled((!analysis.identity().requiresApproval() || acceptIdentity.isSelected())
                 && analysis.files().stream().anyMatch(file -> file.previous() == null && !selectedFiles.contains(file.source())));
         boolean hasSupport = !analysis.managedFiles().isEmpty();
@@ -433,25 +524,38 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
         stagedSummary.setText(StudioBundle.message("sourceImport.stagedSummary", stagedJava.size()));
         long sequence = reviewSequence.incrementAndGet();
         Analysis reviewed = analysis;
-        springReviewPending = !reviewed.beans().isEmpty();
-        if (springReviewPending) setOKButtonText(StudioBundle.message("sourceImport.registration.checking"));
+        springReviewPending = true;
+        reviewFailed = false;
+        registrationButton.setEnabled(false);
+        builderSettingsButton.setEnabled(false);
+        transferNotice.setVisible(true);
+        transferNotice.setText(StudioBundle.message("sourceImport.session.before", selectedFiles.size(),
+                selectedDependencies.size(), reviewed.inlineFactoryCalls().size()));
+        updatePrimaryAction(StudioBundle.message("sourceImport.registration.checking"), false);
         Set<String> files = Set.copyOf(selectedFiles); Set<String> dependencies = Set.copyOf(selectedDependencies);
         Map<String,String> merges = Map.copyOf(stagedJava);
+        SpringRegistration approval = approvedRegistration;
         CompletableFuture.supplyAsync(() -> {
                     if (sequence != reviewSequence.get()) return new ReviewState(List.of(), null, null);
                     try {
-                        Analysis withLibraries = resolveLibraryFactories(reviewed);
-                        return new ReviewState(SourceModuleImport.reviewActions(withLibraries, files, dependencies, merges),
-                                SourceModuleImport.previewSpringRegistration(withLibraries, files, merges), SourceBuilderSettingsRecovery.preview(reviewed));
+                        Analysis local = reviewed.forSourceTransfer();
+                        SpringRegistration candidate = SourceModuleImport.previewSpringRegistration(local, files, merges);
+                        SpringRegistration accepted = candidate != null && candidate.matchesApproval(approval) ? approval : null;
+                        return new ReviewState(SourceModuleImport.reviewTransfer(local, files, dependencies, merges, accepted),
+                                candidate, SourceBuilderSettingsRecovery.preview(local));
                     } catch (Exception failure) { throw new CompletionException(failure); }
                 }, reviewWorker)
                 .whenComplete((actions, failure) -> ApplicationManager.getApplication().invokeLater(() -> {
                     if (isDisposed() || project.isDisposed() || analysis != reviewed || sequence != reviewSequence.get()) return;
                     springReviewPending = false;
-                    setOKButtonText(StudioBundle.message("sourceImport.apply"));
+                    registrationButton.setEnabled(true);
+                    builderSettingsButton.setEnabled(true);
+                    reviewFailed = failure != null;
+                    updatePrimaryAction(StudioBundle.message(reviewFailed ? "sourceImport.session.retryReview" : "sourceImport.apply"),
+                            !reviewed.identity().requiresApproval() || acceptIdentity.isSelected());
                     if (failure != null) {
-                        registrationCandidate = null; approvedRegistration = null; registrationPanel.setVisible(false); StudioUIUtils.setAttentionPulse(registrationButton, false);
-                        resetBuilderSettings();
+                        registrationButton.setEnabled(false);
+                        builderSettingsButton.setEnabled(false);
                         Logger.getInstance(ImportSourceModuleDialog.class).warn("Could not prepare source review actions", failure);
                         attachActions(List.of(new SourceModuleImport.ReviewAction(SourceModuleImport.ReviewKind.SCAN,
                                 StudioBundle.message("sourceImport.reviewAction.failed"), List.of())));
@@ -465,8 +569,7 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
                             approvedBuilderSettings == null ? "sourceImport.builder.available" : "sourceImport.builder.staged", builderCandidate.settings().size()));
                     StudioUIUtils.setAttentionPulse(builderSettingsButton, builderCandidate != null && approvedBuilderSettings == null);
                     registrationCandidate = actions.registration();
-                    if (registrationCandidate == null || (!Objects.equals(approvedRegistration, registrationCandidate)
-                            && !Objects.equals(approvedRegistration, registrationCandidate.withoutAdaptations()))) {
+                    if (registrationCandidate == null || !registrationCandidate.matchesApproval(approvedRegistration)) {
                         approvedRegistration = null;
                     }
                     registrationPanel.setVisible(registrationCandidate != null);
@@ -619,6 +722,7 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
     }
 
     @Override protected @Nullable ValidationInfo doValidate() {
+        if (followUp.active()) return null;
         if (analysis == null || !source.getText().trim().equals(analysedSource.toString()))
             return new ValidationInfo(StudioBundle.message("sourceImport.analyseFirst"), source);
         if (analysis.identity().requiresApproval() && !acceptIdentity.isSelected())
@@ -661,20 +765,35 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
             refreshReview();
             return;
         }
+        chooseRegistration(false);
+        refreshReview();
+    }
+
+    private boolean chooseRegistration(boolean saving) {
         SpringRegistration candidate = registrationCandidate;
-        if (candidate == null) return;
+        if (candidate == null) return true;
         JCheckBox adaptFactories = new JCheckBox(StudioBundle.message("sourceImport.registration.adaptFactories"), true);
-        // This review runs in the local IDE, like ImportDialogWrapper.
-        StudioDialogWrapper review = new StudioDialogWrapper(project) {
+        int skip = 2;
+        StudioDialogWrapper review = new StudioDialogWrapper(project, registrationButton, false, IdeModalityType.IDE) {
             { setTitle(StudioBundle.message("sourceImport.registration.title"));
-              setOKButtonText(StudioBundle.message("sourceImport.registration.stage")); init(); }
+              setOKButtonText(StudioBundle.message(saving ? "sourceImport.session.includeSave" : "sourceImport.registration.stage")); init(); }
+            @Override protected Action @NotNull [] createActions() {
+                if (!saving) return super.createActions();
+                return new Action[]{getOKAction(), new AbstractAction(StudioBundle.message("sourceImport.session.skip")) {
+                    @Override public void actionPerformed(ActionEvent event) { close(skip); }
+                }, getCancelAction()};
+            }
             @Override protected JComponent createStudioContent() {
                 return springRegistrationContent(candidate, adaptFactories);
             }
         };
         StudioUIUtils.setAttentionPulse(registrationButton, false);
-        if (review.showAndGet()) approvedRegistration = adaptFactories.isSelected() ? candidate : candidate.withoutAdaptations();
-        refreshReview();
+        if (!review.showAndGet()) {
+            StudioUIUtils.setAttentionPulse(registrationButton, true);
+            return review.getExitCode() == skip;
+        }
+        approvedRegistration = adaptFactories.isSelected() ? candidate : candidate.withoutAdaptations();
+        return true;
     }
 
     private JComponent springRegistrationContent(SpringRegistration candidate, JCheckBox adaptFactories) {
@@ -781,13 +900,24 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
     }
 
     @Override protected void doOKAction() {
+        if (followUp.active()) {
+            if (followUp.canRetry()) { followUp.retry(); return; }
+            finishReview();
+            return;
+        }
         if (table.isEditing()) table.getCellEditor().stopCellEditing();
         if (supportTable.isEditing()) supportTable.getCellEditor().stopCellEditing();
+        if (mergeRefresh.isRunning()) { mergeRefresh.stop(); refreshReview(); return; }
         if (springReviewPending) return;
+        if (reviewFailed) { refreshReview(); return; }
         ValidationInfo validation = doValidate(); if (validation != null) { error(validation.message); return; }
+        if (approvedRegistration == null && !chooseRegistration(true)) return;
+        if (isDisposed() || project.isDisposed()) return;
+        String unsaved = unsavedSource(analysis);
+        if (unsaved != null) { error(unsaved); return; }
         UiContext context = project.getService(UiContext.class);
         if (!context.tryBeginMigration()) { error(StudioBundle.message("message.WaitForTheCurrentGenerationOrMigrationToFinish")); return; }
-        Path savedReport;
+        Checkpoint checkpoint;
         try {
             List<String> targets = new ArrayList<>(SourceModuleImport.importableFiles(analysis).stream().filter(f -> selectedFiles.contains(f.source())).map(SourceModuleImport.FileChoice::destination).toList());
             if (approvedRegistration != null) targets.add(approvedRegistration.destination());
@@ -800,12 +930,18 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
             // Copy all / Save preview explicitly authorise replacement of these selected files only.
             SpringRegistration registration = approvedRegistration;
             Plan builderSettings = approvedBuilderSettings;
-            Set<String> confirmedDependencies = analysis.dependencies().stream()
-                    .filter(choice -> !choice.importable() && dependencies.contains(choice.id()))
-                    .map(DependencyChoice::id).collect(Collectors.toUnmodifiableSet());
-            savedReport = work(() -> SourceModuleImport.apply(registration == null ? analysis : resolveLibraryFactories(analysis),
-                    files, dependencies, true, identityApproved, merges, registration, builderSettings, confirmedDependencies), false);
-            if (savedReport != null && builderSettings != null) {
+            Set<String> confirmedDependencies = confirmedDependencies();
+            Analysis selected = analysis;
+            boolean includeProperties = properties.isSelected();
+            checkpoint = work(() -> {
+                Path report = SourceModuleImport.apply(selected.forSourceTransfer(), files, dependencies, true,
+                        identityApproved, merges, registration, builderSettings, confirmedDependencies);
+                return Checkpoint.committed(selected, report, !dependencies.isEmpty(), includeProperties);
+            }, false);
+            if (project.isDisposed() || isDisposed()) return;
+            if (checkpoint == null) { refreshReview(); return; }
+            checkpoint.remember(project);
+            if (builderSettings != null) {
                 Module restored = work(() -> ComponentIO.validatePersistedModuleJson(
                         builderSettings.outputs().get(ProjectArtifactRenderer.MODEL), "recovered builder settings", false), false);
                 if (restored != null) {
@@ -819,12 +955,40 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
                 }
             }
         } finally { context.endMigration(); }
+        showFollowUp(checkpoint);
+    }
+
+    private void showFollowUp(Checkpoint checkpoint) {
+        reviewSequence.incrementAndGet();
+        mergeRefresh.stop();
+        StudioUIUtils.setAttentionPulse(registrationButton, false);
+        StudioUIUtils.setAttentionPulse(builderSettingsButton, false);
+        pages.show(cards, "review");
+        setCancelButtonText(StudioBundle.message("sourceImport.session.pause"));
+        followUp.start(checkpoint);
+    }
+
+    private void finishReview() {
+        SourceImportFollowUp.Review review = followUp.review();
+        if (review == null) return;
+        String unsaved = unsavedSource(review.saved());
+        if (unsaved != null) { error(unsaved); return; }
+        UiContext context = project.getService(UiContext.class);
+        if (!context.tryBeginMigration()) { error(StudioBundle.message("message.WaitForTheCurrentGenerationOrMigrationToFinish")); return; }
+        Path savedReport;
+        Checkpoint checkpoint = followUp.checkpoint();
+        boolean include = followUp.includeRegistration();
+        try {
+            StudioProjectFiles.saveConfigurationDocuments(project, List.of("pom.xml", ProjectArtifactRenderer.MODEL, "src/main/model/model.json"));
+            savedReport = work(() -> review.finish(project, checkpoint, include), false);
+        } finally { context.endMigration(); }
         if (savedReport == null) return;
+        checkpoint.forget(project);
         StudioProjectFiles.refreshConfigurationDirectory(project);
-        boolean importProperties = properties.isSelected();
-        List<PropertyFile> discovered = analysis.properties();
-        PropertyFile suggested = analysis.suggestedProperties();
-        Path checkout = analysis.sourceRoot().toAbsolutePath().normalize();
+        boolean importProperties = checkpoint.properties();
+        List<PropertyFile> discovered = review.saved().properties();
+        PropertyFile suggested = review.saved().suggestedProperties();
+        Path checkout = review.saved().sourceRoot().toAbsolutePath().normalize();
         List<Path> candidates = discovered.stream().map(file -> checkout.resolve(file.source()).normalize())
                 .filter(path -> path.startsWith(checkout)).distinct().toList();
         Path preferred = suggested == null ? null : checkout.resolve(suggested.source()).normalize();
@@ -833,9 +997,41 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
         close(OK_EXIT_CODE);
         ApplicationManager.getApplication().invokeLater(() -> {
             if (project.isDisposed()) return;
-            Messages.showInfoMessage(project, StudioBundle.message("sourceImport.complete", savedReport.toString()), StudioBundle.message("sourceImport.title"));
+            StudioUIUtils.displayIdeaInfoMessage(project, StudioBundle.message("sourceImport.complete", savedReport.toString()));
             if (importProperties) new ImportEnvironmentPropertiesDialog(project, discovered, suggested).show();
         }, ModalityState.nonModal());
+    }
+
+    /** A modeless review may coexist with edits to a factory, flow or registration in the IDE. */
+    private static String unsavedSource(Analysis snapshot) {
+        FileDocumentManager documents = FileDocumentManager.getInstance();
+        for (Document document : documents.getUnsavedDocuments()) {
+            VirtualFile file = documents.getFile(document);
+            if (file == null || !file.isInLocalFileSystem() || !"java".equals(file.getExtension())) continue;
+            Path path = file.toNioPath().normalize();
+            if (path.startsWith(snapshot.destinationRoot().resolve("generated/src/main/java"))
+                    || path.startsWith(snapshot.destinationRoot().resolve("user/src/main/java"))
+                    || (path.startsWith(snapshot.sourceRoot()) && path.toString().replace('\\', '/').contains("/src/main/java/"))) {
+                return StudioBundle.message("sourceImport.session.unsaved", path.toString());
+            }
+        }
+        return null;
+    }
+
+    private Set<String> confirmedDependencies() {
+        return analysis.dependencies().stream()
+                .filter(choice -> !choice.importable() && selectedDependencies.contains(choice.id()))
+                .map(DependencyChoice::id).collect(Collectors.toUnmodifiableSet());
+    }
+
+    @Nullable SimpleDiffRequest pomComparison() {
+        if (analysis == null || selectedDependencies.isEmpty()) return null;
+        Analysis reviewed = analysis;
+        Set<String> dependencies = Set.copyOf(selectedDependencies);
+        Set<String> confirmed = confirmedDependencies();
+        String proposed = work(() -> SourceModuleImport.pomAfter(reviewed, dependencies, confirmed), false);
+        return proposed == null ? null : comparison("pom.xml", utf8(reviewed.originalPom()), proposed,
+                StudioBundle.message("sourceImport.session.pomBefore"), StudioBundle.message("sourceImport.session.pomAfter"));
     }
 
     private void registerComparison(JBTable target) {
@@ -925,6 +1121,11 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
                     String text = event.getDocument().getText();
                     if (text.equals(baseline)) { stagedJava.remove(key); selectedFiles.remove(key); }
                     else { stagedJava.put(key, "\n".equals(separator) ? text : text.replace("\n", separator)); selectedFiles.add(key); }
+                    reviewSequence.incrementAndGet();
+                    springReviewPending = true;
+                    registrationButton.setEnabled(false);
+                    builderSettingsButton.setEnabled(false);
+                    setOKActionEnabled(false);
                     mergeRefresh.restart();
                 }
             }, getDisposable());
@@ -952,7 +1153,9 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
             try { result.set(work.run()); } catch (ProcessCanceledException cancelled) { throw cancelled; } catch (Exception problem) { failure.set(problem); }
         }, StudioBundle.message("sourceImport.progress"), cancellable, project);
         if (failure.get() != null) {
-            if (cancellable) showAnalysisProblem(failure.get().getMessage()); else error(failure.get().getMessage());
+            if (followUp.active()) followUp.failed(failure.get());
+            else if (cancellable) showAnalysisProblem(failure.get().getMessage());
+            else error(failure.get().getMessage());
         }
         return finished ? result.get() : null;
     }
@@ -1011,7 +1214,14 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
     private String copyActionLabel(JTable view, int row, boolean staged) {
         if (staged) return StudioBundle.message("sourceImport.revert");
         if (view == table && analysis != null) {
-            int index = view.convertRowIndexToModel(row) - analysis.files().size();
+            int modelRow = view.convertRowIndexToModel(row);
+            if (modelRow < analysis.files().size()) {
+                FileChoice file = analysis.files().get(modelRow);
+                if (file.previous() != null && !file.identicalToDestination()) {
+                    return StudioBundle.message("sourceImport.replaceFile");
+                }
+            }
+            int index = modelRow - analysis.files().size();
             if (index >= 0 && index < analysis.dependencies().size() && !analysis.dependencies().get(index).importable()) {
                 return StudioBundle.message("sourceImport.copyAnyway");
             }

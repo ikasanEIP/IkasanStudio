@@ -5,6 +5,16 @@ Maven project. It combines runtime acquisition, local source review and local
 configuration. This workflow needs no AI service, Copilot connection or internet-based
 source analysis. Use a fresh destination project when evaluating an existing application.
 
+Choose the checkout once. Studio keeps the same window open from source comparison
+through Maven reload and the final Spring review. You decide what to save at two points.
+
+| Action | What Studio writes |
+| --- | --- |
+| **Save and Continue** | Selected files and edits, approved POM additions, any accepted local registration, factory and builder changes, and a transfer report |
+| **Save Wiring and Finish** or **Finish and Save Report** | A new user-owned Spring configuration if selected, and a final report linking to the transfer report |
+
+The optional properties step follows the final review. It has its own preview and save action.
+
 ## 1. Fetch and review the runtime model
 
 Select **Import an Ikasan module**, then choose **Fetch from running module…**, supply its URL and registered module name, then
@@ -60,12 +70,16 @@ For example, `setObjectClass(Payload.class)` can restore an XML converter's miss
 class. This works from explicit class imports or fully qualified class literals; computed
 expressions, wildcard imports, duplicate setters and ambiguous factories are not guessed.
 Existing model values are never replaced. **Apply with import** stages the settings;
-**Revert builder settings** discards them. **Perform Actions** saves an exact model backup
+**Revert builder settings** discards them. **Save and Continue** saves an exact model backup
 under `user/import-reviews/` and writes the recovered model and affected generated
 factories in the same protected transaction as the selected source copies. Later
-regeneration retains the recovered settings. Cancelling the source review writes nothing.
+regeneration retains the recovered settings. Cancelling before this save discards the pending source changes.
 
-The **Classes and Dependencies** table shows original-source evidence on the left and proposed destination paths on the right. **Copy all new** stages every file missing from the destination; existing files, dependency choices and staged edits are preserved. Individual **Revert** actions remain available, and files are written only by **Perform Actions**. Exact file matches are hidden by default; use **Show identical files** to reveal them. Dependency rows, unresolved wiring/scan issues and pending edits remain visible. Equality is cached during background analysis:
+The **Classes and Dependencies** table shows original-source evidence on the left and proposed
+destination paths on the right. **Copy all new** stages every missing file and preserves
+existing files, dependency choices and staged edits. Choose **Revert** to discard a pending
+change. **Show identical files** reveals exact matches. Dependency rows, unresolved wiring
+issues and pending edits remain visible. Studio compares the files in the background.
 
 - Exact implementation types referenced by generated `@Resource` fields and matching
   original `@Bean` methods seed the recommendations. Explicit imports, AST type references,
@@ -87,8 +101,8 @@ The **Classes and Dependencies** table shows original-source evidence on the lef
   declarations do not require a separate decision just because their version is inherited.
   Existing declarations are not duplicated. Conflicting source-module versions, unresolved
   expressions, non-portable system dependencies and platform-baseline declarations remain
-  manual review items with disabled copy actions. Double-click their description to
-  inspect the declarations; the importer does not guess versions or copy local JAR paths.
+  manual review items. Double-click their description to inspect the declarations.
+  Use **Review POM Changes…** to compare the full current and proposed destination POM.
   Original parents, BOMs, repositories, profiles and plugins are not automatically copied.
 
 Double-click a row or press Enter to open IntelliJ's native diff. The original is on
@@ -100,10 +114,10 @@ preserving any previously staged copy. Saving a preview does not write project f
 Reopening the file starts from the current staged preview. The middle button changes to **Revert** after a whole-file copy or
 partial edit. Revert restores the starting destination preview and removes that file
 from the pending import; manually restoring the starting text also clears the edit. Cancelling or changing checkout discards staged edits. Copy all or Save preview authorises replacement of that file. No source/destination files are written until
-**Perform Actions**. Whole-file imports without staged edits retain original bytes.
+**Save and Continue**. Whole-file imports without staged edits retain original bytes.
 
 Properties resources and dependency comparisons remain read-only.
-Dependency rows compare the selected declaration with its current destination counterpart,
+Dependency rows compare the original declaration with its current or staged destination counterpart,
 including unresolved/manual-review declarations. Opening a comparison alone does not
 change import selection. The middle column contains the copy/revert actions.
 
@@ -141,7 +155,7 @@ to 10,000 visited entries, 64 MiB of relevant input, and 2 MiB per read file. Se
 module directory if the reactor is too large. Reflective/dynamic references, custom composed
 Spring annotations, inherited build configuration and non-properties resources require review.
 
-## 3. Complete configuration and wiring
+## 3. Review local Spring wiring and save the transfer
 
 Source review has two tabs: **Classes and Dependencies** and **Studio support files**.
 Selected Spring configuration and dependency decisions appear on their rows with a warning icon;
@@ -154,12 +168,12 @@ Spring bean/wiring reminders are also retained in that report rather than shown 
 extra rows or warning markers in the source-import screen.
 
 **Copy all** or **Save preview** explicitly chooses the content to replace that destination
-file when **Perform Actions** is applied. No extra replacement checkbox is required;
-unchecked/unstaged files are untouched and stale-review checks still protect intervening edits.
+file when you choose **Save and Continue**. Studio checks for intervening edits and
+leaves unselected files alone.
 
 For a dependency marked for manual review, **Copy Anyway** explains why it was
 held back and previews the declaration. Confirming stages only that dependency.
-**Revert** discards the staged addition. **Perform Actions** writes approved
+**Revert** discards the staged addition. **Save and Continue** writes approved
 declarations into the destination POM.
 
 Finish the wiring under `user/`, in a package scanned by the generated application's
@@ -177,7 +191,7 @@ not a confirmation-only wiring reminder. Register it explicitly, for example usi
 under `org.ikasan.studio.boot.imported`, which the generated Application already scans.
 For public, concrete copied Spring components, **Review Spring registration…** offers
 a new user-owned configuration with only those explicit imports. Review the Java,
-choose **Create with import**, then **Perform Actions** to create it together with
+choose **Include in Import**, then **Save and Continue** to create it together with
 the selected source files. **Revert Spring registration** removes that staged choice.
 Existing user files are never overwritten; filename collisions select a fresh name.
 Source review can also offer an explicit import for a public copied Spring factory.
@@ -194,7 +208,49 @@ The review recognises literal imports from existing scanned user configurations 
 requires reanalysis if that reviewed wiring changes. This keeps copied packages intact
 without scanning unrelated original application configuration.
 
-After transferring selected files, **Continue to configuration import** offers the discovered
+If you choose **Save and Continue** with an outstanding local registration, Studio
+opens that review for you. **Include and Save** accepts the displayed changes.
+**Save Without Registration** leaves the wiring for you to complete. Cancel returns to
+the comparison. On later imports, an existing factory can differ because of the alias
+or concrete return type you accepted. If **Replace file** would remove a required bean
+that Studio can verify, Studio refuses the replacement. Choose **Revert** for that row
+or preserve the wiring in a merge.
+
+## 4. Review factory calls and remaining issues
+
+When you add dependencies or the original flow calls a factory inline, Studio refreshes
+the destination files, reloads Maven and waits for IntelliJ indexing. The window shows
+progress. **Open Transfer Report** shows which changes you already saved.
+Studio checks the public factory API on the generated flow's runtime classpath.
+You can use a compiled library without its source.
+
+Review the proposed Java and the **Original factory calls** tab. Studio uses the owning
+flow's literals or string constants in their original order. When the library's Spring
+Boot metadata identifies a factory bean, the new configuration uses its qualifier to
+avoid registering another instance. A factory call with uncertain arguments, API or
+registration stays in **Items still to resolve** with the source location and expected
+bean. Check the cited declaration before providing that bean yourself.
+
+Clear the create-file checkbox to see what remains if you skip the proposal.
+**Save Wiring and Finish** creates the displayed file. **Finish and Save Report**
+records the remaining work without adding wiring. Both keep all earlier edits intact.
+
+### Recover from an interruption
+
+- If Maven fails or is cancelled, inspect its sync output, correct the POM or repository
+  access and choose **Retry Dependency Check**. **Finish with Issues** records the
+  incomplete check if you need to finish without those adapters.
+- **Pause and Close** keeps the transfer on disk. After reopening the project, choose
+  **Tools → Ikasan Studio → Import & Export → Import Source Code… → Resume Saved Import…**.
+  The project workspace remembers the checkout and transfer reference. Keep the original
+  checkout accessible. Studio rechecks the saved destination and resolves dependencies
+  again without repeating source copies or POM edits.
+- If the source, destination or library evidence changes before the final save, retry
+  and review the new proposal. A different module identity requires a new comparison.
+
+## 5. Import local properties
+
+**Continue to configuration import** offers the discovered
 `application.properties`, profile-specific files and other properties in resources or
 `config/`, including deployment properties at the reactor root when Java lives in a
 child module. Studio preloads a single reactor configuration with a matching literal
@@ -206,17 +262,17 @@ local development, then use **Copy All** or open **Selective Copy** and choose *
 [local configuration import](ProjectFilesAndRecovery.md#import-local-configuration)
 for local storage, precedence and Run/Debug configurations.
 
-A value-free review is saved under `user/import-reviews/`. It lists transferred files,
-bean contracts, dependency decisions, discovered property-file paths and remaining tasks.
-The properties themselves remain in their imported configuration files, not in this report.
-Reports can contain customer class names and source paths; keep them with the project.
+The final report under `user/import-reviews/` lists outstanding issues and links to
+the earlier inventory of files, bean contracts, dependency decisions and discovered
+property paths. The reports omit property-file contents. They can contain class names,
+source paths and factory arguments, so keep them with the project.
 
 **Tools → Ikasan Studio → Import & Export → Import Source Code…** reopens source review for an already
 imported/generated module. **Import Configuration…** remains available independently.
 
 ## Verify the reconstructed application
 
-Refresh Maven after dependency changes and use the JDK required by the selected meta-pack
+Use the JDK required by the selected meta-pack
 (JDK 25 for released Ikasan 5.1.0). Compile, package and launch the application with the
 intended environment. Class transfer and successful compilation do not prove that its Spring
 context or flows work. Check bean names, component scanning, type binding, placeholders,

@@ -14,7 +14,9 @@ import com.intellij.openapi.roots.ModuleRootModificationUtil;
 import com.intellij.openapi.ui.DialogWrapper;
 import com.intellij.openapi.util.io.FileUtil;
 import com.intellij.openapi.vfs.LocalFileSystem;
+import com.intellij.openapi.vfs.JarFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
+import com.intellij.testFramework.DumbModeTestUtils;
 import com.intellij.testFramework.HeavyPlatformTestCase;
 import com.intellij.testFramework.PlatformTestUtil;
 import com.intellij.ui.table.JBTable;
@@ -35,6 +37,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Future;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+import java.util.stream.Stream;
 import javax.swing.*;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -45,6 +50,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.Timer;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.TableModel;
 import org.apache.maven.model.Dependency;
@@ -102,8 +108,7 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
         }
     }
 
-    public void testResolvesACompiledSpringFactoryWithAnInheritedGenericReturnType() throws Exception {
-        Path workspace = createTempDirectory().toPath();
+    private static Path compiledFactory(Path workspace) throws Exception {
         Path output = Files.createDirectory(workspace.resolve("classes"));
         ClassWriter component = new ClassWriter(0);
         component.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT
@@ -149,8 +154,12 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
         Path bootImports = output.resolve("META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports");
         Files.createDirectories(bootImports.getParent());
         Files.writeString(bootImports, "fixture.FactoryAutoConfiguration\n");
+        return output;
+    }
 
-
+    public void testResolvesACompiledSpringFactoryWithAnInheritedGenericReturnType() throws Exception {
+        Path workspace = createTempDirectory().toPath();
+        Path output = compiledFactory(workspace);
         Path generated = Files.createDirectory(workspace.resolve("generated"));
         Path flowPath = Files.writeString(generated.resolve("Flow.java"), "class Flow {}");
         VirtualFile root = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(generated);
@@ -164,6 +173,378 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
             return StudioPsiUtils.resolveSpringFactory(getProject(), flow, "fixture.Factory", true, "fixture.Router");
         });
         assertEquals("xpathRouterComponentFactory", PlatformTestUtil.waitForFuture(resolved));
+    }
+
+    private static final String LOCAL_FACTORY = "src/main/java/demo/ComponentFactory.java";
+    private static final String FLOW = "src/main/java/demo/OrdersFlow.java";
+
+    private static final class PendingMaven implements SourceImportFollowUp.MavenSync {
+        int attempts;
+        Runnable success;
+        Runnable failure;
+
+        @Override public void start(Project project, Runnable imported, Runnable failed) {
+            attempts++;
+            success = imported;
+            failure = failed;
+        }
+    }
+
+    private static void write(Path root, String name, String text) throws Exception {
+        Path path = root.resolve(name);
+        Files.createDirectories(path.getParent());
+        Files.writeString(path, text);
+    }
+
+    private Path legacyCheckout(Path destination) throws Exception {
+        Path checkout = createTempDirectory().toPath();
+        String pom = "<project><modelVersion>4.0.0</modelVersion><groupId>demo</groupId><artifactId>orders</artifactId><version>1</version>";
+        write(destination, "pom.xml", pom + "</project>");
+        write(destination, "generated/src/main/model/model.json", "{\"name\":\"orders\",\"version\":\"V4.1.6\"}");
+        write(destination, "generated/src/main/java/studio/Application.java", """
+                package studio;
+                @org.springframework.context.annotation.ComponentScan("org.ikasan.studio.boot")
+                class Application {}
+                """);
+        write(destination, "generated/src/main/java/studio/ComponentFactoryOrders.java", """
+                package studio;
+                class ComponentFactoryOrders {
+                    @jakarta.annotation.Resource demo.XPathFilter assetFilter;
+                    @jakarta.annotation.Resource fixture.Router orderRouter;
+                    @jakarta.annotation.Resource fixture.Producer ionProducer;
+                }
+                """);
+        write(checkout, "pom.xml", pom + """
+                <dependencies><dependency><groupId>demo</groupId><artifactId>legacy-xml</artifactId>
+                <version>2</version></dependency></dependencies></project>
+                """);
+        write(checkout, "config/orders.properties", "module.name=orders\n");
+        write(checkout, "src/main/java/demo/XPathFilter.java", """
+                package demo;
+                public class XPathFilter implements Filter<String> {
+                    public void setConfiguration(String configuration) {}
+                    public void setConfiguredResourceId(String id) {}
+                }
+                interface Filter<T> {}
+                """);
+        write(checkout, LOCAL_FACTORY, """
+                package demo;
+                @org.springframework.stereotype.Component
+                public class ComponentFactory {
+                    @org.springframework.context.annotation.Bean
+                    public Filter<String> xpathFilter(String config) {
+                        XPathFilter filter = new XPathFilter();
+                        filter.setConfiguration(config);
+                        filter.setConfiguredResourceId("orders-assetFilter");
+                        return filter;
+                    }
+                }
+                """);
+        write(checkout, FLOW, """
+                package demo;
+                import fixture.Factory;
+                import fixture.MissingFactory;
+                public class OrdersFlow {
+                    static final String CONFIG_NAME_SUFFIX = "OrderImportFlow";
+                    static final String CONFIG_PREFIX = "orders.import.flow";
+                    @jakarta.annotation.Resource Factory<String> router;
+                    @jakarta.annotation.Resource MissingFactory producer;
+                    @org.springframework.context.annotation.Bean public Object flow() {
+                        return builder.getFlowBuilder("Orders")
+                            .singleRecipientRouter("Order Router", router.create(CONFIG_NAME_SUFFIX, CONFIG_PREFIX))
+                            .producer("Ion Producer", producer.create(CONFIG_NAME_SUFFIX, CONFIG_PREFIX));
+                    }
+                }
+                """);
+        write(checkout, "src/main/java/demo/Helper.java", """
+                package demo;
+                class Helper {
+                    static final String CONFIG_NAME_SUFFIX = "WrongFlow";
+                    static final String CONFIG_PREFIX = "wrong.prefix";
+                }
+                """);
+        return checkout;
+    }
+
+    private void attachFactoryJar(Path destination) throws Exception {
+        Path workspace = createTempDirectory().toPath();
+        Path classes = compiledFactory(workspace);
+        Path jar = workspace.resolve("legacy-xml-2.jar");
+        try (JarOutputStream stream = new JarOutputStream(Files.newOutputStream(jar));
+             Stream<Path> entries = Files.walk(classes)) {
+            for (Path entry : entries.filter(Files::isRegularFile).toList()) {
+                stream.putNextEntry(new JarEntry(FileUtil.toSystemIndependentName(classes.relativize(entry).toString())));
+                Files.copy(entry, stream);
+                stream.closeEntry();
+            }
+        }
+        VirtualFile generated = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(destination.resolve("generated"));
+        assertNotNull(generated);
+        ModuleRootModificationUtil.addContentRoot(getModule(), generated);
+        VirtualFile library = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(jar);
+        assertNotNull(library);
+        VirtualFile root = JarFileSystem.getInstance().getJarRootForLocalFile(library);
+        assertNotNull(root);
+        assertNotNull(root.findFileByRelativePath("fixture/Factory.class"));
+        ModuleRootModificationUtil.addModuleLibrary(getModule(), "legacy-xml", List.of(root.getUrl()), List.of());
+    }
+
+    private SourceImportReviewPanel transfer(ImportSourceModuleDialog dialog, Path checkout, Path destination,
+                                             PendingMaven sync) throws Exception {
+        Analysis initial = SourceModuleImport.analyse(checkout, destination, () -> { });
+        assertEquals(2, initial.inlineFactoryCalls().size());
+        dialog.acceptAnalysis(initial, checkout);
+        SimpleDiffRequest pomDiff = requiredComparison(dialog.pomComparison());
+        String proposedPom = ((DocumentContent) pomDiff.getContents().get(1)).getDocument().getText();
+        assertFalse(Files.readString(destination.resolve("pom.xml")).contains("legacy-xml"));
+        ((JButton) field(dialog, "copyAllNewButton")).doClick();
+        JTable table = (JTable) field(dialog, "table");
+        int helper = initial.files().stream().map(FileChoice::source).toList().indexOf("src/main/java/demo/Helper.java");
+        table.setRowSelectionInterval(table.convertRowIndexToView(helper), table.convertRowIndexToView(helper));
+        Document merged = ((DocumentContent) requiredComparison(dialog.comparison(table)).getContents().get(1)).getDocument();
+        WriteAction.run(() -> merged.setText("// reviewed edit\n" + merged.getText()));
+        PlatformTestUtil.waitWithEventsDispatching("Local registration was lost before Maven import",
+                () -> !((Timer) fieldValue(dialog, "mergeRefresh")).isRunning() && dialog.isOKActionEnabled()
+                        && Boolean.FALSE.equals(fieldValue(dialog, "springReviewPending"))
+                        && fieldValue(dialog, "registrationCandidate") != null, 15);
+        SpringRegistration local = (SpringRegistration) field(dialog, "registrationCandidate");
+        assertEquals(1, local.adaptations().size());
+        assertFalse(local.javaSource().contains("fixture.Factory"));
+        Field approved = dialog.getClass().getDeclaredField("approvedRegistration");
+        approved.setAccessible(true);
+        approved.set(dialog, local);
+        try (MockedStatic<StudioProjectFiles> files = Mockito.mockStatic(StudioProjectFiles.class)) {
+            files.when(() -> StudioProjectFiles.getApplicationBasePath(getProject())).thenReturn(destination.toString());
+            ((JTextField) field(dialog, "source")).postActionEvent();
+        }
+        PlatformTestUtil.waitWithEventsDispatching("Refreshing the checkout lost the approval",
+                () -> dialog.isOKActionEnabled() && Boolean.FALSE.equals(fieldValue(dialog, "springReviewPending")), 15);
+        assertNotSame(initial, field(dialog, "analysis"));
+        assertEquals(local, field(dialog, "approvedRegistration"));
+        assertFalse(((Map<?, ?>) field(dialog, "stagedJava")).isEmpty());
+        assertFalse(Files.exists(destination.resolve("user/" + LOCAL_FACTORY)));
+        assertFalse(dialog.isDisposed());
+        assertNull(dialog.doValidate());
+        assertFalse((Boolean) field(dialog, "reviewFailed"));
+        dialog.doOKAction();
+        SourceImportReviewPanel page = (SourceImportReviewPanel) field(dialog, "followUp");
+        assertTrue("The reviewed transfer must commit before Maven sync", page.active());
+        PlatformTestUtil.waitWithEventsDispatching("Maven import was not requested",
+                () -> sync.attempts == 1 || page.canRetry(), 15);
+        assertEquals(((JTextArea) field(page, "status")).getText(), 1, sync.attempts);
+        assertFalse(dialog.isDisposed());
+        assertFalse(dialog.isOKActionEnabled());
+        assertTrue(Files.readString(destination.resolve(local.destination())).contains("demo.ComponentFactory.class"));
+        String adapted = Files.readString(destination.resolve("user/" + LOCAL_FACTORY));
+        assertTrue(adapted.contains("{ \"xpathFilter\", \"assetFilter\" }"));
+        assertTrue(adapted.contains("public demo.XPathFilter xpathFilter"));
+        assertTrue(adapted.contains("filter.setConfiguration(config);"));
+        assertTrue(adapted.contains("filter.setConfiguredResourceId(\"orders-assetFilter\");"));
+        assertTrue(Files.readString(checkout.resolve(LOCAL_FACTORY)).contains("public Filter<String> xpathFilter"));
+        assertTrue(proposedPom.contains("<artifactId>legacy-xml</artifactId>"));
+        assertEquals(proposedPom, Files.readString(destination.resolve("pom.xml")).replace("\r\n", "\n"));
+        assertTrue(Files.readString(destination.resolve("user/src/main/java/demo/Helper.java")).startsWith("// reviewed edit"));
+        return page;
+    }
+
+    public void testOneSessionKeepsLocalAdaptationAndMergeThroughFailedSyncRetryAndQualifiedJarAdapter() throws Exception {
+        Path destination = createTempDirectory().toPath();
+        Path checkout = legacyCheckout(destination);
+        PendingMaven sync = new PendingMaven();
+        ImportSourceModuleDialog dialog = new ImportSourceModuleDialog(getProject(), false, sync);
+        try {
+            SourceImportReviewPanel page = transfer(dialog, checkout, destination, sync);
+            String pom = Files.readString(destination.resolve("pom.xml"));
+            String adapted = Files.readString(destination.resolve("user/" + LOCAL_FACTORY));
+            Runnable staleSuccess = sync.success;
+            sync.failure.run();
+            PlatformTestUtil.waitWithEventsDispatching("Missing failure review", () -> page.review() != null, 20);
+            assertTrue(page.review().mavenFailed());
+            assertNull(page.review().registration());
+            assertTrue(page.review().details(false).contains("fixture.Factory"));
+            assertEquals(page.checkpoint(), SourceImportFollowUp.Checkpoint.pending(getProject()));
+            ((JButton) field(page, "retry")).doClick();
+            PlatformTestUtil.waitWithEventsDispatching("Missing retry", () -> sync.attempts == 2, 15);
+            staleSuccess.run();
+            attachFactoryJar(destination);
+            assertNull(page.review());
+            DumbModeTestUtils.runInDumbModeSynchronously(getProject(), () -> {
+                sync.success.run();
+                PlatformTestUtil.dispatchAllEventsInIdeEventQueue();
+                assertTrue(((JTextArea) fieldValue(page, "status")).getText().contains(
+                        StudioBundle.message("sourceImport.session.indexing")));
+                assertNull(page.review());
+            });
+            PlatformTestUtil.waitWithEventsDispatching("Missing final review", () -> page.review() != null, 20);
+            SourceImportFollowUp.Review finalReview = page.review();
+            String findings = finalReview.details(true);
+            assertNotNull(findings, finalReview.registration());
+            String code = finalReview.registration().javaSource();
+            assertTrue(code, code.contains("Qualifier(\"xpathRouterComponentFactory\")"));
+            assertFalse(code, code.contains("@org.springframework.context.annotation.Import"));
+            assertTrue(code, code.contains("factory.create(\"OrderImportFlow\", \"orders.import.flow\")"));
+            assertTrue(code, code.contains("Bean(\"orderRouter\")"));
+            assertFalse(code, code.contains("ionProducer"));
+            assertEquals(findings, 1, finalReview.remaining().size());
+            assertTrue(findings, findings.contains("ionProducer") && findings.contains("fixture.Producer")
+                    && findings.contains("fixture.MissingFactory") && findings.contains(FLOW + ":12"));
+            assertFalse(findings.contains("assetFilter"));
+            assertFalse(findings.contains("orderRouter"));
+            assertFalse(Files.exists(destination.resolve(finalReview.registration().destination())));
+            ((JCheckBox) field(page, "include")).doClick();
+            assertTrue(((JTextArea) field(page, "issues")).getText().contains("orderRouter"));
+            assertTrue(finalReview.details(false).contains(FLOW + ":11"));
+            ((JCheckBox) field(page, "include")).doClick();
+            dialog.doOKAction();
+            assertTrue(dialog.isDisposed());
+            assertNull(SourceImportFollowUp.Checkpoint.pending(getProject()));
+            assertEquals(code, Files.readString(destination.resolve(finalReview.registration().destination())));
+            assertEquals(adapted, Files.readString(destination.resolve("user/" + LOCAL_FACTORY)));
+            assertEquals(pom, Files.readString(destination.resolve("pom.xml")));
+            assertTrue(Files.readString(destination.resolve("user/src/main/java/demo/Helper.java")).startsWith("// reviewed edit"));
+            Analysis reopened = SourceModuleImport.analyse(checkout, destination, () -> { });
+            assertNull(SourceModuleImport.previewSpringRegistration(reopened, Set.of(), Map.of()));
+            assertEquals(1, SourceModuleImport.remainingActions(reopened, null).size());
+            try (Stream<Path> reports = Files.list(destination.resolve("user/import-reviews"))) {
+                List<Path> saved = reports.toList();
+                assertEquals(2, saved.size());
+                for (Path report : saved) if (!report.endsWith(page.checkpoint().report())) {
+                    String text = Files.readString(report);
+                    assertTrue(text, text.contains(page.checkpoint().report()) && text.contains("fixture.MissingFactory"));
+                }
+            }
+        } finally {
+            if (!dialog.isDisposed()) dialog.close(DialogWrapper.CANCEL_EXIT_CODE);
+        }
+    }
+
+    public void testPlainSourceTransferFinishesWithoutSchedulingAnUnnecessaryMavenSync() throws Exception {
+        Path destination = createTempDirectory().toPath();
+        Path checkout = createTempDirectory().toPath();
+        String pom = "<project><modelVersion>4.0.0</modelVersion><groupId>demo</groupId>"
+                + "<artifactId>local</artifactId><version>1</version></project>";
+        write(checkout, "pom.xml", pom);
+        write(checkout, "config/local.properties", "module.name=local\n");
+        write(checkout, "src/main/java/demo/Helper.java", "package demo; public class Helper {}");
+        write(destination, "pom.xml", pom);
+        write(destination, "generated/src/main/model/model.json", "{\"name\":\"local\",\"version\":\"V4.1.6\"}");
+        write(destination, "generated/src/main/java/studio/Application.java", "package studio; class Application {}");
+        PendingMaven sync = new PendingMaven();
+        ImportSourceModuleDialog dialog = new ImportSourceModuleDialog(getProject(), false, sync);
+        try {
+            dialog.acceptAnalysis(SourceModuleImport.analyse(checkout, destination, () -> { }), checkout);
+            ((JButton) field(dialog, "copyAllNewButton")).doClick();
+            assertNull(dialog.pomComparison());
+            PlatformTestUtil.waitWithEventsDispatching("Missing initial review", dialog::isOKActionEnabled, 15);
+            dialog.doOKAction();
+            SourceImportReviewPanel page = (SourceImportReviewPanel) field(dialog, "followUp");
+            PlatformTestUtil.waitWithEventsDispatching("No local review", () -> page.review() != null, 15);
+            assertEquals(0, sync.attempts);
+            assertEquals(StudioBundle.message("sourceImport.session.noFindings"), page.review().details(false));
+            dialog.doOKAction();
+            assertTrue(dialog.isDisposed());
+            assertEquals(pom, Files.readString(destination.resolve("pom.xml")));
+            assertTrue(Files.exists(destination.resolve("user/src/main/java/demo/Helper.java")));
+        } finally {
+            if (!dialog.isDisposed()) dialog.close(DialogWrapper.CANCEL_EXIT_CODE);
+        }
+    }
+
+    public void testFinishingAfterCancelledMavenRecordsBothUncheckedCallsWithoutWritingLibraryBeans() throws Exception {
+        Path destination = createTempDirectory().toPath();
+        Path checkout = legacyCheckout(destination);
+        PendingMaven sync = new PendingMaven();
+        ImportSourceModuleDialog dialog = new ImportSourceModuleDialog(getProject(), false, sync);
+        try {
+            SourceImportReviewPanel page = transfer(dialog, checkout, destination, sync);
+            String local = Files.readString(destination.resolve("user/" + LOCAL_FACTORY));
+            sync.failure.run();
+            PlatformTestUtil.waitWithEventsDispatching("Missing failed sync review", () -> page.review() != null, 20);
+            String findings = page.review().details(false);
+            assertTrue(findings, findings.contains(StudioBundle.message("sourceImport.session.mavenFailed")));
+            assertTrue(findings, findings.contains("orderRouter") && findings.contains(FLOW + ":11"));
+            assertTrue(findings, findings.contains("ionProducer") && findings.contains(FLOW + ":12"));
+            assertFalse(findings, findings.contains("assetFilter"));
+            dialog.doOKAction();
+            assertTrue(dialog.isDisposed());
+            assertNull(SourceImportFollowUp.Checkpoint.pending(getProject()));
+            assertEquals(local, Files.readString(destination.resolve("user/" + LOCAL_FACTORY)));
+            try (Stream<Path> files = Files.list(destination.resolve("user/src/main/java/org/ikasan/studio/boot/imported"))) {
+                assertEquals(List.of("ImportedSourceComponents.java"), files.map(file -> file.getFileName().toString()).toList());
+            }
+            try (Stream<Path> files = Files.list(destination.resolve("user/import-reviews"))) {
+                Path report = files.filter(path -> !path.endsWith(page.checkpoint().report())).findFirst().orElseThrow();
+                assertTrue(Files.readString(report).contains(findings));
+            }
+        } finally {
+            if (!dialog.isDisposed()) dialog.close(DialogWrapper.CANCEL_EXIT_CODE);
+        }
+    }
+
+    public void testPauseDuringMavenResumesSavedTransferAndRejectsStaleSourceWithoutWritingAdapter() throws Exception {
+        Path destination = createTempDirectory().toPath();
+        Path checkout = legacyCheckout(destination);
+        PendingMaven sync = new PendingMaven();
+        ImportSourceModuleDialog first = new ImportSourceModuleDialog(getProject(), false, sync);
+        SourceImportReviewPanel paused;
+        try {
+            paused = transfer(first, checkout, destination, sync);
+        } finally {
+            first.close(DialogWrapper.CANCEL_EXIT_CODE);
+        }
+        String adopted = Files.readString(destination.resolve("user/" + LOCAL_FACTORY));
+        sync.success.run();
+        PendingMaven next = new PendingMaven();
+        ImportSourceModuleDialog resumed = new ImportSourceModuleDialog(getProject(), true, next);
+        try {
+            JButton resume = (JButton) field(resumed, "resume");
+            assertTrue(resume.isVisible());
+            try (MockedStatic<StudioProjectFiles> files = Mockito.mockStatic(StudioProjectFiles.class)) {
+                files.when(() -> StudioProjectFiles.getApplicationBasePath(getProject())).thenReturn(destination.toString());
+                resume.doClick();
+            }
+            SourceImportReviewPanel page = (SourceImportReviewPanel) field(resumed, "followUp");
+            PlatformTestUtil.waitWithEventsDispatching("Missing resumed sync", () -> next.attempts == 1, 15);
+            assertEquals(paused.checkpoint(), page.checkpoint());
+            assertFalse(page.checkpoint().properties());
+            assertNull(paused.review());
+            Path pom = destination.resolve("pom.xml");
+            String corrected = Files.readString(pom) + "\n<!-- corrected during sync -->\n";
+            Files.writeString(pom, corrected);
+            attachFactoryJar(destination);
+            next.success.run();
+            PlatformTestUtil.waitWithEventsDispatching("Stale sync was accepted", page::canRetry, 20);
+            assertNull(page.review());
+            resumed.doOKAction();
+            PlatformTestUtil.waitWithEventsDispatching("Missing reload of changed POM", () -> next.attempts == 2, 15);
+            next.success.run();
+            PlatformTestUtil.waitWithEventsDispatching("Missing resumed review", () -> page.review() != null, 20);
+            SourceImportFollowUp.Review before = page.review();
+            assertNotNull(before.details(true), before.registration());
+            Path flow = checkout.resolve(FLOW);
+            String original = Files.readString(flow);
+            Files.writeString(flow, original.replace("orders.import.flow", "orders.new.flow"));
+            resumed.doOKAction();
+            assertTrue(page.canRetry());
+            assertTrue(((JTextArea) field(page, "status")).getText().contains(StudioBundle.message("sourceImport.session.stale")));
+            assertFalse(Files.exists(destination.resolve(before.registration().destination())));
+            resumed.doOKAction();
+            PlatformTestUtil.waitWithEventsDispatching("No sync on recheck", () -> next.attempts == 3, 15);
+            next.success.run();
+            PlatformTestUtil.waitWithEventsDispatching("No new preview", () -> page.review() != null, 20);
+            assertTrue(page.review().registration().javaSource().contains("orders.new.flow"));
+            assertEquals(corrected, Files.readString(pom));
+            assertEquals(adopted, Files.readString(destination.resolve("user/" + LOCAL_FACTORY)));
+            assertFalse(Files.exists(destination.resolve(before.registration().destination())));
+            ModuleRootModificationUtil.updateModel(getModule(), model -> model.getModuleLibraryTable()
+                    .removeLibrary(Objects.requireNonNull(model.getModuleLibraryTable().getLibraryByName("legacy-xml"))));
+            resumed.doOKAction();
+            assertTrue("Removing the reviewed JAR must invalidate the preview", page.canRetry());
+            assertFalse(Files.exists(destination.resolve(before.registration().destination())));
+        } finally {
+            resumed.close(DialogWrapper.CANCEL_EXIT_CODE);
+            paused.checkpoint().forget(getProject());
+        }
     }
 
     private static void writeClass(Path root, String name, ClassWriter writer) throws Exception {
@@ -497,7 +878,7 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
             assertNotNull(analysis);
             assertFalse(((JTextArea) field(dialog, "identitySummary")).isVisible());
             assertEquals(Status.MATCH, analysis.identity().status());
-            assertTrue(dialog.isOKActionEnabled());
+            PlatformTestUtil.waitWithEventsDispatching("Local review did not finish", dialog::isOKActionEnabled, 10);
             assertTrue(((Set<?>) field(dialog, "selectedFiles")).isEmpty());
             input.setText(original.resolve("missing").toString()); input.postActionEvent();
             assertNull(field(dialog, "analysis")); assertFalse(dialog.isOKActionEnabled());
@@ -805,7 +1186,8 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
                 assertNotNull(validate.invoke(dialog));
                 assertTrue(((JTextArea) field(dialog, "identitySummary")).getText().contains("ExpectedModule"));
                 approval.doClick();
-                assertTrue(dialog.isOKActionEnabled()); assertTrue(table.isCellEditable(0, 1));
+                PlatformTestUtil.waitWithEventsDispatching("Local review did not finish", dialog::isOKActionEnabled, 10);
+                assertTrue(table.isCellEditable(0, 1));
                 assertEquals(Boolean.FALSE, table.getValueAt(0, 1)); assertNull(validate.invoke(dialog));
                 approval.doClick();
                 assertFalse(dialog.isOKActionEnabled()); assertEquals(Boolean.FALSE, table.getValueAt(0, 1));

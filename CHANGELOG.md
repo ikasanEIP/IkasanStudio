@@ -5,6 +5,8 @@ version's notes, or the Unreleased notes while that version is being prepared.
 
 ## [Unreleased]
 
+- Complete source import in one window. Review the POM and local Spring changes, then let Studio reload Maven and wait for indexing. Inspect proposed factory beans and remaining issues before finishing. You can pause or retry without replaying saved changes.
+
 - Source-assisted import can preview and register a copied Spring factory as a unit, preserving its bean methods and property bindings. Review flags bean-name conflicts and simple factory return-type mismatches before startup.
 
 - Add **Manage Configuration Sets** in the Ikasan Studio Tools menu. Save named sets such as Dev and Integration with ordered properties files, and switch between them using the canvas Module toolbar. Studio creates local Run and Debug configurations for each set. Use Base files for shared defaults and Override files for settings that should take precedence over Studio properties. Existing sets retain their precedence. Files can be linked in place or copied into Git-ignored local configuration.

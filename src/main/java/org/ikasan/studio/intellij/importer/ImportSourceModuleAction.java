@@ -17,6 +17,6 @@ public final class ImportSourceModuleAction extends DumbAwareAction {
     }
     @Override public void actionPerformed(@NotNull AnActionEvent event) {
         Project project = event.getProject();
-        if (project != null && !project.isDisposed()) new ImportSourceModuleDialog(project).show();
+        if (project != null && !project.isDisposed()) ImportSourceModuleDialog.open(project, true);
     }
 }

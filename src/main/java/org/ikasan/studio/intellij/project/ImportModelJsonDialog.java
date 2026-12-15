@@ -626,7 +626,7 @@ public class ImportModelJsonDialog extends ImportDialogWrapper {
     }
 
     private Runnable sourceReviewStep(boolean propertiesAfterSource) {
-        return () -> new ImportSourceModuleDialog(project, propertiesAfterSource).show();
+        return () -> ImportSourceModuleDialog.open(project, propertiesAfterSource);
     }
 
     @Override

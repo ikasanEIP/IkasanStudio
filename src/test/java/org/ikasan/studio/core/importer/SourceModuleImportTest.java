@@ -25,6 +25,7 @@ import org.ikasan.studio.core.importer.SourceModuleImport.DependencyComparison;
 import org.ikasan.studio.core.importer.SourceModuleImport.FileChoice;
 import org.ikasan.studio.core.importer.SourceModuleImport.ManagedFile;
 import org.ikasan.studio.core.importer.SourceModuleImport.ReviewAction;
+import org.ikasan.studio.core.importer.SourceModuleImport.ReviewKind;
 import org.ikasan.studio.core.importer.SourceModuleImport.SpringRegistration;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
 import org.junit.jupiter.api.Test;
@@ -496,10 +497,20 @@ class SourceModuleImportTest {
             assertThat(adaptation.changes()).contains("- Runnable", "+ org.customer.Bespoke");
         });
         Path report = SourceModuleImport.apply(analysis, files, Set.of(), false, false, Map.of(), registration);
-        assertThat(Files.readString(report)).contains("Adapted factory", "CustomerFactory", "customer.filter", "originalFilter");
+        assertThat(Files.readString(report)).contains("Adapted factory", "CustomerFactory", "customer.filter", "originalFilter")
+                .doesNotContain("Review Spring factory wiring: org.customer.CustomerFactory");
         assertThat(Files.readString(source().resolve(FACTORY_SOURCE))).isEqualTo(original);
         assertThat(Files.readString(target().resolve("user/" + FACTORY_SOURCE))).isEqualTo(adapted);
-        assertThat(SourceModuleImport.previewSpringRegistration(analyse(), Set.of(), Map.of())).isNull();
+        Analysis followUp = analyse();
+        assertThat(SourceModuleImport.previewSpringRegistration(followUp, Set.of(), Map.of())).isNull();
+        assertThat(SourceModuleImport.reviewActions(followUp, Set.of(FACTORY_SOURCE), Set.of()))
+                .anySatisfy(action -> {
+                    assertThat(action.kind()).isEqualTo(SourceModuleImport.ReviewKind.BEAN_LOSS);
+                    assertThat(action.evidence()).anyMatch(line -> line.contains("renamedBean"));
+                });
+        assertThatThrownBy(() -> SourceModuleImport.apply(followUp, Set.of(FACTORY_SOURCE), Set.of(), true))
+                .hasMessageContaining("would remove required Spring wiring for renamedBean");
+        assertThat(Files.readString(target().resolve("user/" + FACTORY_SOURCE))).isEqualTo(adapted);
     }
 
     @Test void registrationCanBeAcceptedWithoutTheOptionalFactoryChanges() throws Exception {
@@ -564,6 +575,12 @@ class SourceModuleImportTest {
         SpringRegistration registration = SourceModuleImport.previewSpringRegistration(analysis, files, Map.of());
         assertNotNull(registration, "Expected a Spring registration preview for Bespoke");
         SourceModuleImport.apply(analysis, files, Set.of(), false);
+        Analysis saved = analyse();
+        assertThat(SourceModuleImport.previewInlineRegistration(saved)).isNull();
+        assertThat(SourceModuleImport.remainingActions(saved, null)).anyMatch(action ->
+                action.kind() == ReviewKind.BEAN && action.subject().contains("org.customer.Bespoke"));
+        assertThatThrownBy(() -> SourceModuleImport.finishReview(saved, false, registration, "Final review"))
+                .hasMessageContaining("Spring registration review changed");
         assertThat(Files.exists(target().resolve(registration.destination()))).isFalse();
     }
 
