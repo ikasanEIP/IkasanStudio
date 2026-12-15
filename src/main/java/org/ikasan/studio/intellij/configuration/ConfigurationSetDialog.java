@@ -54,6 +54,7 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
     private final Project project;
     private final Path applicationDirectory;
     private final Path localConfigurationDirectory;
+    private final Path localExecutionOverrides;
     private final IkasanRunConfigurationService launcher;
     private final ComboBox<String> name = new ComboBox<>();
     private final DefaultListModel<Path> baseModel = new DefaultListModel<>();
@@ -87,7 +88,8 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
         super(project, true);
         this.project = project;
         applicationDirectory = application.toAbsolutePath().normalize();
-        localConfigurationDirectory = applicationDirectory.resolve("config/local");
+        localExecutionOverrides = applicationDirectory.resolve(EnvironmentProperties.LOCAL_EXECUTION_OVERRIDES);
+        localConfigurationDirectory = localExecutionOverrides.getParent();
         copy.setToolTipText(message("configurationSet.copyLocation", localConfigurationDirectory));
         launcher = project.getService(IkasanRunConfigurationService.class);
         List<ConfigurationSet> existing = launcher.configurationSets();
@@ -99,6 +101,7 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
             if ("".equals(event.getItem())) {
                 baseModel.clear();
                 overrideModel.clear();
+                addDefaultOverride();
             }
             existing.stream().filter(set -> set.name().equals(event.getItem())).findFirst().ifPresent(set -> {
                 baseModel.clear();
@@ -110,6 +113,8 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
         if (setName != null) {
             name.setSelectedItem(setName);
             name.setEnabled(false);
+        } else {
+            addDefaultOverride();
         }
         if (suggested != null) add(suggested);
         configureFileList(baseFiles, "configurationSet.baseFiles");
@@ -280,6 +285,12 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
         });
     }
 
+    private void addDefaultOverride() {
+        if (StudioProjectFiles.hasConfigurationFile(project, EnvironmentProperties.LOCAL_EXECUTION_OVERRIDES)) {
+            overrideModel.addElement(localExecutionOverrides);
+        }
+    }
+
     private void add(Path path) {
         Path absolute = path.toAbsolutePath().normalize();
         if (!baseModel.contains(absolute) && !overrideModel.contains(absolute)) {
@@ -304,9 +315,14 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
         if (index < 0) return;
         JBList<Path> target = source == baseFiles ? overrideFiles : baseFiles;
         DefaultListModel<Path> targetModel = fileModel(target);
-        targetModel.addElement(fileModel(source).remove(index));
-        target.setSelectedIndex(targetModel.size() - 1);
-        target.ensureIndexIsVisible(targetModel.size() - 1);
+        Path file = fileModel(source).remove(index);
+        int destination = targetModel.size();
+        if (target == overrideFiles && destination > 0 && localExecutionOverrides.equals(targetModel.get(destination - 1))) {
+            destination--;
+        }
+        targetModel.add(destination, file);
+        target.setSelectedIndex(destination);
+        target.ensureIndexIsVisible(destination);
     }
 
     @Override protected void doOKAction() {
@@ -324,7 +340,7 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
                 return;
             }
             ConfigurationSet saved = copy.isSelected() ? background(() -> {
-                List<Path> copies = copyLocally(localConfigurationDirectory, set.files());
+                List<Path> copies = copyLocally(localConfigurationDirectory, set.files(), localExecutionOverrides);
                 int baseCount = set.baseFiles().size();
                 return new ConfigurationSet(set.name(), copies.subList(0, baseCount), copies.subList(baseCount, copies.size()));
             }) : set;
@@ -357,13 +373,18 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
         return counts.entrySet().stream().filter(entry -> entry.getValue() > 1).map(Map.Entry::getKey).toList();
     }
 
-    private static List<Path> copyLocally(Path local, List<Path> paths) throws IOException {
+    private static List<Path> copyLocally(Path local, List<Path> paths, Path projectOverride) throws IOException {
+        if (paths.stream().allMatch(projectOverride::equals)) return paths;
         Files.createDirectories(local);
         Path folder = Files.createTempDirectory(local, "configuration-set-");
         List<Path> copies = new ArrayList<>();
         try {
             Files.writeString(folder.resolve(".gitignore"), "*\n");
             for (Path path : paths) {
+                if (path.equals(projectOverride)) {
+                    copies.add(path);
+                    continue;
+                }
                 Path target = folder.resolve((copies.size() + 1) + "-" + path.getFileName());
                 Files.copy(path, target);
                 copies.add(target);

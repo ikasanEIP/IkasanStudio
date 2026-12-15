@@ -17,6 +17,18 @@ import java.util.regex.Pattern;
 
 /** Developer-owned Spring configuration. Imported text retains comments and placeholders. */
 public final class EnvironmentProperties {
+    public static final String LOCAL_EXECUTION_OVERRIDES = "config/local/local-execution-overrides.properties";
+
+    public static String initialLocalExecutionOverrides(String packId) {
+        return "SharedIkasan5".equals(packId) ? """
+                # Local execution only. Review these settings before using this set outside local development.
+                logging.config=
+                jvm.ssl.opts=
+                server.ssl.key-store=
+                server.ssl.enabled=false
+                """ : "";
+    }
+
     public static final String USER_CONFIGURATION = "user/src/main/resources/studio-local.properties";
     public static final String USER_IMPORT = "optional:classpath:studio-local.properties";
     public static final String APPLICATION_CONFIGURATION = "generated/src/main/resources/application.properties";

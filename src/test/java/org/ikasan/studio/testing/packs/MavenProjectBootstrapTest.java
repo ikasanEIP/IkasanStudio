@@ -34,6 +34,37 @@ class MavenProjectBootstrapTest {
         source("src/test/resources/data.bin",new byte[]{0,1,2,(byte)255});
         source("src/test/java/org/example/AppTest.java", "package org.example; public class AppTest { @org.junit.Test public void preservesBusinessTest() { org.junit.Assert.assertEquals(3, App.sum(1,2)); } }\n".getBytes(StandardCharsets.UTF_8));
     }
+    @Test
+    void removesAndBacksUpOnlyTheRecognizedIntelliJStarter() throws Exception {
+        project();
+        String starter = """
+                package org.example;
+                //TIP To <b>Run</b> code, press <shortcut actionId="Run"/>.
+                public class Main {
+                    static void main() {
+                        IO.println(String.format("Hello and welcome!"));
+                        for (int i = 1; i <= 5; i++) {
+                            IO.println("i = " + i);
+                        }
+                    }
+                }
+                """;
+        String samplePath = "src/main/java/org/example/Main.java";
+        String editedPath = "src/main/java/org/example/edited/Main.java";
+        String edited = starter.replace("package org.example;", "package org.example.edited;")
+                .replace("Hello and welcome!", "My application");
+        source(samplePath, starter.getBytes(StandardCharsets.UTF_8));
+        source(editedPath, edited.getBytes(StandardCharsets.UTF_8));
+
+        Plan plan = MavenProjectBootstrap.prepare(root, new Options("V4.1.6", "org.example", 8080));
+        Path backup = MavenProjectBootstrap.apply(root, plan, () -> {});
+
+        assertThat(root.resolve(samplePath)).doesNotExist();
+        assertThat(root.resolve("jar/user").resolve(samplePath)).doesNotExist();
+        assertThat(Files.readString(backup.resolve("original").resolve(samplePath))).isEqualTo(starter);
+        assertThat(Files.readString(root.resolve("jar/user").resolve(editedPath))).isEqualTo(edited);
+    }
+
     @ParameterizedTest @ValueSource(strings={"V3.3.9","V4.1.6","V5.1.0"})
     void plansWithoutWritingAndPreservesSourcesDependenciesAndInstructions(String pack) throws Exception {
         project(); Files.writeString(root.resolve("AGENTS.md"),"developer instructions");
@@ -53,6 +84,8 @@ class MavenProjectBootstrapTest {
         assertThat(ComponentIO.validatePersistedModuleJson(Files.readString(root.resolve("jar/generated/src/main/model/model.json")),"setup",false).getVersion()).isEqualTo(pack);
         assertThat(root.resolve(".agents/skills/ikasan-integration-workflow/SKILL.md")).isRegularFile();
         assertThat(root.resolve(".claude")).doesNotExist();
+        assertThat(Files.readString(root.resolve("jar/config/local/local-execution-overrides.properties"))).isEmpty();
+        assertThat(Files.readString(root.resolve(".gitignore"))).contains("/jar/config/local/");
         for (Map.Entry<String, String> entry : AiProjectContractGenerator.bootstrapFiles().entrySet())
             assertThat(Files.readString(root.resolve(entry.getKey()))).isEqualTo(entry.getValue());
         assertThat(MavenProjectBootstrap.inspect(root).eligible()).isFalse();

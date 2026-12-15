@@ -1,5 +1,8 @@
 package org.ikasan.studio.core.project;
 
+import com.github.javaparser.JavaParser;
+import com.github.javaparser.ParseResult;
+import com.github.javaparser.ast.CompilationUnit;
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
@@ -17,6 +20,7 @@ import org.apache.maven.model.Plugin;
 import org.apache.maven.model.io.xpp3.MavenXpp3Reader;
 import org.apache.maven.model.io.xpp3.MavenXpp3Writer;
 import org.codehaus.plexus.util.xml.Xpp3Dom;
+import org.ikasan.studio.core.configuration.EnvironmentProperties;
 import org.ikasan.studio.core.generator.*;
 import org.ikasan.studio.core.io.ComponentIO;
 import org.ikasan.studio.core.maven.IkasanPomModel;
@@ -29,6 +33,26 @@ import org.ikasan.studio.core.persistence.json.StudioJson;
 public final class MavenProjectBootstrap {
     private static final Set<String> RESERVED = Set.of("jar", "generated", "user", "user-flow-tests", "bin", "distribution");
     private static final Set<String> STANDARD_PLUGINS = Set.of("maven-compiler-plugin", "maven-surefire-plugin", "maven-resources-plugin");
+    private static final String INTELLIJ_STARTER_MAIN = """
+            public class Main {
+                static void main() {
+                    IO.println(String.format("Hello and welcome!"));
+                    for (int i = 1; i <= 5; i++) {
+                        IO.println("i = " + i);
+                    }
+                }
+            }
+            """;
+    private static final String INTELLIJ_LEGACY_STARTER_MAIN = """
+            public class Main {
+                public static void main(String[] args) {
+                    System.out.printf("Hello and welcome!");
+                    for (int i = 1; i <= 5; i++) {
+                        System.out.println("i = " + i);
+                    }
+                }
+            }
+            """;
     private MavenProjectBootstrap() { }
     public record Eligibility(boolean eligible, String detail, String artifactId, String packageName) { }
     public record Options(String pack, String packageName, int port) { }
@@ -135,6 +159,8 @@ public final class MavenProjectBootstrap {
         output.put("jar/" + StudioProjectLayout.APPLICATION_MARKER, "formatVersion=1\n");
         Map<String,String> rendered = ProjectArtifactRenderer.render(module, xml(application));
         rendered.forEach((path, text) -> output.put("jar/" + path, text));
+        output.put("jar/" + EnvironmentProperties.LOCAL_EXECUTION_OVERRIDES,
+                EnvironmentProperties.initialLocalExecutionOverrides(options.pack()));
         output.put("jar/generated/IKASAN_STUDIO.md", AiProjectContractGenerator.studioGuide(options.pack(), true));
         if (!Files.exists(root.resolve("AGENTS.md"))) output.put("AGENTS.md", AiProjectContractGenerator.agentsGuide(true));
         if (!Files.exists(root.resolve(LocalTestEnvironmentTemplate.FILE_NAME))) output.put(LocalTestEnvironmentTemplate.FILE_NAME, LocalTestEnvironmentTemplate.content());
@@ -160,7 +186,9 @@ public final class MavenProjectBootstrap {
         for (Map.Entry<String,String> entry : existingSources.entrySet()) {
             String relative = entry.getKey();
             if (relative.startsWith("src/main/java/org/ikasan/studio/boot/")) throw new IOException("Existing sources use Studio's reserved boot package.");
-            changes.add(new Change("jar/user/" + relative, null, entry.getValue()));
+            if (!isIntelliJStarterMain(relative, entry.getValue())) {
+                changes.add(new Change("jar/user/" + relative, null, entry.getValue()));
+            }
             changes.add(new Change(relative, entry.getValue(), null));
         }
         String ignore = bytes(root, ".gitignore");
@@ -240,6 +268,21 @@ public final class MavenProjectBootstrap {
             catch (IOException cleanup) { result.addSuppressed(cleanup); }
             throw result;
         }
+    }
+
+    private static boolean isIntelliJStarterMain(String path, String encoded) {
+        if (!path.startsWith("src/main/java/") || !path.endsWith("/Main.java")) return false;
+        String source = new String(Base64.getDecoder().decode(encoded), StandardCharsets.UTF_8);
+        // IntelliJ renders these generated TIP comments as in-editor shortcuts.
+        source = source.replaceAll("(?m)^[ \t]*//TIP (?:To <b>Run</b> code|Press <shortcut actionId=)[^\r\n]*", "");
+        JavaParser parser = new JavaParser();
+        ParseResult<CompilationUnit> parsed = parser.parse(source);
+        if (!parsed.isSuccessful() || parsed.getResult().isEmpty()) return false;
+        CompilationUnit unit = parsed.getResult().get();
+        if (!unit.getImports().isEmpty() || !unit.getAllContainedComments().isEmpty() || unit.getModule().isPresent()) return false;
+        return Stream.of(INTELLIJ_STARTER_MAIN, INTELLIJ_LEGACY_STARTER_MAIN)
+                .map(parser::parse).flatMap(result -> result.getResult().stream())
+                .anyMatch(sample -> sample.getTypes().equals(unit.getTypes()));
     }
 
     private static void verify(Path root, Change change) throws IOException {

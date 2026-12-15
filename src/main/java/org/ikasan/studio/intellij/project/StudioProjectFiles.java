@@ -1188,6 +1188,11 @@ public class StudioProjectFiles {
     /** Result of {@link #chooseFileAndReadText} - on success path+content are set, on failure only errorMessage. */
     public record TextFileReadResult(String path, String content, String errorMessage) {}
 
+    public static boolean hasConfigurationFile(Project project, String relativePath) {
+        VirtualFile file = getVirtualFile(project, relativePath);
+        return file != null && file.isValid() && !file.isDirectory();
+    }
+
     /** Flush only affected editor buffers before previewing or replacing developer-owned configuration. */
     public static void saveConfigurationDocuments(Project project, List<String> paths) {
         FileDocumentManager manager = FileDocumentManager.getInstance();

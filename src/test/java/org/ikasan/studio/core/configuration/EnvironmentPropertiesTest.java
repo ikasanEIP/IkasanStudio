@@ -16,6 +16,14 @@ import static org.assertj.core.api.Assertions.*;
 class EnvironmentPropertiesTest {
     @TempDir Path root;
 
+    @Test void sharedPackSeedsOnlyTheLocalExecutionSettings() throws Exception {
+        Properties shared = EnvironmentProperties.parse(EnvironmentProperties.initialLocalExecutionOverrides("SharedIkasan5"));
+        assertThat(shared).containsOnly(
+                entry("logging.config", ""), entry("jvm.ssl.opts", ""),
+                entry("server.ssl.key-store", ""), entry("server.ssl.enabled", "false"));
+        assertThat(EnvironmentProperties.initialLocalExecutionOverrides("V5.1.0")).isEmpty();
+    }
+
     @Test void createsMissingDeveloperConfigurationWithoutReplacingExistingContents() throws Exception {
         Path file = root.resolve(EnvironmentProperties.USER_CONFIGURATION);
         EnvironmentProperties.createDeveloperConfiguration(root);
