@@ -183,8 +183,11 @@ Existing user files are never overwritten; filename collisions select a fresh na
 Source review can also offer an explicit import for a public copied Spring factory.
 The preview lists its bean methods and property-binding prefixes. It flags cases
 where a simple factory body constructs the required class but the method declares
-a different bean name or return type. Review and adjust the copied factory for
-those mismatches. A known bean-name conflict prevents offering the factory import.
+a different bean name or return type. For an unambiguous, selected factory copy,
+review can also stage a concrete return type and a bean alias while retaining the
+original name and factory body. The preview shows both changes and lets you opt
+out of the signature adaptation. Ambiguous matches and edited destination copies
+require manual review. A known bean-name conflict prevents offering the factory import.
 Plain classes, inaccessible or abstract types, and ambiguous wiring require manual
 review. Explicit resource names must match the imported component name.
 The review recognises literal imports from existing scanned user configurations and

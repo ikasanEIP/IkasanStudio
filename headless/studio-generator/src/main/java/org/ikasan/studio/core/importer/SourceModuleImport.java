@@ -3,6 +3,7 @@ package org.ikasan.studio.core.importer;
 import com.github.javaparser.JavaParser;
 import com.github.javaparser.ParseResult;
 import com.github.javaparser.ParserConfiguration;
+import com.github.javaparser.Position;
 import com.github.javaparser.ast.CompilationUnit;
 import com.github.javaparser.ast.ImportDeclaration;
 import com.github.javaparser.ast.Node;
@@ -13,12 +14,14 @@ import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.ast.body.TypeDeclaration;
 import com.github.javaparser.ast.body.VariableDeclarator;
 import com.github.javaparser.ast.expr.AnnotationExpr;
+import com.github.javaparser.ast.expr.ArrayInitializerExpr;
 import com.github.javaparser.ast.expr.AssignExpr;
 import com.github.javaparser.ast.expr.ClassExpr;
 import com.github.javaparser.ast.expr.Expression;
 import com.github.javaparser.ast.expr.MemberValuePair;
 import com.github.javaparser.ast.expr.NameExpr;
 import com.github.javaparser.ast.expr.SimpleName;
+import com.github.javaparser.ast.expr.SingleMemberAnnotationExpr;
 import com.github.javaparser.ast.expr.StringLiteralExpr;
 import com.github.javaparser.ast.stmt.ReturnStmt;
 import com.github.javaparser.ast.type.ClassOrInterfaceType;
@@ -674,7 +677,7 @@ public final class SourceModuleImport {
     }
 
     private record GeneratedProvider(String name, String type, boolean directImport, boolean explicitName,
-                                     String owner, String implementation, String declaration, boolean factoryImport) { }
+                                     String owner, String implementation, String declaration, boolean factoryImport, MethodDeclaration method) { }
 
     private static String factoryImplementation(MethodDeclaration method, CompilationUnit unit, Set<String> knownTypes) {
         List<ReturnStmt> returns = method.findAll(ReturnStmt.class);
@@ -709,7 +712,7 @@ public final class SourceModuleImport {
                     && !component.get().getName().getIdentifier().equals("Configuration");
             for (String name : beanNames(component.get(), defaultName)) {
                 providers.add(new GeneratedProvider(name, qualified, directImport, beanNames(component.get(), "").contains(name),
-                        qualified, "", "", false));
+                        qualified, "", "", false, null));
             }
             boolean factoryImport = type.isClassOrInterfaceDeclaration() && type.isPublic()
                     && !type.asClassOrInterfaceDeclaration().isInterface() && !type.asClassOrInterfaceDeclaration().isAbstract()
@@ -733,7 +736,7 @@ public final class SourceModuleImport {
                 String implementation = factoryImport ? factoryImplementation(method, unit, knownTypes) : "";
                 for (String name : beanNames(bean.get(), method.getNameAsString())) {
                     providers.add(new GeneratedProvider(name, typeName, false, false, qualified, implementation,
-                            declaration, factoryImport));
+                            declaration, factoryImport, method));
                 }
             }
         }
@@ -850,8 +853,10 @@ public final class SourceModuleImport {
         } else if (value.isArrayInitializerExpr()) value.asArrayInitializerExpr().getValues().forEach(item -> collectLiteralPackages(item, packages));
     }
 
+    private record FactoryMatch(BeanRequirement bean, MethodDeclaration method) { }
+
     private record FactoryReview(String owner, Set<String> relatedTypes, List<String> declarations,
-                                 List<String> warnings, boolean conflicts) { }
+                                 List<String> warnings, boolean conflicts, List<FactoryMatch> matches) { }
 
     private static List<FactoryReview> factoryReviews(Analysis analysis, List<GeneratedProvider> scanned,
                                                       List<GeneratedProvider> available) {
@@ -885,6 +890,7 @@ public final class SourceModuleImport {
                             && provider.factoryImport() && provider.name().equals(name))).toList();
             for (String conflict : conflicts) warnings.add("Bean name '" + conflict + "' conflicts with another provider. Review before registering this factory.");
             boolean ambiguous = false;
+            List<FactoryMatch> matches = new ArrayList<>();
             for (BeanRequirement bean : related) {
                 if (factories.entrySet().stream().anyMatch(other -> !other.getKey().equals(factory.getKey())
                         && other.getValue().stream().anyMatch(provider ->
@@ -895,16 +901,29 @@ public final class SourceModuleImport {
                 if (provided(methods, bean) && (!hasExplicitResourceName(analysis, bean)
                         || methods.stream().anyMatch(provider -> provider.name().equals(bean.name())
                                 && provider.type().equals(bean.type())))) continue;
-                String candidates = methods.stream().filter(provider -> provider.type().equals(bean.type())
-                                || provider.implementation().equals(bean.type()))
-                        .map(provider -> provider.name() + " : " + provider.type()).distinct().collect(Collectors.joining(", "));
+                List<GeneratedProvider> candidates = methods.stream().filter(provider -> provider.type().equals(bean.type())
+                        || provider.implementation().equals(bean.type())).toList();
+                List<MethodDeclaration> matching = candidates.stream().map(GeneratedProvider::method).distinct().toList();
+                boolean oneIdentity = analysis.beans().stream().filter(required -> required.type().equals(bean.type()))
+                        .map(BeanRequirement::name).distinct().count() == 1
+                        && analysis.beans().stream().filter(required -> required.name().equals(bean.name()))
+                                .map(BeanRequirement::type).distinct().count() == 1;
+                boolean aliasAvailable = Stream.concat(active.stream(), available.stream())
+                        .noneMatch(provider -> provider.name().equals(bean.name())
+                                && matching.stream().noneMatch(method -> method == provider.method()));
+                if (matching.size() == 1 && oneIdentity && aliasAvailable
+                        && candidates.stream().allMatch(provider -> provider.implementation().equals(bean.type()))) {
+                    matches.add(new FactoryMatch(bean, matching.get(0)));
+                }
+                String declarations = candidates.stream().map(provider -> provider.name() + " : " + provider.type())
+                        .distinct().collect(Collectors.joining(", "));
                 warnings.add("Generated injection requests " + bean.name() + " : " + bean.type()
-                        + "; factory declares " + candidates + ". Review the bean name and declared return type.");
+                        + "; factory declares " + declarations + ". Review the bean name and declared return type.");
             }
             Set<String> relatedTypes = related.stream().map(BeanRequirement::type).collect(Collectors.toSet());
             reviews.add(new FactoryReview(factory.getKey(), relatedTypes,
                     methods.stream().map(GeneratedProvider::declaration).distinct().toList(),
-                    List.copyOf(warnings), ambiguous || !conflicts.isEmpty()));
+                    List.copyOf(warnings), ambiguous || !conflicts.isEmpty(), List.copyOf(matches)));
         }
         return reviews;
     }
@@ -1036,10 +1055,118 @@ public final class SourceModuleImport {
         };
     }
 
-    public record SpringRegistration(String destination, String javaSource, List<String> components, List<String> factoryDetails) {
+    public record FactoryAdaptation(String source, String destination, String javaSource, List<String> changes) { }
+
+    public record SpringRegistration(String destination, String javaSource, List<String> components,
+                                     List<String> factoryDetails, List<FactoryAdaptation> adaptations) {
         public SpringRegistration(String destination, String javaSource, List<String> components) {
-            this(destination, javaSource, components, List.of());
+            this(destination, javaSource, components, List.of(), List.of());
         }
+
+        public SpringRegistration withoutAdaptations() {
+            return new SpringRegistration(destination, javaSource, components, factoryDetails, List.of());
+        }
+    }
+
+    private record SignatureEdit(int start, int end, String before, String after) { }
+
+    private static FactoryAdaptation adaptFactory(Analysis analysis, Set<String> files, Map<String, String> reviewedJava,
+                                                   FactoryReview factory) {
+        if (factory.matches().isEmpty()) return null;
+        String suffix = "/" + factory.owner().replace('.', '/') + ".java";
+        List<FileChoice> copies = analysis.files().stream().filter(file -> files.contains(file.source())
+                && file.destination().endsWith(suffix) && (file.previous() == null || file.previous().equals(file.bytes()))
+                && !reviewedJava.containsKey(file.source())).toList();
+        if (copies.size() != 1) return null;
+        FileChoice file = copies.get(0);
+        String source = decode(file.bytes());
+        List<SignatureEdit> edits = new ArrayList<>();
+        List<String> changes = new ArrayList<>();
+        for (FactoryMatch match : factory.matches().stream().distinct().toList()) {
+            MethodDeclaration method = match.method();
+            if (!method.isPublic() || method.getAnnotations().stream().anyMatch(annotation ->
+                    annotation.getName().getIdentifier().equals("Override"))) continue;
+            AnnotationExpr bean = method.getAnnotations().stream().filter(annotation ->
+                    annotation.getName().getIdentifier().equals("Bean")).findFirst().orElseThrow();
+            AnnotationExpr updated = beanAlias(bean, method.getNameAsString(), match.bean().name());
+            if (updated == null) continue;
+            SignatureEdit annotation = editSignature(source, bean, updated.toString());
+            SignatureEdit returnType = editSignature(source, method.getType(), match.bean().type());
+            if (annotation == null || returnType == null) continue;
+            List<SignatureEdit> changed = Stream.of(annotation, returnType)
+                    .filter(edit -> !edit.before().equals(edit.after())).toList();
+            if (changed.isEmpty()) continue;
+            edits.addAll(changed);
+            changes.add(method.getDeclarationAsString(false, false, true));
+            for (SignatureEdit edit : changed) {
+                changes.add("- " + edit.before());
+                changes.add("+ " + edit.after());
+            }
+        }
+        if (edits.isEmpty()) return null;
+        StringBuilder updated = new StringBuilder(source);
+        int boundary = source.length();
+        for (SignatureEdit edit : edits.stream().distinct().sorted(Comparator.comparingInt(SignatureEdit::start).reversed()).toList()) {
+            if (edit.end() > boundary) return null;
+            updated.replace(edit.start(), edit.end(), edit.after());
+            boundary = edit.start();
+        }
+        JavaParser parser = new JavaParser(new ParserConfiguration().setLanguageLevel(ParserConfiguration.LanguageLevel.BLEEDING_EDGE));
+        String output = updated.toString();
+        if (output.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES || !parser.parse(output).isSuccessful()) return null;
+        return new FactoryAdaptation(file.source(), file.destination(), output, List.copyOf(changes));
+    }
+
+    private static AnnotationExpr beanAlias(AnnotationExpr original, String methodName, String alias) {
+        List<String> names = beanNames(original, methodName);
+        if (names.contains(alias)) return original;
+        AnnotationExpr annotation = original.clone();
+        if (annotation.isSingleMemberAnnotationExpr()) {
+            ArrayInitializerExpr aliases = literalBeanNamesWithAlias(annotation.asSingleMemberAnnotationExpr().getMemberValue(), alias);
+            if (aliases == null) return null;
+            return annotation.asSingleMemberAnnotationExpr().setMemberValue(aliases);
+        }
+        if (annotation.isNormalAnnotationExpr()) {
+            List<MemberValuePair> pairs = annotation.asNormalAnnotationExpr().getPairs().stream()
+                    .filter(pair -> Set.of("name", "value").contains(pair.getNameAsString())).toList();
+            if (pairs.size() > 1) return null;
+            if (!pairs.isEmpty()) {
+                MemberValuePair pair = pairs.get(0);
+                ArrayInitializerExpr aliases = literalBeanNamesWithAlias(pair.getValue(), alias);
+                if (aliases == null) return null;
+                pair.setValue(aliases);
+                return annotation;
+            }
+        }
+        ArrayInitializerExpr aliases = new ArrayInitializerExpr();
+        aliases.getValues().add(new StringLiteralExpr(methodName));
+        aliases.getValues().add(new StringLiteralExpr(alias));
+        if (annotation.isNormalAnnotationExpr()) return annotation.asNormalAnnotationExpr().addPair("name", aliases);
+        return new SingleMemberAnnotationExpr(annotation.getName(), aliases);
+    }
+
+    private static ArrayInitializerExpr literalBeanNamesWithAlias(Expression names, String alias) {
+        List<Expression> values = names.isArrayInitializerExpr() ? names.asArrayInitializerExpr().getValues() : List.of(names);
+        if (values.isEmpty() || values.stream().anyMatch(value ->
+                !value.isStringLiteralExpr() || value.asStringLiteralExpr().asString().isBlank())) return null;
+        ArrayInitializerExpr aliases = new ArrayInitializerExpr();
+        values.forEach(value -> aliases.getValues().add(value.clone()));
+        aliases.getValues().add(new StringLiteralExpr(alias));
+        return aliases;
+    }
+
+    private static SignatureEdit editSignature(String source, Node node, String replacement) {
+        if (node.getRange().isEmpty() || node.getTokenRange().isEmpty()) return null;
+        String before = node.getTokenRange().orElseThrow().toString();
+        Position position = node.getRange().orElseThrow().begin;
+        Matcher newline = Pattern.compile("\r\n|\r|\n").matcher(source);
+        int start = 0;
+        for (int line = 1; line < position.line; line++) {
+            if (!newline.find()) return null;
+            start = newline.end();
+        }
+        start += position.column - 1;
+        return source.startsWith(before, start) ? new SignatureEdit(start, start + before.length(), before, replacement) : null;
     }
 
     private static boolean hasExplicitResourceName(Analysis analysis, BeanRequirement bean) {
@@ -1068,6 +1195,7 @@ public final class SourceModuleImport {
         Set<String> components = new TreeSet<>();
         Set<String> factoryTypes = new HashSet<>();
         List<String> factoryDetails = new ArrayList<>();
+        List<FactoryAdaptation> adaptations = new ArrayList<>();
         for (FactoryReview factory : factoryReviews(analysis, scanned, available)) {
             factoryTypes.addAll(factory.relatedTypes());
             if (factory.conflicts()) continue;
@@ -1075,6 +1203,8 @@ public final class SourceModuleImport {
             factoryDetails.add(factory.owner());
             factoryDetails.addAll(factory.declarations());
             factoryDetails.addAll(factory.warnings());
+            FactoryAdaptation adaptation = adaptFactory(analysis, files, reviewedJava, factory);
+            if (adaptation != null) adaptations.add(adaptation);
         }
         for (BeanRequirement bean : analysis.beans()) {
             if (factoryTypes.contains(bean.type()) || bean.generatedProvider() || provided(scanned, bean) || !provided(available, bean)) continue;
@@ -1134,7 +1264,7 @@ public final class SourceModuleImport {
                 + "@org.springframework.context.annotation.Import({\n"
                 + components.stream().map(type -> "        " + type + ".class").collect(Collectors.joining(",\n"))
                 + "\n})\npublic class " + className + " {\n}\n";
-        return new SpringRegistration(destination, text, List.copyOf(components), List.copyOf(factoryDetails));
+        return new SpringRegistration(destination, text, List.copyOf(components), List.copyOf(factoryDetails), List.copyOf(adaptations));
     }
 
     public static Path apply(Analysis analysis, Set<String> files, Set<String> dependencies, boolean replaceExisting) throws Exception {
@@ -1168,8 +1298,11 @@ public final class SourceModuleImport {
                              SourceBuilderSettingsRecovery.Plan builderSettings, Set<String> confirmedDependencies) throws Exception {
         if (builderSettings != null && !builderSettings.equals(SourceBuilderSettingsRecovery.preview(analysis)))
             throw new IOException("Builder settings or source changed since review. Analyse and review again.");
-        if (registration != null && !registration.equals(previewSpringRegistration(analysis, files, reviewedJava)))
-            throw new IOException("Spring registration review changed. Review it again before importing.");
+        if (registration != null) {
+            SpringRegistration current = previewSpringRegistration(analysis, files, reviewedJava);
+            if (current == null || (!registration.equals(current) && !registration.equals(current.withoutAdaptations())))
+                throw new IOException("Spring registration review changed. Review it again before importing.");
+        }
         if (registration != null) {
             for (FileChoice file : analysis.files()) {
                 if (files.contains(file.source()) || !file.destination().endsWith(".java")) continue;
@@ -1206,12 +1339,18 @@ public final class SourceModuleImport {
                     || !Objects.equals(existing(safe(analysis.destinationRoot(), support.destination())), support.current()))
                 throw new IOException("Studio support file changed since review. Analyse again: " + support.source());
         }
+        Map<String, String> javaOutputs = new LinkedHashMap<>(reviewedJava);
+        if (registration != null) {
+            for (FactoryAdaptation adaptation : registration.adaptations()) {
+                javaOutputs.put(adaptation.source(), adaptation.javaSource());
+            }
+        }
         Map<Path, String> originals = new LinkedHashMap<>(), writes = new LinkedHashMap<>();
         for (String source : files) {
             FileChoice file = importableFiles(analysis).stream().filter(f -> f.source().equals(source)).findFirst().orElseThrow();
             if (!Objects.equals(existing(safe(analysis.sourceRoot(), source)), file.originalBytes())) throw new IOException("Original source changed since review: " + source);
             Path target = safe(analysis.destinationRoot(), file.destination());
-            String output = reviewedJava.containsKey(source) ? encode(reviewedJava.get(source).getBytes(StandardCharsets.UTF_8)) : file.bytes();
+            String output = javaOutputs.containsKey(source) ? encode(javaOutputs.get(source).getBytes(StandardCharsets.UTF_8)) : file.bytes();
             if (writes.putIfAbsent(target, output) != null) throw new IOException("Multiple sources target " + file.destination());
             if (!Objects.equals(file.previous(), existing(target))) throw new IOException("Destination changed since review: " + file.destination());
             if (file.previous() != null && !file.previous().equals(output) && !replaceExisting) throw new IOException("Approve replacement before importing " + file.destination());
@@ -1262,7 +1401,11 @@ public final class SourceModuleImport {
                 + (builderSettings == null ? "" : "\n## Reviewed builder settings\n\n" + builderSettings.settings() + "\n")
                 + (registration == null ? "" : "\n## Reviewed Spring registration\n\nCreated " + registration.destination()
                         + "\nRegistered components: " + registration.components() + "\n"
-                        + String.join("\n", registration.factoryDetails()) + "\n"))
+                        + String.join("\n", registration.factoryDetails()) + "\n"
+                        + registration.adaptations().stream()
+                                .map(adaptation -> "\nAdapted factory: " + adaptation.destination() + "\n"
+                                        + String.join("\n", adaptation.changes()) + "\n")
+                                .collect(Collectors.joining())))
                 .getBytes(StandardCharsets.UTF_8)));
         List<Path> applied = new ArrayList<>();
         try {

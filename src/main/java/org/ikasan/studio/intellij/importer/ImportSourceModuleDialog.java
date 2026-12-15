@@ -429,7 +429,10 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
                             approvedBuilderSettings == null ? "sourceImport.builder.available" : "sourceImport.builder.staged", builderCandidate.settings().size()));
                     StudioUIUtils.setAttentionPulse(builderSettingsButton, builderCandidate != null && approvedBuilderSettings == null);
                     registrationCandidate = actions.registration();
-                    if (!Objects.equals(approvedRegistration, registrationCandidate)) approvedRegistration = null;
+                    if (registrationCandidate == null || (!Objects.equals(approvedRegistration, registrationCandidate)
+                            && !Objects.equals(approvedRegistration, registrationCandidate.withoutAdaptations()))) {
+                        approvedRegistration = null;
+                    }
                     registrationPanel.setVisible(registrationCandidate != null);
                     StudioUIUtils.setAttentionPulse(registrationButton, registrationCandidate != null && approvedRegistration == null);
                     registrationButton.setText(StudioBundle.message(approvedRegistration == null
@@ -622,6 +625,7 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
         }
         SpringRegistration candidate = registrationCandidate;
         if (candidate == null) return;
+        JCheckBox adaptFactories = new JCheckBox(StudioBundle.message("sourceImport.registration.adaptFactories"), true);
         // This review runs in the local IDE, like ImportDialogWrapper.
         StudioDialogWrapper review = new StudioDialogWrapper(project) {
             { setTitle(StudioBundle.message("sourceImport.registration.title"));
@@ -641,20 +645,31 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
                 JBScrollPane scroll = new JBScrollPane(code); scroll.setMinimumSize(JBUI.emptySize());
                 panel.add(scroll, BorderLayout.CENTER);
                 if (!candidate.factoryDetails().isEmpty()) {
-                    JBTextArea details = new JBTextArea(String.join("\n", candidate.factoryDetails()));
+                    String detailsText = String.join("\n", candidate.factoryDetails());
+                    JPanel detailsPanel = new JPanel(new BorderLayout(0, JBUI.scale(4)));
+                    if (!candidate.adaptations().isEmpty()) {
+                        detailsPanel.add(adaptFactories, BorderLayout.NORTH);
+                        String changes = candidate.adaptations().stream()
+                                .map(adaptation -> adaptation.destination() + "\n" + String.join("\n", adaptation.changes()))
+                                .collect(Collectors.joining("\n\n"));
+                        detailsText = changes + "\n\n" + detailsText;
+                    }
+                    JBTextArea details = new JBTextArea(detailsText);
                     details.setEditable(false);
                     details.setLineWrap(true);
                     details.setWrapStyleWord(true);
                     details.setRows(8);
+                    details.setCaretPosition(0);
                     details.getAccessibleContext().setAccessibleName(StudioBundle.message("sourceImport.registration.factoryDetails"));
-                    panel.add(new JBScrollPane(details), BorderLayout.SOUTH);
+                    detailsPanel.add(new JBScrollPane(details), BorderLayout.CENTER);
+                    panel.add(detailsPanel, BorderLayout.SOUTH);
                 }
                 panel.setMinimumSize(JBUI.size(400, 250)); panel.setPreferredSize(JBUI.size(850, 450));
                 return panel;
             }
         };
         StudioUIUtils.setAttentionPulse(registrationButton, false);
-        if (review.showAndGet()) approvedRegistration = candidate;
+        if (review.showAndGet()) approvedRegistration = adaptFactories.isSelected() ? candidate : candidate.withoutAdaptations();
         refreshReview();
     }
 

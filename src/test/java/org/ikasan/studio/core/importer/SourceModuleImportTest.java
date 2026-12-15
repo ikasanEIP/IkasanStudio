@@ -382,9 +382,58 @@ class SourceModuleImportTest {
                 .doesNotContain("org.customer.Bespoke.class");
         assertThat(String.join("\n", registration.factoryDetails())).contains("customer.filter", "originalFilter",
                 "renamedBean : org.customer.Bespoke", "Review the bean name and declared return type");
+        String original = Files.readString(source().resolve(FACTORY_SOURCE));
+        String adapted = original.replace("@org.springframework.context.annotation.Bean\n    public Runnable originalFilter",
+                "@org.springframework.context.annotation.Bean({ \"originalFilter\", \"renamedBean\" })\n"
+                        + "    public org.customer.Bespoke originalFilter");
+        assertThat(registration.adaptations()).singleElement().satisfies(adaptation -> {
+            assertThat(adaptation.source()).isEqualTo(FACTORY_SOURCE);
+            assertThat(adaptation.javaSource()).isEqualTo(adapted);
+            assertThat(adaptation.changes()).contains("- Runnable", "+ org.customer.Bespoke");
+        });
         Path report = SourceModuleImport.apply(analysis, files, Set.of(), false, false, Map.of(), registration);
-        assertThat(Files.readString(report)).contains("CustomerFactory", "customer.filter", "originalFilter");
+        assertThat(Files.readString(report)).contains("Adapted factory", "CustomerFactory", "customer.filter", "originalFilter");
+        assertThat(Files.readString(source().resolve(FACTORY_SOURCE))).isEqualTo(original);
+        assertThat(Files.readString(target().resolve("user/" + FACTORY_SOURCE))).isEqualTo(adapted);
         assertThat(SourceModuleImport.previewSpringRegistration(analyse(), Set.of(), Map.of())).isNull();
+    }
+
+    @Test void registrationCanBeAcceptedWithoutTheOptionalFactoryChanges() throws Exception {
+        copiedFactoryFixture();
+        Analysis analysis = analyse();
+        Set<String> files = Set.of(FACTORY_SOURCE, "src/main/java/org/customer/Bespoke.java",
+                "src/main/java/org/customer/Helper.java");
+        SpringRegistration registration = SourceModuleImport.previewSpringRegistration(analysis, files, Map.of());
+        assertNotNull(registration, "Expected a Spring registration preview for the factory");
+        assertThat(registration.adaptations()).hasSize(1);
+
+        SourceModuleImport.apply(analysis, files, Set.of(), false, false, Map.of(), registration.withoutAdaptations());
+
+        assertThat(Files.readString(target().resolve(registration.destination()))).contains("CustomerFactory.class");
+        assertThat(Files.readString(target().resolve("user/" + FACTORY_SOURCE)))
+                .isEqualTo(Files.readString(source().resolve(FACTORY_SOURCE)));
+    }
+
+    @Test void factoryAdaptationDoesNotClaimAnExistingAliasOrOverwriteAnEditedCopy() throws Exception {
+        copiedFactoryFixture();
+        write(target(), "generated/src/main/java/studio/StudioBeans.java", """
+                package studio;
+                @org.springframework.context.annotation.Configuration
+                class StudioBeans {
+                    @org.springframework.context.annotation.Bean Object renamedBean() { return new Object(); }
+                }
+                """);
+        Set<String> files = Set.of(FACTORY_SOURCE, "src/main/java/org/customer/Bespoke.java",
+                "src/main/java/org/customer/Helper.java");
+        SpringRegistration collision = SourceModuleImport.previewSpringRegistration(analyse(), files, Map.of());
+        assertNotNull(collision, "The existing alias can still be left for manual review");
+        assertThat(collision.adaptations()).isEmpty();
+
+        Files.delete(target().resolve("generated/src/main/java/studio/StudioBeans.java"));
+        write(target(), "user/" + FACTORY_SOURCE, "// Developer edition\n" + Files.readString(source().resolve(FACTORY_SOURCE)));
+        SpringRegistration existingCopy = SourceModuleImport.previewSpringRegistration(analyse(), files, Map.of());
+        assertNotNull(existingCopy, "An edited destination still needs registration review");
+        assertThat(existingCopy.adaptations()).isEmpty();
     }
 
     @Test void reportsFactoryBeanNameConflictWithoutOfferingRegistration() throws Exception {
@@ -574,8 +623,11 @@ class SourceModuleImportTest {
         assertThat(custom.importable()).isTrue();
         assertThat(analysis.dependencies()).filteredOn(d -> d.dependency().getGroupId().equals("org.ikasan")).allMatch(d -> !d.importable());
         assertThat(analysis.dependencies()).filteredOn(d -> d.dependency().getArtifactId().equals("inherited")).allMatch(SourceModuleImport.DependencyChoice::importable);
+        String preview = SourceModuleImport.pomAfter(analysis, Set.of(custom.id()));
         SourceModuleImport.apply(analysis, Set.of(), Set.of(custom.id()), false);
-        Model model = new MavenXpp3Reader().read(new StringReader(Files.readString(target().resolve("pom.xml"))));
+        String applied = Files.readString(target().resolve("pom.xml"));
+        assertThat(applied).isEqualTo(preview);
+        Model model = new MavenXpp3Reader().read(new StringReader(applied));
         assertThat(model.getDependencies()).hasSize(1);
         assertThat(model.getDependencies().get(0).getVersion()).isEqualTo("2.3.4");
         assertThat(model.getDependencies().get(0).getExclusions().get(0).getArtifactId()).isEqualTo("parser");
