@@ -27,6 +27,7 @@ import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import org.ikasan.studio.core.metapack.ComponentLibrary;
 import org.ikasan.studio.core.metapack.loading.MetaPackInstaller;
+import org.ikasan.studio.core.metapack.loading.MetaPackResources;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.Candidate;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.Entry;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.RetainedRevision;
@@ -43,8 +44,12 @@ import org.jetbrains.annotations.NotNull;
 final class MetaPackManagerDialog extends StudioDialogWrapper {
     private final Project project;
     private final Path directory = new StudioMetaPackDirectoryProvider().directory();
-    private final DefaultListModel<MetaPackStore.Entry> model = new DefaultListModel<>();
-    private final JBList<MetaPackStore.Entry> packs = new JBList<>(model);
+    private final DefaultListModel<PackRow> model = new DefaultListModel<>();
+    private final JBList<PackRow> packs = new JBList<>(model);
+
+    record PackRow(String id, String revision, Entry external) {
+        PackRow(Entry entry) { this(entry.id(), entry.revision(), entry); }
+    }
     private final JBTextArea note = new JBTextArea();
     private Map<String, String> unavailable = Map.of();
     private Set<String> activePacks = Set.of();
@@ -68,12 +73,17 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
         setTitle(StudioBundle.message("metaPack.Manage"));
         setOKButtonText(StudioBundle.message("metaPack.Close"));
         packs.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        packs.setCellRenderer((list, entry, index, selected, focus) -> {
-            DefaultListCellRenderer renderer = new DefaultListCellRenderer();
-            String text = entry.id() + " (" + entry.revision() + ")";
-            if (entry.pending() != null) text += " — " + StudioBundle.message("metaPack.Pending." + entry.pending());
-            if (entry.problem() != null) text += " — " + entry.problem();
-            if (awaitingActivation(entry, unavailable, activePacks)) text += " — " + StudioBundle.message("metaPack.Pending.activation");
+        DefaultListCellRenderer renderer = new DefaultListCellRenderer();
+        packs.setCellRenderer((list, row, index, selected, focus) -> {
+            String text = row.id() + " (" + row.revision() + ")";
+            Entry entry = row.external();
+            if (entry == null) {
+                text += " — " + StudioBundle.message("metaPack.Bundled");
+            } else {
+                if (entry.pending() != null) text += " — " + StudioBundle.message("metaPack.Pending." + entry.pending());
+                if (entry.problem() != null) text += " — " + entry.problem();
+                if (awaitingActivation(entry, unavailable, activePacks)) text += " — " + StudioBundle.message("metaPack.Pending.activation");
+            }
             return renderer.getListCellRendererComponent(list, text, index, selected, focus);
         });
         install.setToolTipText(StudioBundle.message("metaPack.InstallNewTooltip"));
@@ -97,8 +107,8 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
         header.add(newPackActions, BorderLayout.CENTER);
         panel.add(header, BorderLayout.NORTH);
         JBScrollPane scroll = new JBScrollPane(packs); scroll.setPreferredSize(JBUI.size(640, 240));
-        packs.getEmptyText().setText(StudioBundle.message("metaPack.NoExternalPacks"));
-        packs.getAccessibleContext().setAccessibleName(StudioBundle.message("metaPack.ExternalPacks"));
+        packs.getEmptyText().setText(StudioBundle.message("metaPack.NoPacks"));
+        packs.getAccessibleContext().setAccessibleName(StudioBundle.message("metaPack.PackList"));
         panel.add(scroll, BorderLayout.CENTER);
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT));
         buttons.add(update); buttons.add(remove); buttons.add(restore); buttons.add(cancelPending);
@@ -113,19 +123,35 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
 
     private void reload(String selected) {
         perform(() -> {
-            PackList result = MetaPackUiTasks.run(project, StudioBundle.message("metaPack.Loading"),
-                    () -> new PackList(MetaPackStore.list(directory), ComponentLibrary.getUnavailableMetaPacks(),
-                            Set.copyOf(ComponentLibrary.getMetapackList())));
-            List<Entry> entries = result.entries();
+            PackList result = MetaPackUiTasks.run(project, StudioBundle.message("metaPack.Loading"), () -> {
+                Set<String> active = Set.copyOf(ComponentLibrary.getMetapackList());
+                List<PackRow> rows = new ArrayList<>();
+                for (String id : active.stream().filter(MetaPackResources::isBundled).sorted().toList()) {
+                    rows.add(new PackRow(id, ComponentLibrary.getMetaPackManifest(id).packVersion(), null));
+                }
+                MetaPackStore.list(directory).forEach(entry -> rows.add(new PackRow(entry)));
+                return new PackList(rows, ComponentLibrary.getUnavailableMetaPacks(), active);
+            });
             unavailable = result.unavailable();
             activePacks = result.activePacks();
-            model.clear(); entries.forEach(model::addElement);
-            for (int i = 0; i < model.size(); i++) if (model.get(i).id().equals(selected)) packs.setSelectedIndex(i);
+            model.clear();
+            model.addAll(result.rows());
+            for (int i = 0; i < model.size(); i++) {
+                if (model.get(i).id().equals(selected)) {
+                    packs.setSelectedIndex(i);
+                    break;
+                }
+            }
             if (packs.getSelectedIndex() < 0 && !model.isEmpty()) packs.setSelectedIndex(0);
             updateButtons();
         });
     }
-    private record PackList(List<Entry> entries, Map<String, String> unavailable, Set<String> activePacks) { }
+    private record PackList(List<PackRow> rows, Map<String, String> unavailable, Set<String> activePacks) { }
+
+    private Entry selectedExternal() {
+        PackRow row = packs.getSelectedValue();
+        return row == null ? null : row.external();
+    }
 
     static String noteKey(Entry selected, Map<String, String> unavailable) {
         if (selected == null) return "metaPack.ManageNote";
@@ -150,9 +176,11 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
     }
 
     private void updateButtons() {
-        Entry selected = packs.getSelectedValue();
-        note.setText(StudioBundle.message(awaitingActivation(selected, unavailable, activePacks)
-                ? "metaPack.ManageActivationNote" : noteKey(selected, unavailable)));
+        Entry selected = selectedExternal();
+        String guidance = packs.getSelectedValue() != null && selected == null ? "metaPack.ManageBundledNote"
+                : awaitingActivation(selected, unavailable, activePacks) ? "metaPack.ManageActivationNote"
+                : noteKey(selected, unavailable);
+        note.setText(StudioBundle.message(guidance));
         note.setCaretPosition(0);
         boolean usable = selected != null && selected.problem() == null;
         boolean pending = usable && selected.pending() != null;
@@ -161,7 +189,8 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
         restore.setEnabled(usable && (!pending || "removed".equals(selected.pending())));
         cancelPending.setEnabled(selected != null && selected.pending() != null && !"removed".equals(selected.pending()));
         boolean restartSupported = ApplicationManager.getApplication().isRestartCapable();
-        boolean restartRequired = restartSupported && hasPendingRestart(Collections.list(model.elements()), unavailable, activePacks);
+        List<Entry> external = Collections.list(model.elements()).stream().map(PackRow::external).filter(Objects::nonNull).toList();
+        boolean restartRequired = restartSupported && hasPendingRestart(external, unavailable, activePacks);
         restartAction.setEnabled(restartRequired);
         StudioUIUtils.setAttentionPulse(getButton(restartAction), restartRequired);
         restartAction.putValue(Action.SHORT_DESCRIPTION,
@@ -178,7 +207,7 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
     }
 
     private void chooseUpdate() {
-        Entry selected = packs.getSelectedValue();
+        Entry selected = selectedExternal();
         if (selected == null) return;
         FileChooserDescriptor descriptor = FileChooserDescriptorFactory.createSingleFileDescriptor("jar");
         descriptor.setTitle(StudioBundle.message("metaPack.Update"));
@@ -207,7 +236,7 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
         reload();
     }
     private void remove() {
-        Entry selected = packs.getSelectedValue();
+        Entry selected = selectedExternal();
         if (selected == null) return;
         if (Messages.showYesNoDialog(project, StudioBundle.message("metaPack.ConfirmRemove", selected.id(), selected.revision()),
                 StudioBundle.message("metaPack.Remove"), Messages.getWarningIcon()) != Messages.YES) return;
@@ -219,7 +248,7 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
         });
     }
     private void cancelPending() {
-        Entry selected = packs.getSelectedValue();
+        Entry selected = selectedExternal();
         if (selected == null) return;
         perform(() -> {
             MetaPackUiTasks.run(project, StudioBundle.message("metaPack.Progress"), () -> { MetaPackStore.cancel(directory, selected.id()); return null; });
@@ -227,7 +256,7 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
         });
     }
     private void showHistory() {
-        Entry selected = packs.getSelectedValue();
+        Entry selected = selectedExternal();
         if (selected == null) return;
         perform(() -> {
             String active = MetaPackUiTasks.run(project, StudioBundle.message("metaPack.Loading"),
@@ -306,7 +335,7 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
 
     private record Previous(String label, Path file) { @Override public @NotNull String toString() { return label; } }
     private void restore() {
-        Entry selected = packs.getSelectedValue();
+        Entry selected = selectedExternal();
         if (selected == null) return;
         perform(() -> {
             List<Previous> previous = MetaPackUiTasks.run(project, StudioBundle.message("metaPack.Loading"), () -> {

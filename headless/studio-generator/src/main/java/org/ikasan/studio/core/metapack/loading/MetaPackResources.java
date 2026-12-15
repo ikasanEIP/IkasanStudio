@@ -12,12 +12,11 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.TreeSet;
 import java.util.stream.Stream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 
 /** Session-fixed pack sources shared by metadata, templates and icons; never an active pack selection. */
+@Slf4j
 public final class MetaPackResources {
-    private static final Logger LOG = LoggerFactory.getLogger(MetaPackResources.class);
     private record SourceIndex(Map<String, MetaPackArchive> archives, Map<String, String> problems) { }
     private static final SourceIndex SOURCES = discover();
     private static final ThreadLocal<MetaPackArchive> CANDIDATE = new ThreadLocal<>();
@@ -46,18 +45,18 @@ public final class MetaPackResources {
                         result.put(archive.id(), archive);
                     } catch (IOException e) {
                         problems.put(file.toString(), e.getMessage());
-                        LOG.warn("Cannot load meta-pack {}: {}", file, e.getMessage());
+                        log.warn("Cannot load meta-pack {}: {}", file, e.getMessage());
                     }
                 }
             } catch (IOException e) {
                 problems.put(directory.toString(), e.getMessage());
-                LOG.warn("Cannot read meta-pack directory {}", directory, e);
+                log.warn("Cannot read meta-pack directory {}", directory, e);
             }
         }
         return new SourceIndex(Map.copyOf(result), Map.copyOf(problems));
     }
 
-    static boolean isBundled(String id) {
+    public static boolean isBundled(String id) {
         return bundled().getResource("studio/metapack/" + id + "/metapack.json") != null;
     }
 

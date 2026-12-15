@@ -1,11 +1,21 @@
 package org.ikasan.studio.ui.component.canvas;
 
 import org.ikasan.studio.intellij.documentation.ComponentDocumentationViewer;
+import com.intellij.openapi.actionSystem.ActionGroup;
+import com.intellij.openapi.actionSystem.ActionManager;
+import com.intellij.openapi.actionSystem.ActionPopupMenu;
+import com.intellij.openapi.actionSystem.ActionUpdateThread;
+import com.intellij.openapi.actionSystem.AnAction;
+import com.intellij.openapi.actionSystem.AnActionEvent;
+import com.intellij.openapi.actionSystem.DefaultActionGroup;
 import com.intellij.openapi.diagnostic.Logger;
+import com.intellij.openapi.project.DumbAwareAction;
+import com.intellij.openapi.project.DumbAwareToggleAction;
 import com.intellij.openapi.project.Project;
 import org.ikasan.studio.core.StudioBuildException;
 import org.ikasan.studio.core.metapack.ComponentLibrary;
 import com.intellij.openapi.ui.Messages;
+import java.awt.Component;
 import java.awt.event.MouseEvent;
 import java.util.List;
 import javax.swing.*;
@@ -34,6 +44,7 @@ import org.ikasan.studio.ui.actions.*;
 import org.ikasan.studio.ui.actions.ReplaceReferencesAction;
 import org.ikasan.studio.ui.viewmodel.AbstractViewHandlerIntellij;
 import org.ikasan.studio.ui.viewmodel.IkasanFlowRouteViewHandler;
+import org.jetbrains.annotations.NotNull;
 
 public class DesignCanvasContextMenu {
     public static final Logger LOG = Logger.getInstance("DesignCanvasContextMenu");
@@ -44,9 +55,47 @@ public class DesignCanvasContextMenu {
 
     public static void showPopupAndNavigateMenu(Project project, DesignerCanvas designerCanvas, MouseEvent mouseEvent, BasicElement ikasanBasicElement) {
         JPopupMenu menu = createCanvasMenu(project, mouseEvent, ikasanBasicElement);
-        if (menu.getComponentCount() > 0) {
-            menu.show(designerCanvas, mouseEvent.getX(), mouseEvent.getY());
+        ActionPopupMenu popup = ActionManager.getInstance().createActionPopupMenu(
+                "IkasanStudio.CanvasContextMenu", canvasActions(menu));
+        popup.setTargetComponent(designerCanvas);
+        popup.getComponent().show(designerCanvas, mouseEvent.getX(), mouseEvent.getY());
+    }
+
+    static DefaultActionGroup canvasActions(JPopupMenu menu) {
+        DefaultActionGroup actions = new DefaultActionGroup();
+        for (Component component : menu.getComponents()) {
+            if (component instanceof JSeparator) actions.addSeparator();
+            else if (component instanceof JMenuItem item) actions.add(canvasAction(item));
         }
+        if (ActionManager.getInstance().getAction("IkasanStudio.Tools") instanceof ActionGroup tools) {
+            DefaultActionGroup submenu = new DefaultActionGroup(StudioBundle.message("menu.IkasanStudioTools"), true);
+            submenu.getTemplatePresentation().setIcon(tools.getTemplatePresentation().getIcon());
+            submenu.addAll(tools);
+            actions.addSeparator();
+            actions.add(submenu);
+        }
+        return actions;
+    }
+
+    private static AnAction canvasAction(JMenuItem item) {
+        if (item instanceof JCheckBoxMenuItem checkbox) {
+            return new DumbAwareToggleAction(item.getText(), item.getToolTipText(), item.getIcon()) {
+                @Override public @NotNull ActionUpdateThread getActionUpdateThread() { return ActionUpdateThread.EDT; }
+                @Override public boolean isSelected(@NotNull AnActionEvent event) { return checkbox.isSelected(); }
+                @Override public void setSelected(@NotNull AnActionEvent event, boolean selected) { checkbox.doClick(0); }
+                @Override public void update(@NotNull AnActionEvent event) {
+                    super.update(event);
+                    event.getPresentation().setEnabled(checkbox.isEnabled());
+                }
+            };
+        }
+        return new DumbAwareAction(item.getText(), item.getToolTipText(), item.getIcon()) {
+            @Override public @NotNull ActionUpdateThread getActionUpdateThread() { return ActionUpdateThread.EDT; }
+            @Override public void update(@NotNull AnActionEvent event) {
+                event.getPresentation().setEnabled(item.isEnabled());
+            }
+            @Override public void actionPerformed(@NotNull AnActionEvent event) { item.doClick(0); }
+        };
     }
 
     static JPopupMenu createCanvasMenu(Project project, MouseEvent mouseEvent, BasicElement ikasanBasicElement) {

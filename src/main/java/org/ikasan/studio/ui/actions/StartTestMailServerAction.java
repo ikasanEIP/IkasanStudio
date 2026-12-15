@@ -37,6 +37,7 @@ import org.ikasan.studio.intellij.runtime.TestMailServerSessionService;
 import org.ikasan.studio.ui.StudioBundle;
 import org.ikasan.studio.ui.StudioUIUtils;
 import org.ikasan.studio.ui.UiContext;
+import org.jetbrains.plugins.terminal.TerminalProjectOptionsProvider;
 import org.jetbrains.plugins.terminal.TerminalToolWindowFactory;
 import org.jetbrains.plugins.terminal.TerminalToolWindowManager;
 
@@ -290,14 +291,8 @@ public class StartTestMailServerAction implements ActionListener {
                 LOG.warn("STUDIO: WARN: Could not create or find terminal widget for the test mail server");
                 return;
             }
-            String quotedBinaryPath = "\"" + binary.toAbsolutePath() + "\"";
-            String uiAddress = TestMailServerSupport.UI_HOST + ":" + TestMailServerSupport.UI_PORT;
-            // -api-bind-addr set explicitly alongside -ui-bind-addr (both to the same address) even though
-            // MailHog defaults it to the same port anyway - matches the exact invocation this feature was
-            // validated against manually before being wired into the plugin, so there's no ambiguity if that
-            // default ever changes.
-            String command = quotedBinaryPath + " " + TestMailServerSupport.smtpBindAddrArgument(smtpHost + ":" + smtpPort)
-                    + " -api-bind-addr " + uiAddress + " -ui-bind-addr " + uiAddress;
+            String shellPath = TerminalProjectOptionsProvider.getInstance(project).getShellPath();
+            String command = TestMailServerSupport.launchCommand(binary.toAbsolutePath().toString(), shellPath, smtpHost, smtpPort);
             terminalWidget.sendCommandToExecute(command);
             Arrays.stream(contentManager.getContents())
                     .filter(content -> TerminalToolWindowManager.findWidgetByContent(content) == terminalWidget)

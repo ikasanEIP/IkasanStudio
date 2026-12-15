@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.time.Duration;
+import java.util.regex.Pattern;
 
 /**
  * Shared constants/probing between {@link StartTestMailServerAction}, {@link StopTestMailServerAction} and
@@ -26,8 +27,8 @@ public final class TestMailServerSupport {
     // Only ever used off-EDT (inside a Task.Backgroundable in both callers, or the session service's own
     // pooled-thread poll).
     private static final Duration PROBE_TIMEOUT = Duration.ofMillis(300);
-    // MailHog CLI flag used to construct the owned terminal command.
-    private static final String SMTP_BIND_ADDR_FLAG = "-smtp-bind-addr";
+    private static final Pattern POWERSHELL = shellExecutable("(?:powershell|pwsh)");
+    private static final Pattern COMMAND_PROMPT = shellExecutable("cmd");
 
     private TestMailServerSupport() {}
 
@@ -43,9 +44,34 @@ public final class TestMailServerSupport {
         }
     }
 
-    /** The exact launch-command argument StartTestMailServerAction uses to bind the SMTP listener. */
-    public static String smtpBindAddrArgument(String smtpAddress) {
-        return SMTP_BIND_ADDR_FLAG + " " + smtpAddress;
+    static String launchCommand(String binary, String shellPath, String smtpHost, int smtpPort) {
+        String smtpAddress = smtpHost + ":" + smtpPort;
+        String uiAddress = UI_HOST + ":" + UI_PORT;
+        String shell = shellPath.strip();
+        if (POWERSHELL.matcher(shell).find()) {
+            return "& " + quotePowerShell(binary) + " -smtp-bind-addr " + quotePowerShell(smtpAddress)
+                    + " -api-bind-addr '" + uiAddress + "' -ui-bind-addr '" + uiAddress + "'";
+        }
+        if (COMMAND_PROMPT.matcher(shell).find()) {
+            return "\"" + binary + "\" -smtp-bind-addr \"" + smtpAddress
+                    + "\" -api-bind-addr " + uiAddress + " -ui-bind-addr " + uiAddress;
+        }
+        return quoteUnix(binary) + " -smtp-bind-addr " + quoteUnix(smtpAddress)
+                + " -api-bind-addr " + uiAddress + " -ui-bind-addr " + uiAddress;
+    }
+
+    private static Pattern shellExecutable(String executablePattern) {
+        // The setting may include a quoted path, a bare executable name, and shell arguments.
+        return Pattern.compile("^\"?(?:[^\"\\r\\n]*[/\\\\])?" + executablePattern + "(?:\\.exe)?\"?(?=\\s|$)",
+                Pattern.CASE_INSENSITIVE);
+    }
+
+    private static String quotePowerShell(String value) {
+        return "'" + value.replace("'", "''") + "'";
+    }
+
+    private static String quoteUnix(String value) {
+        return "'" + value.replace("'", "'\\''") + "'";
     }
 
 }
