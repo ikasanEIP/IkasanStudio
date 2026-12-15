@@ -142,6 +142,7 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
     });
     private Path analysedSource;
     private final AtomicLong reviewSequence = new AtomicLong();
+    private boolean springReviewPending;
     private final ExecutorService reviewWorker = AppExecutorUtil
             .createBoundedApplicationPoolExecutor("Ikasan source review", 1);
     private final Set<String> selectedFiles = new LinkedHashSet<>(), selectedDependencies = new LinkedHashSet<>();
@@ -345,6 +346,8 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
 
     private void clearAnalysis() {
         reviewSequence.incrementAndGet();
+        springReviewPending = false;
+        setOKButtonText(StudioBundle.message("sourceImport.apply"));
         analysis = null; analysedSource = null; selectedFiles.clear(); selectedDependencies.clear();
         copyAllNewButton.setEnabled(false);
         registrationCandidate = null; approvedRegistration = null; registrationPanel.setVisible(false); StudioUIUtils.setAttentionPulse(registrationButton, false);
@@ -399,10 +402,16 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
         for (InlineFactoryCall call : reviewed.inlineFactoryCalls()) {
             if (call.explicitlyImported() || call.factoryType() == null || call.arguments().size() != 2
                     || call.arguments().stream().anyMatch(Objects::isNull)) continue;
-            VirtualFile generatedFlow = StudioProjectFiles.getVirtualFile(project, call.bean().generatedFile());
-            if (generatedFlow != null && StudioPsiUtils.isResolvedSpringFactory(project, generatedFlow,
-                    call.factoryClass(), call.factoryType().endsWith("<java.lang.String>"), call.bean().type())) {
-                resolved.add(call.bean());
+            try {
+                VirtualFile generatedFlow = StudioProjectFiles.getVirtualFile(project, call.bean().generatedFile());
+                if (generatedFlow != null && StudioPsiUtils.isResolvedSpringFactory(project, generatedFlow,
+                        call.factoryClass(), call.factoryType().endsWith("<java.lang.String>"), call.bean().type())) {
+                    resolved.add(call.bean());
+                }
+            } catch (ProcessCanceledException cancelled) {
+                throw cancelled;
+            } catch (RuntimeException failure) {
+                Logger.getInstance(ImportSourceModuleDialog.class).warn("Could not verify dependency factory " + call.factoryClass(), failure);
             }
         }
         return reviewed.withResolvedLibraryFactories(resolved);
@@ -423,6 +432,8 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
         stagedSummary.setText(StudioBundle.message("sourceImport.stagedSummary", stagedJava.size()));
         long sequence = reviewSequence.incrementAndGet();
         Analysis reviewed = analysis;
+        springReviewPending = !reviewed.beans().isEmpty();
+        if (springReviewPending) setOKButtonText(StudioBundle.message("sourceImport.registration.checking"));
         Set<String> files = Set.copyOf(selectedFiles); Set<String> dependencies = Set.copyOf(selectedDependencies);
         Map<String,String> merges = Map.copyOf(stagedJava);
         CompletableFuture.supplyAsync(() -> {
@@ -435,6 +446,8 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
                 }, reviewWorker)
                 .whenComplete((actions, failure) -> ApplicationManager.getApplication().invokeLater(() -> {
                     if (isDisposed() || project.isDisposed() || analysis != reviewed || sequence != reviewSequence.get()) return;
+                    springReviewPending = false;
+                    setOKButtonText(StudioBundle.message("sourceImport.apply"));
                     if (failure != null) {
                         registrationCandidate = null; approvedRegistration = null; registrationPanel.setVisible(false); StudioUIUtils.setAttentionPulse(registrationButton, false);
                         resetBuilderSettings();
@@ -730,6 +743,7 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
     @Override protected void doOKAction() {
         if (table.isEditing()) table.getCellEditor().stopCellEditing();
         if (supportTable.isEditing()) supportTable.getCellEditor().stopCellEditing();
+        if (springReviewPending) return;
         ValidationInfo validation = doValidate(); if (validation != null) { error(validation.message); return; }
         UiContext context = project.getService(UiContext.class);
         if (!context.tryBeginMigration()) { error(StudioBundle.message("message.WaitForTheCurrentGenerationOrMigrationToFinish")); return; }

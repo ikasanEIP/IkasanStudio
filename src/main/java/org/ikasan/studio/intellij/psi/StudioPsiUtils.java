@@ -8,6 +8,7 @@ import com.intellij.openapi.application.ModalityState;
 import com.intellij.openapi.application.ReadAction;
 import com.intellij.openapi.module.Module;
 import com.intellij.openapi.module.ModuleUtilCore;
+import com.intellij.openapi.project.DumbService;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.roots.ProjectFileIndex;
 import com.intellij.openapi.vfs.VirtualFile;
@@ -45,7 +46,7 @@ public final class StudioPsiUtils {
     public static boolean isResolvedSpringFactory(Project project, VirtualFile generatedFlow,
                                                   String factoryClass, boolean stringParameter, String beanClass) {
         return ReadAction.nonBlocking(() -> {
-            if (!generatedFlow.isValid()) return false;
+            if (DumbService.isDumb(project) || !generatedFlow.isValid()) return false;
             Module module = ModuleUtilCore.findModuleForFile(generatedFlow, project);
             if (module == null) return false;
             GlobalSearchScope scope = GlobalSearchScope.moduleRuntimeScope(module, false);
@@ -78,7 +79,7 @@ public final class StudioPsiUtils {
                         && InheritanceUtil.isInheritorOrSelf(classType.resolve(), bean, true)) return true;
             }
             return false;
-        }).inSmartMode(project).executeSynchronously();
+        }).executeSynchronously();
     }
 
     private static boolean unconditionalSpringComponent(PsiClass factory) {

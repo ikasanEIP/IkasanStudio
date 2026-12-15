@@ -9,6 +9,7 @@ import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.WriteAction;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.project.DumbService;
 import com.intellij.openapi.roots.ModuleRootModificationUtil;
 import com.intellij.openapi.ui.DialogWrapper;
 import com.intellij.openapi.util.io.FileUtil;
@@ -124,8 +125,10 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
         ModuleRootModificationUtil.addModuleLibrary(getModule(), "compiled fixture", List.of(output.toUri().toString()), List.of());
         VirtualFile flow = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(flowPath);
         assertNotNull(flow);
-        Future<Boolean> resolved = ApplicationManager.getApplication().executeOnPooledThread(() ->
-                StudioPsiUtils.isResolvedSpringFactory(getProject(), flow, "fixture.Factory", true, "fixture.Router"));
+        Future<Boolean> resolved = ApplicationManager.getApplication().executeOnPooledThread(() -> {
+            DumbService.getInstance(getProject()).waitForSmartMode();
+            return StudioPsiUtils.isResolvedSpringFactory(getProject(), flow, "fixture.Factory", true, "fixture.Router");
+        });
         assertTrue(PlatformTestUtil.waitForFuture(resolved));
     }
 
@@ -645,7 +648,11 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
             assertFalse(panel.isVisible());
             ((Set<String>) field(dialog, "selectedFiles")).add(source);
             Method refresh = dialog.getClass().getDeclaredMethod("refreshReview"); refresh.setAccessible(true); refresh.invoke(dialog);
+            assertEquals(Boolean.TRUE, field(dialog, "springReviewPending"));
+            dialog.doOKAction();
+            assertFalse(dialog.isDisposed());
             PlatformTestUtil.waitWithEventsDispatching("Spring registration was not offered", panel::isVisible, 10);
+            assertEquals(Boolean.FALSE, field(dialog, "springReviewPending"));
             SpringRegistration candidate = (SourceModuleImport.SpringRegistration) field(dialog, "registrationCandidate");
             JButton reviewButton = (JButton) field(dialog, "registrationButton");
             assertNotNull(reviewButton.getClientProperty("ikasan.studio.attentionPulseTimer"));
