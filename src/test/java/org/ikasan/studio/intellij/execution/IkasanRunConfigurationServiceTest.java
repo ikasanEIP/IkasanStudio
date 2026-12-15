@@ -5,6 +5,8 @@ import com.intellij.execution.configurations.JavaRunConfigurationModule;
 import com.intellij.openapi.module.Module;
 import com.intellij.util.execution.ParametersListUtil;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService.ConfigurationSet;
@@ -14,6 +16,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class IkasanRunConfigurationServiceTest {
+
+    @Test
+    void warnsOnlyForConfirmedMissingLiteralKeyPaths(@TempDir Path directory) throws Exception {
+        Path key = Files.createFile(directory.resolve("existing-key"));
+
+        assertThat(IkasanRunConfigurationService.missingKey(directory.resolve("missing-key").toString(),
+                directory.toString())).isTrue();
+        assertThat(IkasanRunConfigurationService.missingKey(key.toString(), directory.toString())).isFalse();
+        assertThat(IkasanRunConfigurationService.missingKey("${sftp.private-key}", directory.toString())).isFalse();
+        assertThat(IkasanRunConfigurationService.missingKey("relative-key", directory.toString())).isFalse();
+    }
 
     @Test
     void environmentLaunchArgumentsRoundTripWithSpacesAndKeepDebugProfile() {

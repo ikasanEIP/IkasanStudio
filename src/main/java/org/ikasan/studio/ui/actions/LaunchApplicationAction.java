@@ -66,6 +66,7 @@ public class LaunchApplicationAction implements ActionListener {
       project.getService(IkasanRunConfigurationService.class).selectAndRun(applicationRelativePath, debug, outcome -> {
          switch (outcome) {
             case LAUNCHED -> DesignerCanvas.markModuleLaunched(project);
+            case CANCELLED -> { }
             case APPLICATION_FILE_NOT_FOUND -> StudioUIUtils.displayIdeaWarnMessage(project,
                     StudioBundle.message("message.ApplicationJavaIsNotAvailableYetRegenerateTheModule"));
             case COULD_NOT_CREATE_RUN_CONFIGURATION -> StudioUIUtils.displayIdeaWarnMessage(project,

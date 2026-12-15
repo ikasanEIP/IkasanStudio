@@ -12,10 +12,12 @@ import com.intellij.execution.executors.DefaultDebugExecutor;
 import com.intellij.execution.executors.DefaultRunExecutor;
 import com.intellij.execution.runners.ExecutionEnvironmentBuilder;
 import com.intellij.openapi.Disposable;
+import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.ModalityState;
 import com.intellij.openapi.application.ReadAction;
 import com.intellij.openapi.components.Service;
 import com.intellij.openapi.diagnostic.Logger;
+import com.intellij.openapi.ui.Messages;
 import com.intellij.openapi.module.Module;
 import com.intellij.openapi.module.ModuleUtilCore;
 import com.intellij.openapi.project.Project;
@@ -23,6 +25,8 @@ import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.util.concurrency.AppExecutorUtil;
 import com.intellij.util.execution.ParametersListUtil;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -34,7 +38,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import org.ikasan.studio.core.configuration.EnvironmentProperties;
+import org.ikasan.studio.core.model.analysis.HarnessOverrides.Target;
+import org.ikasan.studio.intellij.configuration.HarnessOverridesDialog;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
+import org.ikasan.studio.ui.StudioBundle;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -60,7 +67,7 @@ public final class IkasanRunConfigurationService implements Disposable {
 
     /** Outcome of {@link #selectAndRun(String, boolean, Consumer)}, distinguishing why a launch didn't happen. */
     public enum LaunchOutcome {
-        LAUNCHED, APPLICATION_FILE_NOT_FOUND, COULD_NOT_CREATE_RUN_CONFIGURATION
+        LAUNCHED, APPLICATION_FILE_NOT_FOUND, COULD_NOT_CREATE_RUN_CONFIGURATION, CANCELLED
     }
 
     /**
@@ -82,8 +89,7 @@ public final class IkasanRunConfigurationService implements Disposable {
         Executor executor = debug
                 ? DefaultDebugExecutor.getDebugExecutorInstance()
                 : DefaultRunExecutor.getRunExecutorInstance();
-        selectAndRun(applicationFile, executor, launched ->
-                completion.accept(launched ? LaunchOutcome.LAUNCHED : LaunchOutcome.COULD_NOT_CREATE_RUN_CONFIGURATION));
+        prepareAndRun(applicationFile, executor, completion);
     }
 
     /**
@@ -91,6 +97,10 @@ public final class IkasanRunConfigurationService implements Disposable {
      * configuration on the EDT as required by the execution APIs.
      */
     public void selectAndRun(VirtualFile applicationFile, Executor executor, Consumer<Boolean> completion) {
+        prepareAndRun(applicationFile, executor, outcome -> completion.accept(outcome == LaunchOutcome.LAUNCHED));
+    }
+
+    private void prepareAndRun(VirtualFile applicationFile, Executor executor, Consumer<LaunchOutcome> completion) {
         if (project.isDisposed()) return;
         ReadAction.nonBlocking(() -> ModuleUtilCore.findModuleForFile(applicationFile, project))
                 .inSmartMode(project)
@@ -99,15 +109,15 @@ public final class IkasanRunConfigurationService implements Disposable {
                     if (project.isDisposed()) return;
                     if (module == null) {
                         LOG.warn("STUDIO: No IntelliJ module contains " + applicationFile.getPath());
-                        completion.accept(false);
+                        completion.accept(LaunchOutcome.COULD_NOT_CREATE_RUN_CONFIGURATION);
                         return;
                     }
-                    completion.accept(selectAndRunOnEdt(module, executor));
+                    selectAndRunOnEdt(module, executor, completion);
                 })
                 .submit(AppExecutorUtil.getAppExecutorService());
     }
 
-    private boolean selectAndRunOnEdt(Module module, Executor executor) {
+    private void selectAndRunOnEdt(Module module, Executor executor, Consumer<LaunchOutcome> completion) {
         boolean debug = DefaultDebugExecutor.EXECUTOR_ID.equals(executor.getId());
         RunnerAndConfigurationSettings selected = RunManager.getInstance(project).getSelectedConfiguration();
         ApplicationConfiguration previous = selected != null
@@ -124,14 +134,73 @@ public final class IkasanRunConfigurationService implements Disposable {
                 : environment == null ? findOrCreateConfiguration(module, debug, harnessSelection)
                 : findOrCreateEnvironmentConfiguration(module, debug, environment, harnessSelection);
         RunManager.getInstance(project).setSelectedConfiguration(settings);
+        HarnessOverrideService overrides = project.getService(HarnessOverrideService.class);
+        List<Target> targets = overrides.targets();
+        if (!harnessSelection.isEmpty() || targets.isEmpty()) {
+            execute(settings, executor, completion);
+            return;
+        }
+        List<SftpKey> keys = targets.stream().filter(target -> "SFTP".equals(target.kind()))
+                .map(target -> new SftpKey(target.label(), target.element().getPropertyValueAsString("privateKeyFilename")))
+                .toList();
+        String applicationRoot = StudioProjectFiles.getApplicationBasePath(project);
+        ModalityState modality = ModalityState.defaultModalityState();
+        AppExecutorUtil.getAppExecutorService().execute(() -> {
+            List<String> missing = keys.stream().filter(key -> missingKey(key.path(), applicationRoot))
+                    .map(SftpKey::label).toList();
+            ApplicationManager.getApplication().invokeLater(() -> {
+                if (RunManager.getInstance(project).getSelectedConfiguration() != settings
+                        || !overrides.nextSelection().isEmpty()) {
+                    completion.accept(LaunchOutcome.CANCELLED);
+                    return;
+                }
+                String message = StudioBundle.message("harnessOverrides.launchPrompt");
+                if (!missing.isEmpty()) {
+                    message += "\n\n" + StudioBundle.message("harnessOverrides.launchMissingKeys",
+                            String.join(", ", missing));
+                }
+                int choice = Messages.showDialog(project, message, StudioBundle.message("harnessOverrides.title"),
+                        new String[]{StudioBundle.message("harnessOverrides.launchOpen"),
+                                StudioBundle.message("harnessOverrides.launchContinue")}, 0, Messages.getWarningIcon());
+                if (choice == 1) {
+                    execute(settings, executor, completion);
+                    return;
+                }
+                if (choice == 0) {
+                    HarnessOverridesDialog.show(project);
+                }
+                completion.accept(LaunchOutcome.CANCELLED);
+            }, modality, ignored -> project.isDisposed());
+        });
+    }
+
+    private record SftpKey(String label, String path) {}
+
+    static boolean missingKey(String value, String applicationRoot) {
+        if (value == null || value.isBlank() || value.contains("${") || value.startsWith("~")) return false;
         try {
+            Path path = Path.of(value);
+            if (!path.isAbsolute()) {
+                if (applicationRoot == null || !value.startsWith("/")) return false;
+                // On Windows a saved Unix path starts at the root of the application's drive.
+                path = Path.of(applicationRoot).resolve(path);
+            }
+            return Files.notExists(path);
+        } catch (InvalidPathException | SecurityException ignored) {
+            return false;
+        }
+    }
+
+    private void execute(RunnerAndConfigurationSettings settings, Executor executor, Consumer<LaunchOutcome> completion) {
+        try {
+            boolean debug = DefaultDebugExecutor.EXECUTOR_ID.equals(executor.getId());
             if (!project.getService(IkasanDebugSessionService.class).restartIfRunning(debug, settings)) {
                 ExecutionEnvironmentBuilder.create(executor, settings).buildAndExecute();
             }
-            return true;
+            completion.accept(LaunchOutcome.LAUNCHED);
         } catch (ExecutionException e) {
             LOG.warn("STUDIO: Could not execute run configuration " + settings.getName(), e);
-            return false;
+            completion.accept(LaunchOutcome.COULD_NOT_CREATE_RUN_CONFIGURATION);
         }
     }
 
