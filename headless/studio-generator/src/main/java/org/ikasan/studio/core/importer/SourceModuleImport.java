@@ -17,11 +17,14 @@ import com.github.javaparser.ast.body.VariableDeclarator;
 import com.github.javaparser.ast.expr.AnnotationExpr;
 import com.github.javaparser.ast.expr.ArrayInitializerExpr;
 import com.github.javaparser.ast.expr.AssignExpr;
+import com.github.javaparser.ast.expr.BinaryExpr;
 import com.github.javaparser.ast.expr.ClassExpr;
+import com.github.javaparser.ast.expr.EnclosedExpr;
 import com.github.javaparser.ast.expr.Expression;
 import com.github.javaparser.ast.expr.MemberValuePair;
 import com.github.javaparser.ast.expr.MethodCallExpr;
 import com.github.javaparser.ast.expr.NameExpr;
+import com.github.javaparser.ast.expr.ObjectCreationExpr;
 import com.github.javaparser.ast.expr.SimpleName;
 import com.github.javaparser.ast.expr.SingleMemberAnnotationExpr;
 import com.github.javaparser.ast.expr.StringLiteralExpr;
@@ -71,6 +74,8 @@ public final class SourceModuleImport {
     private static final int LIMIT = 10_000;
     private static final long MAX_BYTES = 2 * 1024 * 1024;
     private static final String UNSCANNED_PROVIDER = "Copied Spring provider is outside destination component scanning: ";
+    private static final Set<String> SPRING_COMPONENTS = Set.of(
+            "Component", "Configuration", "Service", "Repository", "Controller", "RestController");
 
     public record FileChoice(String source, String destination, String bytes, String previous,
                              boolean recommended, boolean wiring, String reason, boolean identicalToDestination, String originalBytes) {
@@ -117,14 +122,25 @@ public final class SourceModuleImport {
                            List<BeanRequirement> beans, List<PropertyFile> properties,
                            List<DependencyChoice> dependencies, List<String> notes, String originalPom, Map<String, String> generatedInputs,
                            List<ManagedFile> managedFiles, Map<String, String> supportInputs, SourceCheckoutIdentity.Check identity,
-                           List<InlineFactoryCall> inlineFactoryCalls, Map<BeanRequirement, String> resolvedLibraryFactories,
+                           InlineWiring inlineWiring, Map<BeanRequirement, String> resolvedLibraryFactories,
                            Map<BeanRequirement, String> libraryProblems) {
         public Analysis(Path sourceRoot, Path destinationRoot, List<FileChoice> files,
                         List<BeanRequirement> beans, List<PropertyFile> properties, List<DependencyChoice> dependencies,
                         List<String> notes, String originalPom, Map<String, String> generatedInputs,
                         List<ManagedFile> managedFiles, Map<String, String> supportInputs, SourceCheckoutIdentity.Check identity) {
             this(sourceRoot, destinationRoot, files, beans, properties, dependencies, notes, originalPom,
-                    generatedInputs, managedFiles, supportInputs, identity, List.of(), Map.of(), Map.of());
+                    generatedInputs, managedFiles, supportInputs, identity, new InlineWiring(List.of(), List.of()), Map.of(), Map.of());
+        }
+
+        public List<InlineFactoryCall> inlineFactoryCalls() {
+            return inlineWiring.factories();
+        }
+
+        /** Only a source file present in the saved, reviewed destination may stand in for a library factory. */
+        public Path copiedFactorySource(InlineFactoryCall call) {
+            String path = "user/src/main/java/" + call.factoryClass().replace('.', '/') + ".java";
+            return files.stream().anyMatch(file -> file.previous() != null && file.destination().equals(path))
+                    ? destinationRoot.resolve(path) : null;
         }
 
         public Analysis withResolvedLibraryFactories(Map<BeanRequirement, String> resolved) {
@@ -133,14 +149,15 @@ public final class SourceModuleImport {
 
         public Analysis withLibraryReview(Map<BeanRequirement, String> resolved, Map<BeanRequirement, String> problems) {
             return new Analysis(sourceRoot, destinationRoot, files, beans, properties, dependencies, notes, originalPom,
-                    generatedInputs, managedFiles, supportInputs, identity, inlineFactoryCalls, Map.copyOf(resolved), Map.copyOf(problems));
+                    generatedInputs, managedFiles, supportInputs, identity, inlineWiring, Map.copyOf(resolved), Map.copyOf(problems));
         }
 
         /** The source transfer never relies on the pre-import IDE classpath. */
         public Analysis forSourceTransfer() {
-            if (inlineFactoryCalls.isEmpty()) return this;
+            if (inlineFactoryCalls().isEmpty()) return this;
             return new Analysis(sourceRoot, destinationRoot, files, beans, properties, dependencies, notes, originalPom,
-                    generatedInputs, managedFiles, supportInputs, identity, List.of(), Map.of(), Map.of());
+                    generatedInputs, managedFiles, supportInputs, identity,
+                    new InlineWiring(List.of(), inlineWiring.constructions()), Map.of(), Map.of());
         }
 
         public PropertyFile suggestedProperties() {
@@ -251,19 +268,7 @@ public final class SourceModuleImport {
         List<ManagedFile> managed = new ArrayList<>();
         Map<String, String> supportInputs = new TreeMap<>();
         supportInputs.put(SUPPORT_CUSTOMISATIONS, Objects.toString(existing(safe(destination, SUPPORT_CUSTOMISATIONS)), ""));
-        // An adapter using an auto-configured factory has @Bean methods but no @Import.
-        Path destinationSources = safe(destination, "user/src/main/java");
-        for (Path file : Files.isDirectory(destinationSources, LinkOption.NOFOLLOW_LINKS)
-                ? inventory(destinationSources, null, checkCancelled) : List.<Path>of()) {
-            checkCancelled.run();
-            if (!file.toString().endsWith(".java")) continue;
-            byte[] content = read(file);
-            ParseResult<CompilationUnit> parsed = parser.parse(new String(content, StandardCharsets.UTF_8));
-            if (parsed.isSuccessful() && parsed.getResult().isPresent()
-                    && parsed.getResult().get().findAll(AnnotationExpr.class).stream().anyMatch(annotation ->
-                            Set.of("Import", "Bean").contains(annotation.getName().getIdentifier())))
-                supportInputs.put(relative(destination, file), encode(content));
-        }
+        supportInputs.putAll(destinationWiring(destination, parser, checkCancelled));
         Map<String, String> expectedSupport = expectedSupport(destination, units, supportInputs, notes);
         for (Iterator<JavaSource> iterator = units.iterator(); iterator.hasNext();) {
             JavaSource java = iterator.next();
@@ -421,7 +426,26 @@ public final class SourceModuleImport {
         return new Analysis(source, destination, List.copyOf(choices), List.copyOf(beans), List.copyOf(properties),
                 dependencies, List.copyOf(notes), originalPom, Map.copyOf(generatedInputs), List.copyOf(managed), Map.copyOf(supportInputs),
                 new SourceCheckoutIdentity.Check(inspection, candidate, recommended.stream().map(java -> java.pkg() + "." + java.path().getFileName().toString().replace(".java", "")).sorted().toList()),
-                inlineFactoryCalls(units, classes.keySet(), beans, checkCancelled), Map.of(), Map.of());
+                inlineWiring(units, classes.keySet(), beans, providers, checkCancelled), Map.of(), Map.of());
+    }
+
+    /** Include developer registrations even when no corresponding file exists in the checkout. */
+    private static Map<String, String> destinationWiring(Path destination, JavaParser parser, Runnable checkCancelled) throws IOException {
+        Path sources = safe(destination, "user/src/main/java");
+        if (!Files.isDirectory(sources, LinkOption.NOFOLLOW_LINKS)) return Map.of();
+        Map<String, String> inputs = new TreeMap<>();
+        for (Path file : inventory(sources, null, checkCancelled)) {
+            checkCancelled.run();
+            if (!file.toString().endsWith(".java")) continue;
+            byte[] content = read(file);
+            ParseResult<CompilationUnit> parsed = parser.parse(new String(content, StandardCharsets.UTF_8));
+            if (parsed.isSuccessful() && parsed.getResult().isPresent()
+                    && parsed.getResult().get().findAll(AnnotationExpr.class).stream()
+                            .map(annotation -> annotation.getName().getIdentifier())
+                            .anyMatch(name -> SPRING_COMPONENTS.contains(name) || name.equals("Bean") || name.equals("Import")))
+                inputs.put(relative(destination, file), encode(content));
+        }
+        return inputs;
     }
 
     /** Keep the reflected binary name without duplicating its enclosing Spring configuration. */
@@ -715,11 +739,18 @@ public final class SourceModuleImport {
     public record InlineFactoryCall(BeanRequirement bean, String location, String factoryClass, String factoryType,
                                     List<String> arguments, boolean explicitlyImported, Map<String, String> sourceInputs) { }
 
+    public record InlineConstruction(BeanRequirement bean, String source, int line, String originalBytes, String problem) {
+        String location() { return source + ":" + line; }
+    }
+
+    /** Local constructors can be reviewed before any external factory is on the classpath. */
+    public record InlineWiring(List<InlineFactoryCall> factories, List<InlineConstruction> constructions) { }
+
     private static final Set<String> FLOW_COMPONENT_METHODS = Set.of(
             "consumer", "producer", "converter", "filter", "translator", "singleRecipientRouter", "multiRecipientRouter");
 
-    private static List<InlineFactoryCall> inlineFactoryCalls(List<JavaSource> units, Set<String> knownTypes,
-                                                           List<BeanRequirement> beans, Runnable checkCancelled) {
+    private static InlineWiring inlineWiring(List<JavaSource> units, Set<String> knownTypes, List<BeanRequirement> beans,
+                                             List<GeneratedProvider> generated, Runnable checkCancelled) {
         Map<String, List<BeanRequirement>> byFlowAndComponent = beans.stream().filter(bean -> !bean.generatedProvider())
                 .collect(Collectors.groupingBy(bean -> Path.of(bean.generatedFile()).getFileName() + ":" + bean.name()));
         Map<String, JavaSource> explicitImports = new HashMap<>();
@@ -740,6 +771,8 @@ public final class SourceModuleImport {
             }
         }
         List<InlineFactoryCall> result = new ArrayList<>();
+        List<InlineConstruction> constructions = new ArrayList<>();
+        Map<BeanRequirement, Integer> sites = new HashMap<>();
         for (JavaSource source : units) {
             checkCancelled.run();
             for (TypeDeclaration<?> owner : source.unit().getTypes()) {
@@ -747,9 +780,7 @@ public final class SourceModuleImport {
                     if (method.getAnnotations().stream().noneMatch(annotation -> annotation.getName().getIdentifier().equals("Bean"))) continue;
                     for (MethodCallExpr component : method.findAll(MethodCallExpr.class)) {
                         if (!FLOW_COMPONENT_METHODS.contains(component.getNameAsString()) || component.getArguments().size() != 2
-                                || !(component.getArgument(0) instanceof StringLiteralExpr name)
-                                || !(component.getArgument(1) instanceof MethodCallExpr create)
-                                || !create.getNameAsString().equals("create")) continue;
+                                || !(component.getArgument(0) instanceof StringLiteralExpr name)) continue;
                         List<MethodCallExpr> builders = component.getScope().stream()
                                 .flatMap(scope -> scope.findAll(MethodCallExpr.class).stream())
                                 .filter(call -> call.getNameAsString().equals("getFlowBuilder")).toList();
@@ -758,14 +789,42 @@ public final class SourceModuleImport {
                         String key = "ComponentFactory" + JavaSourceNames.toClassName(flow.asString()) + ".java:"
                                 + JavaSourceNames.toVariableName(name.asString());
                         List<BeanRequirement> matches = byFlowAndComponent.getOrDefault(key, List.of());
-                        if (matches.size() == 1) {
-                            result.add(inlineFactoryCall(source, owner, method, create, matches.get(0), knownTypes, explicitImports));
+                        if (matches.size() != 1) continue;
+                        BeanRequirement bean = matches.get(0);
+                        sites.merge(bean, 1, Integer::sum);
+                        Expression argument = component.getArgument(1);
+                        if (argument instanceof MethodCallExpr create && create.getNameAsString().equals("create")) {
+                            result.add(inlineFactoryCall(source, owner, method, create, bean, knownTypes, explicitImports));
+                        } else if (argument instanceof ObjectCreationExpr creation) {
+                            String problem = constructionProblem(source, owner, method, creation, bean, knownTypes, generated);
+                            constructions.add(new InlineConstruction(bean, source.relative(),
+                                    creation.getBegin().map(position -> position.line).orElse(1), source.bytes(), problem));
                         }
                     }
                 }
             }
         }
-        return List.copyOf(result);
+        // Retain ambiguity even when the transfer phase sets the library calls aside.
+        constructions.replaceAll(call -> sites.get(call.bean()) == 1 ? call : new InlineConstruction(call.bean(),
+                call.source(), call.line(), call.originalBytes(), "Multiple flow steps match this bean. Select the correct construction manually."));
+        return new InlineWiring(List.copyOf(result), List.copyOf(constructions));
+    }
+
+    private static String constructionProblem(JavaSource source, TypeDeclaration<?> owner, MethodDeclaration method,
+                                              ObjectCreationExpr creation, BeanRequirement bean, Set<String> knownTypes,
+                                              List<GeneratedProvider> generated) {
+        if (Stream.concat(owner.getAnnotations().stream(), method.getAnnotations().stream()).anyMatch(annotation ->
+                annotation.getName().getIdentifier().equals("Profile") || annotation.getName().getIdentifier().startsWith("Conditional")))
+            return "Check the original flow's profile or condition before registering this bean.";
+        if (!creation.getArguments().isEmpty() || creation.getAnonymousClassBody().isPresent()
+                || creation.getScope().isPresent() || creation.getTypeArguments().isPresent()
+                || creation.getType().getTypeArguments().isPresent())
+            return "Preserve the original constructor arguments or custom implementation in a user-owned @Bean.";
+        String type = resolve(creation.getType().getNameWithScope(), source.unit(), knownTypes);
+        if (!knownTypes.contains(type) || !type.equals(bean.type()))
+            return "Check that the constructed type " + type + " matches the required bean and has a unique local source file.";
+        if (conflictsWithBean(generated, bean)) return "Check the existing generated provider before registering this bean.";
+        return null;
     }
 
     private static boolean ordinaryConfiguration(TypeDeclaration<?> type) {
@@ -805,15 +864,32 @@ public final class SourceModuleImport {
     }
 
     private static String inlineStringArgument(Expression argument, TypeDeclaration<?> owner, MethodDeclaration method) {
-        if (argument instanceof StringLiteralExpr literal) return literal.asString();
-        if (!(argument instanceof NameExpr name) || shadows(method, name.getNameAsString())) return null;
-        return owner.getFields().stream().filter(field -> field.isStatic() && field.isFinal())
-                .flatMap(field -> field.getVariables().stream())
-                .filter(variable -> variable.getNameAsString().equals(name.getNameAsString())
-                        && Set.of("String", "java.lang.String").contains(variable.getType().asString()))
-                .map(variable -> variable.getInitializer().orElse(null))
-                .filter(StringLiteralExpr.class::isInstance).map(StringLiteralExpr.class::cast)
-                .map(StringLiteralExpr::asString).findFirst().orElse(null);
+        // Only expand literal strings and constants in the owning flow. Bound cyclic or repeated references.
+        Deque<Expression> pending = new ArrayDeque<>();
+        pending.push(argument);
+        StringBuilder value = new StringBuilder();
+        int budget = 128;
+        while (!pending.isEmpty()) {
+            if (--budget < 0) return null;
+            Expression part = pending.pop();
+            if (part instanceof StringLiteralExpr literal) {
+                value.append(literal.asString());
+                if (value.length() > 16_384) return null;
+            } else if (part instanceof EnclosedExpr enclosed) {
+                pending.push(enclosed.getInner());
+            } else if (part instanceof BinaryExpr binary && binary.getOperator() == BinaryExpr.Operator.PLUS) {
+                pending.push(binary.getRight());
+                pending.push(binary.getLeft());
+            } else if (part instanceof NameExpr name && !shadows(method, name.getNameAsString())) {
+                List<VariableDeclarator> fields = owner.getFields().stream().filter(field -> field.isStatic() && field.isFinal())
+                        .flatMap(field -> field.getVariables().stream())
+                        .filter(variable -> variable.getNameAsString().equals(name.getNameAsString())
+                                && Set.of("String", "java.lang.String").contains(variable.getType().asString())).toList();
+                if (fields.size() != 1 || fields.get(0).getInitializer().isEmpty()) return null;
+                pending.push(fields.get(0).getInitializer().get());
+            } else return null;
+        }
+        return value.toString();
     }
 
     private static boolean shadows(MethodDeclaration method, String name) {
@@ -844,7 +920,7 @@ public final class SourceModuleImport {
         for (CompilationUnit unit : units.values()) for (TypeDeclaration<?> type : unit.getTypes()) {
             // Conditional providers require review rather than an assumption that their profile is active.
             if (type.getAnnotations().stream().anyMatch(a -> (a.getName().getIdentifier().equals("Profile") || a.getName().getIdentifier().startsWith("Conditional")))) continue;
-            Optional<AnnotationExpr> component = type.getAnnotations().stream().filter(a -> Set.of("Component", "Configuration", "Service", "Repository", "Controller", "RestController")
+            Optional<AnnotationExpr> component = type.getAnnotations().stream().filter(a -> SPRING_COMPONENTS
                     .contains(a.getName().getIdentifier())).findFirst();
             if (component.isEmpty()) continue;
             String qualified = unit.getPackageDeclaration().map(pkg -> pkg.getNameAsString() + ".").orElse("") + type.getNameAsString();
@@ -965,9 +1041,8 @@ public final class SourceModuleImport {
             if (scanned.stream().noneMatch(base -> pkg.equals(base) || pkg.startsWith(base + "."))) continue;
             if (input.getKey().startsWith("user/")) userUnits.put(input.getKey(), unit);
             for (TypeDeclaration<?> type : unit.getTypes()) {
-                if (type.getAnnotations().stream().noneMatch(annotation -> Set.of("Component", "Configuration", "Service",
-                        "Repository", "Controller", "RestController", "SpringBootApplication")
-                        .contains(annotation.getName().getIdentifier()))) continue;
+                if (type.getAnnotations().stream().map(annotation -> annotation.getName().getIdentifier())
+                        .noneMatch(name -> SPRING_COMPONENTS.contains(name) || name.equals("SpringBootApplication"))) continue;
                 if (type.getAnnotations().stream().anyMatch(annotation -> annotation.getName().getIdentifier().equals("Profile")
                         || annotation.getName().getIdentifier().startsWith("Conditional"))) continue;
                 type.getAnnotations().stream().filter(annotation -> annotation.getName().getIdentifier().equals("Import"))
@@ -1125,6 +1200,13 @@ public final class SourceModuleImport {
         for (BeanRequirement bean : analysis.beans()) if (!bean.generatedProvider() && !provided(userProviders, bean)) {
             List<String> evidence = new ArrayList<>();
             evidence.add(bean.generatedFile() + ":" + bean.line()); evidence.addAll(bean.sourceDefinitions());
+            for (InlineConstruction call : analysis.inlineWiring().constructions()) {
+                if (!call.bean().equals(bean)) continue;
+                String problem = constructorBlocker(analysis, call, files, reviewedJava, availableProviders);
+                evidence.add(call.location() + " — " + (problem != null ? problem :
+                        "The flow constructs new " + bean.type() + "() directly. Register it as @Bean(\"" + bean.name()
+                                + "\") in a scanned user configuration."));
+            }
             // The final page has a more specific finding for each unresolved inline call.
             if (!finalReview || analysis.inlineFactoryCalls().stream().noneMatch(call -> call.bean().equals(bean))) {
                 actions.add(new ReviewAction(ReviewKind.BEAN, bean.name() + " : " + bean.type(), List.copyOf(evidence)));
@@ -1231,7 +1313,11 @@ public final class SourceModuleImport {
         for (BeanRequirement bean : analysis.beans()) {
             text.append("- Bean `").append(bean.name()).append("` of type `").append(bean.type()).append("`: ")
                     .append(bean.generatedFile()).append(':').append(bean.line()).append('\n');
-            if (bean.sourceDefinitions().isEmpty()) text.append("  No matching original @Bean method was identified; check stereotypes, aliases and external libraries.\n");
+            List<InlineConstruction> constructions = analysis.inlineWiring().constructions().stream()
+                    .filter(call -> call.bean().equals(bean)).toList();
+            if (bean.sourceDefinitions().isEmpty() && constructions.isEmpty())
+                text.append("  No matching original @Bean method was identified. Check stereotypes, aliases and external libraries.\n");
+            constructions.forEach(call -> text.append("  Original constructor call at ").append(call.location()).append('\n'));
             bean.sourceDefinitions().forEach(d -> text.append("  Original definition candidate: ").append(d).append('\n'));
         }
         text.append("\n## Selected dependency declarations\n\n"); dependencies.stream().sorted().forEach(d -> text.append("- ").append(d).append('\n'));
@@ -1272,13 +1358,19 @@ public final class SourceModuleImport {
 
     public record SpringRegistration(String destination, String javaSource, List<String> components,
                                      List<String> factoryDetails, List<FactoryAdaptation> adaptations,
-                                     Map<String, String> inlineSourceInputs) {
+                                     Map<String, String> inlineSourceInputs, List<String> constructedBeans) {
+        public SpringRegistration(String destination, String javaSource, List<String> components,
+                                  List<String> factoryDetails, List<FactoryAdaptation> adaptations,
+                                  Map<String, String> inlineSourceInputs) {
+            this(destination, javaSource, components, factoryDetails, adaptations, inlineSourceInputs, List.of());
+        }
+
         public SpringRegistration(String destination, String javaSource, List<String> components) {
             this(destination, javaSource, components, List.of(), List.of(), Map.of());
         }
 
         public SpringRegistration withoutAdaptations() {
-            return new SpringRegistration(destination, javaSource, components, factoryDetails, List.of(), inlineSourceInputs);
+            return new SpringRegistration(destination, javaSource, components, factoryDetails, List.of(), inlineSourceInputs, constructedBeans);
         }
 
         public boolean matchesApproval(SpringRegistration approved) {
@@ -1286,9 +1378,46 @@ public final class SourceModuleImport {
         }
     }
 
+    private static boolean conflictsWithBean(List<GeneratedProvider> providers, BeanRequirement bean) {
+        return providers.stream().anyMatch(provider -> provider.name().equals(bean.name())
+                || provider.type().equals(bean.type()) || provider.implementation().equals(bean.type()));
+    }
+
+    /** Inspect the selected version, including staged edits or a retained destination copy. */
+    private static String constructorBlocker(Analysis analysis, InlineConstruction call, Set<String> files,
+                                             Map<String, String> reviewedJava, List<GeneratedProvider> available) {
+        if (call.problem() != null) return call.problem();
+        BeanRequirement bean = call.bean();
+        if (analysis.beans().stream().filter(other -> other.name().equals(bean.name()) || other.type().equals(bean.type())).count() != 1
+                || conflictsWithBean(available, bean))
+            return "Check for another use of this class or bean name before registering the original constructor.";
+        String target = "user/src/main/java/" + bean.type().replace('.', '/') + ".java";
+        List<FileChoice> copies = analysis.files().stream().filter(file -> file.destination().equals(target)).toList();
+        if (copies.size() != 1) return "Check the source of " + target + " before registering this bean.";
+        FileChoice file = copies.get(0);
+        boolean selected = files.contains(file.source());
+        if (!selected && file.previous() == null) return "Include " + file.source() + " before registering this bean.";
+        String text = selected ? reviewedJava.getOrDefault(file.source(), decode(file.bytes())) : decode(file.previous());
+        JavaParser parser = new JavaParser(new ParserConfiguration().setLanguageLevel(ParserConfiguration.LanguageLevel.BLEEDING_EDGE));
+        ParseResult<CompilationUnit> parsed = parser.parse(text);
+        if (!parsed.isSuccessful()) return "Check the Java declaration in " + target + ".";
+        ClassOrInterfaceDeclaration type = parsed.getResult().flatMap(unit -> unit.getClassByName(
+                bean.type().substring(bean.type().lastIndexOf('.') + 1))).orElse(null);
+        if (type == null || type.getFullyQualifiedName().filter(bean.type()::equals).isEmpty()
+                || !type.isPublic() || type.isAbstract() || !type.getTypeParameters().isEmpty()
+                || type.getAnnotations().stream().anyMatch(annotation ->
+                        !Set.of("SuppressWarnings", "Deprecated").contains(annotation.getName().getIdentifier())))
+            return "Check the type, visibility and Spring annotations in " + target + " before registering this bean.";
+        if (!type.getConstructors().isEmpty() && type.getConstructors().stream().noneMatch(constructor ->
+                constructor.isPublic() && constructor.getParameters().isEmpty() && constructor.getThrownExceptions().isEmpty()))
+            return "Check that " + target + " has a public no-argument constructor without declared exceptions.";
+        return null;
+    }
+
     private static String inlineFactoryBlocker(Analysis analysis, InlineFactoryCall call,
             List<GeneratedProvider> scanned, List<GeneratedProvider> available) {
         if (analysis.inlineFactoryCalls().stream().filter(other -> other.bean().equals(call.bean())).count() != 1
+                || analysis.inlineWiring().constructions().stream().anyMatch(other -> other.bean().equals(call.bean()))
                 || analysis.beans().stream().filter(bean -> bean.name().equals(call.bean().name())).count() != 1)
             return "More than one factory call or generated field can own this bean. Review the wiring manually.";
         if (call.factoryType() == null) return call.factoryClass().isEmpty()
@@ -1300,13 +1429,22 @@ public final class SourceModuleImport {
             return "Could not resolve both factory arguments to string literals. Check argument "
                     + (call.arguments().get(0) == null ? (call.arguments().get(1) == null ? "1 and 2" : "1") : "2")
                     + " of " + call.factoryClass() + ".create() in the original flow. Supply the original value in a user-owned @Bean.";
-        if (Stream.concat(scanned.stream(), available.stream()).anyMatch(provider -> provider.name().equals(call.bean().name())
-                || provider.type().equals(call.bean().type()) || provider.implementation().equals(call.bean().type())))
+        if (conflictsWithBean(scanned, call.bean()) || conflictsWithBean(available, call.bean()))
             return "Another candidate supplies this bean name or type. Review the existing Spring wiring.";
-        if (scanned.stream().anyMatch(provider -> provider.type().equals(call.factoryClass()))
-                || available.stream().anyMatch(provider -> provider.directImport() && provider.type().equals(call.factoryClass()))) return null;
+        // A copied stereotype proves registration eligibility, never the public create() contract.
         if (analysis.libraryProblems().containsKey(call.bean())) return analysis.libraryProblems().get(call.bean());
-        if (call.explicitlyImported() || analysis.resolvedLibraryFactories().containsKey(call.bean())) return null;
+        boolean verified = analysis.resolvedLibraryFactories().containsKey(call.bean());
+        Path copied = analysis.copiedFactorySource(call);
+        if (copied != null && !verified)
+            return "Verify that " + call.factoryClass() + ".create(String, String) returns " + call.bean().type()
+                    + " on the generated flow's classpath.";
+        if (scanned.stream().anyMatch(provider -> provider.type().equals(call.factoryClass()))
+                || available.stream().anyMatch(provider -> provider.directImport() && provider.type().equals(call.factoryClass()))
+                || call.explicitlyImported()) return null;
+        if (copied != null)
+            return "The factory method matches, but no Spring registration was verified for "
+                    + relative(analysis.destinationRoot(), copied) + ". Check the original registration before providing this factory as a bean.";
+        if (verified) return null;
         return "Could not verify how Spring registers " + call.factoryClass()
                 + ". Review the original component scan or library configuration and register the factory before exposing its result.";
     }
@@ -1442,7 +1580,7 @@ public final class SourceModuleImport {
         inputs.put(proposed.destination(), encode(proposed.javaSource().getBytes(StandardCharsets.UTF_8)));
         return new Analysis(saved.sourceRoot(), saved.destinationRoot(), saved.files(), saved.beans(),
                 saved.properties(), saved.dependencies(), saved.notes(), saved.originalPom(), saved.generatedInputs(),
-                saved.managedFiles(), Map.copyOf(inputs), saved.identity(), saved.inlineFactoryCalls(),
+                saved.managedFiles(), Map.copyOf(inputs), saved.identity(), saved.inlineWiring(),
                 saved.resolvedLibraryFactories(), saved.libraryProblems());
     }
 
@@ -1452,7 +1590,7 @@ public final class SourceModuleImport {
         return previewSpringRegistration(analysis, Set.of(), Map.of(), true);
     }
 
-    /** A new, explicit registration for selected stereotypes; never invent factories for plain Java classes. */
+    /** Register selected providers and constructions evidenced by the original flow. */
     public static SpringRegistration previewSpringRegistration(Analysis analysis, Set<String> files,
                                                                Map<String, String> reviewedJava) throws IOException {
         return previewSpringRegistration(analysis, files, reviewedJava, false);
@@ -1495,6 +1633,20 @@ public final class SourceModuleImport {
                 .filter(call -> inlineFactoryBlocker(analysis, call, scanned, available) == null).toList();
         Map<String, String> inlineInputs = new LinkedHashMap<>();
         StringBuilder inlineBeans = new StringBuilder();
+        List<String> constructedBeans = new ArrayList<>();
+        if (!inlineOnly) for (InlineConstruction call : analysis.inlineWiring().constructions()) {
+            BeanRequirement bean = call.bean();
+            if (conflictsWithBean(scanned, bean) || factoryTypes.contains(bean.type())
+                    || constructorBlocker(analysis, call, files, reviewedJava, available) != null) continue;
+            inlineInputs.put(call.source(), call.originalBytes());
+            String signature = "@org.springframework.context.annotation.Bean(" + new StringLiteralExpr().setString(bean.name()) + ")";
+            String expression = "new " + bean.type() + "()";
+            constructedBeans.add(bean.name() + " = " + expression);
+            factoryDetails.add(call.location() + " — " + signature + " " + bean.type() + " via " + expression);
+            inlineBeans.append("\n    ").append(signature).append("\n    public ").append(bean.type())
+                    .append(" studioImportedComponent").append(constructedBeans.size()).append("() {\n        return ")
+                    .append(expression).append(";\n    }\n");
+        }
         int adapterNumber = 0;
         for (InlineFactoryCall call : inline) {
             String existingBean = analysis.resolvedLibraryFactories().getOrDefault(call.bean(), "");
@@ -1517,7 +1669,7 @@ public final class SourceModuleImport {
             inlineBeans.append(call.factoryType()).append(" factory) {\n        return factory.create(").append(arguments)
                     .append(");\n    }\n");
         }
-        if (components.isEmpty() && inline.isEmpty()) return null;
+        if (components.isEmpty() && inlineBeans.isEmpty()) return null;
         // The released Studio applications explicitly scan this namespace. Keep the new configuration
         // under user/ and import only reviewed component classes, rather than scanning the original application.
         String pkg = "org.ikasan.studio.boot.imported";
@@ -1562,7 +1714,7 @@ public final class SourceModuleImport {
                 + "@org.springframework.context.annotation.Configuration\n" + imports
                 + "public class " + className + " {\n" + inlineBeans + "}\n";
         return new SpringRegistration(destination, text, List.copyOf(components), List.copyOf(factoryDetails),
-                List.copyOf(adaptations), Map.copyOf(inlineInputs));
+                List.copyOf(adaptations), Map.copyOf(inlineInputs), List.copyOf(constructedBeans));
     }
 
     public static Path apply(Analysis analysis, Set<String> files, Set<String> dependencies, boolean replaceExisting) throws Exception {
@@ -1643,6 +1795,13 @@ public final class SourceModuleImport {
         for (Path file : inventory(safe(analysis.destinationRoot(), "generated/src/main/java"), null, () -> { }))
             if (file.toString().endsWith(".java")) generatedNow.put(relative(analysis.destinationRoot(), file), encode(read(file)));
         if (!generatedNow.equals(analysis.generatedInputs())) throw new IOException("Generated code changed since review. Analyse again.");
+        if (registration != null) {
+            JavaParser parser = new JavaParser(new ParserConfiguration().setLanguageLevel(ParserConfiguration.LanguageLevel.BLEEDING_EDGE));
+            for (String path : destinationWiring(analysis.destinationRoot(), parser, () -> { }).keySet()) {
+                if (!analysis.supportInputs().containsKey(path))
+                    throw new IOException("Destination Spring wiring changed since review. Analyse again: " + path);
+            }
+        }
         for (Entry<String,String> input : analysis.supportInputs().entrySet())
             if (!Objects.equals(input.getKey().equals(SUPPORT_CUSTOMISATIONS)
                     ? Objects.toString(existing(safe(analysis.destinationRoot(), input.getKey())), "")

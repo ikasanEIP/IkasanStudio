@@ -35,6 +35,7 @@ import com.intellij.util.concurrency.AppExecutorUtil;
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.Properties;
@@ -64,6 +65,8 @@ public final class StudioPsiUtils {
 
     public enum FactoryProblem { INDEXING, MODULE, MISSING, MULTIPLE, CLASS, PRODUCT, GENERICS, METHOD, BEANS, REGISTRATION, LOOKUP }
 
+    /** A verified API supplies the library qualifier when available. For a copied class, the
+     * importer must establish Spring registration separately from the reviewed source. */
     public record FactoryResolution(String beanName, FactoryProblem problem, String evidence) {
         public static FactoryResolution unavailable(FactoryProblem problem) {
             return new FactoryResolution(null, problem, "");
@@ -73,6 +76,13 @@ public final class StudioPsiUtils {
     /** Resolve against the generated flow's runtime scope. No PSI objects escape the read action. */
     public static FactoryResolution inspectSpringFactory(Project project, VirtualFile generatedFlow,
                                                          String factoryClass, boolean stringParameter, String beanClass) {
+        return inspectSpringFactory(project, generatedFlow, factoryClass, stringParameter, beanClass, null);
+    }
+
+    /** A copied factory may inherit create() from a binary dependency. Only inspect the exact reviewed source. */
+    public static FactoryResolution inspectSpringFactory(Project project, VirtualFile generatedFlow,
+                                                         String factoryClass, boolean stringParameter, String beanClass,
+                                                         Path copiedFactory) {
         return ReadAction.nonBlocking(() -> {
             if (DumbService.isDumb(project)) return FactoryResolution.unavailable(FactoryProblem.INDEXING);
             if (generatedFlow == null || !generatedFlow.isValid()) return FactoryResolution.unavailable(FactoryProblem.MODULE);
@@ -85,9 +95,14 @@ public final class StudioPsiUtils {
             if (candidates.length != 1) return FactoryResolution.unavailable(FactoryProblem.MULTIPLE);
             PsiClass factory = candidates[0];
             VirtualFile declaration = factory.getContainingFile().getVirtualFile();
-            if (declaration == null || !ProjectFileIndex.getInstance(project).isInLibraryClasses(declaration)
-                    || !factory.hasModifierProperty(PsiModifier.PUBLIC) || factory.isInterface()
+            ProjectFileIndex index = ProjectFileIndex.getInstance(project);
+            if (declaration == null || !factory.hasModifierProperty(PsiModifier.PUBLIC) || factory.isInterface()
                     || factory.hasModifierProperty(PsiModifier.ABSTRACT)) return FactoryResolution.unavailable(FactoryProblem.CLASS);
+            if (copiedFactory != null) {
+                if (!index.isInSourceContent(declaration) || index.isInTestSourceContent(declaration)
+                        || !declaration.isInLocalFileSystem() || !copiedFactory.equals(declaration.toNioPath()))
+                    return FactoryResolution.unavailable(FactoryProblem.CLASS);
+            } else if (!index.isInLibraryClasses(declaration)) return FactoryResolution.unavailable(FactoryProblem.CLASS);
             PsiClass bean = facade.findClass(beanClass, scope);
             PsiTypeParameter[] typeParameters = factory.getTypeParameters();
             if (bean == null) return FactoryResolution.unavailable(FactoryProblem.PRODUCT);
@@ -106,16 +121,16 @@ public final class StudioPsiUtils {
                 PsiType returnType = methodTypes.substitute(method.getReturnType());
                 if (returnType instanceof PsiClassType classType
                         && InheritanceUtil.isInheritorOrSelf(classType.resolve(), bean, true)) {
-                    Set<String> existing = autoConfiguredFactoryBeans(facade, scope, factory,
-                            ProjectFileIndex.getInstance(project).getClassRootForFile(declaration));
-                    if (existing.size() > 1) return FactoryResolution.unavailable(FactoryProblem.BEANS);
-                    if (existing.isEmpty() && !(factory.hasAnnotation("org.springframework.stereotype.Component")
-                            && unconditionalSpringComponent(factory))) return FactoryResolution.unavailable(FactoryProblem.REGISTRATION);
                     VirtualFile archive = VfsUtilCore.getVirtualFileForJar(declaration);
                     String evidence = declaration.getUrl() + "#" + declaration.getModificationStamp()
                             + "/" + (archive == null ? "" : archive.getModificationStamp())
                             + "/" + owner.getContainingFile().getVirtualFile().getModificationStamp()
                             + "/" + ProjectRootManager.getInstance(project).getModificationCount();
+                    if (copiedFactory != null) return new FactoryResolution("", null, evidence);
+                    Set<String> existing = autoConfiguredFactoryBeans(facade, scope, factory, index.getClassRootForFile(declaration));
+                    if (existing.size() > 1) return FactoryResolution.unavailable(FactoryProblem.BEANS);
+                    if (existing.isEmpty() && !(factory.hasAnnotation("org.springframework.stereotype.Component")
+                            && unconditionalSpringComponent(factory))) return FactoryResolution.unavailable(FactoryProblem.REGISTRATION);
                     return new FactoryResolution(existing.isEmpty() ? "" : existing.iterator().next(), null, evidence);
                 }
             }

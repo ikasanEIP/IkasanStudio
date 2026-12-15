@@ -118,6 +118,182 @@ class SourceModuleImportTest {
                 """.formatted(registration, suffix));
     }
 
+    private static final String CONVERTER = "src/main/java/org/example/ObjectConverter.java";
+    private static final String CONVERTER_CLASS = """
+            package org.example;
+            @SuppressWarnings("unchecked")
+            public class ObjectConverter implements Converter<String, java.util.Map<String, Object>> {}
+            """;
+
+    private void inlineConstructorFixture(String expression) throws Exception {
+        inlineRouterFixture("", "\"OrdersFlow\"");
+        write(target(), "generated/src/main/java/studio/ComponentFactoryOrders.java", """
+                package studio;
+                class ComponentFactoryOrders {
+                    @jakarta.annotation.Resource org.example.ObjectConverter objectConverter;
+                }
+                """);
+        write(source(), CONVERTER, CONVERTER_CLASS);
+        write(source(), INLINE_FLOW, """
+                package org.customer;
+                import org.example.ObjectConverter;
+                @org.springframework.context.annotation.Configuration
+                public class OrdersFlow {
+                    @org.springframework.context.annotation.Bean
+                    public Object orders() {
+                        return builder.getFlowBuilder("Orders")
+                            .converter("Object Converter", %s);
+                    }
+                }
+                """.formatted(expression));
+    }
+
+    @Test void registersAnOriginalConstructionWithItsExactNameOnceWithoutCopyingTheOldFlow() throws Exception {
+        inlineConstructorFixture("new ObjectConverter()");
+        Analysis transfer = analyse().forSourceTransfer();
+        assertThat(transfer.inlineFactoryCalls()).isEmpty();
+        assertThat(SourceModuleImport.previewSpringRegistration(transfer, Set.of(), Map.of())).isNull();
+        Set<String> files = Set.of(CONVERTER);
+        SpringRegistration registration = SourceModuleImport.previewSpringRegistration(transfer, files, Map.of());
+        assertNotNull(registration);
+        assertThat(registration.components()).isEmpty();
+        assertThat(registration.constructedBeans()).containsExactly("objectConverter = new org.example.ObjectConverter()");
+        assertThat(registration.javaSource()).contains("Bean(\"objectConverter\")", "public org.example.ObjectConverter ",
+                "return new org.example.ObjectConverter();").doesNotContain("@org.springframework.context.annotation.Import");
+        assertThat(registration.factoryDetails()).anyMatch(line -> line.contains(INLINE_FLOW + ":8"));
+        assertThat(SourceModuleImport.reviewTransfer(transfer, files, Set.of(), Map.of(), registration))
+                .noneMatch(action -> action.subject().contains("objectConverter"));
+        Path report = SourceModuleImport.apply(transfer, files, Set.of(), false, false, Map.of(), registration);
+        assertThat(Files.readString(report)).contains("Original constructor call at " + INLINE_FLOW + ":8");
+        assertThat(target().resolve("user/" + INLINE_FLOW)).doesNotExist();
+        assertThat(Files.readString(target().resolve("user/" + CONVERTER))).isEqualTo(CONVERTER_CLASS);
+        Analysis reopened = analyse();
+        assertThat(SourceModuleImport.previewSpringRegistration(reopened, Set.of(), Map.of())).isNull();
+        assertThat(SourceModuleImport.remainingActions(reopened, null)).noneMatch(action -> action.subject().contains("objectConverter"));
+    }
+
+    @Test void respectsSkippedLocalConstructionAndCanRepairAnExistingImportWithoutReplacingJava() throws Exception {
+        inlineConstructorFixture("new ObjectConverter()");
+        SourceModuleImport.apply(analyse(), Set.of(CONVERTER), Set.of(), false);
+        String existing = "// retained edit\n" + CONVERTER_CLASS;
+        write(target(), "user/" + CONVERTER, existing);
+        Analysis saved = analyse();
+        assertThat(SourceModuleImport.previewInlineRegistration(saved)).isNull();
+        assertThat(SourceModuleImport.remainingActions(saved, null)).anySatisfy(action -> {
+            assertThat(action.subject()).contains("objectConverter");
+            assertThat(action.evidence()).anyMatch(line -> line.contains(INLINE_FLOW + ":8") && line.contains("new org.example.ObjectConverter()"));
+        });
+        SpringRegistration proposal = SourceModuleImport.previewSpringRegistration(saved.forSourceTransfer(), Set.of(), Map.of());
+        assertNotNull(proposal);
+        SourceModuleImport.apply(saved.forSourceTransfer(), Set.of(), Set.of(), false, false, Map.of(), proposal);
+        assertThat(Files.readString(target().resolve("user/" + CONVERTER))).isEqualTo(existing);
+    }
+
+    @Test void rejectsStaleConstructorEvidenceAndConflictingDestinationBeans() throws Exception {
+        inlineConstructorFixture("new ObjectConverter()");
+        Analysis transfer = analyse().forSourceTransfer();
+        Set<String> files = Set.of(CONVERTER);
+        SpringRegistration registration = SourceModuleImport.previewSpringRegistration(transfer, files, Map.of());
+        assertNotNull(registration);
+        Path flow = source().resolve(INLINE_FLOW);
+        String original = Files.readString(flow);
+        Files.writeString(flow, original.replace("new ObjectConverter()", "configuredConverter"));
+        assertThatThrownBy(() -> SourceModuleImport.apply(transfer, files, Set.of(), false, false, Map.of(), registration))
+                .hasMessageContaining(INLINE_FLOW);
+        assertThat(target().resolve(registration.destination())).doesNotExist();
+        assertThat(target().resolve("user/" + CONVERTER)).doesNotExist();
+        Files.writeString(flow, original);
+        write(target(), "user/src/main/java/org/ikasan/studio/boot/Existing.java", """
+                package org.ikasan.studio.boot;
+                @org.springframework.context.annotation.Configuration class Existing {
+                    @org.springframework.context.annotation.Bean String objectConverter() { return ""; }
+                }
+                """);
+        assertThatThrownBy(() -> SourceModuleImport.apply(transfer, files, Set.of(), false, false, Map.of(), registration))
+                .hasMessageContaining("Spring wiring changed since review").hasMessageContaining("Existing.java");
+        assertThat(SourceModuleImport.previewSpringRegistration(analyse(), files, Map.of())).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"new ObjectConverter(config)", "new ObjectConverter() {}", "new Other()",
+            "new ObjectConverter()).converter(\"Object Converter\", new ObjectConverter()"})
+    void refusesUnprovenOrAmbiguousConstructions(String expression) throws Exception {
+        inlineConstructorFixture(expression);
+        Analysis analysis = analyse();
+        assertThat(SourceModuleImport.previewSpringRegistration(analysis, Set.of(CONVERTER), Map.of())).isNull();
+        assertThat(SourceModuleImport.remainingActions(analysis, null)).anySatisfy(action -> {
+            assertThat(action.subject()).contains("objectConverter");
+            assertThat(action.evidence()).anyMatch(line -> line.contains(INLINE_FLOW + ":8"));
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"class ObjectConverter {}", "public abstract class ObjectConverter {}",
+            "public class ObjectConverter { private ObjectConverter() {} }",
+            "public class ObjectConverter { public ObjectConverter(String config) {} }",
+            "public class ObjectConverter { public ObjectConverter() throws Exception {} }",
+            "@Profile(\"dev\") public class ObjectConverter {}"})
+    void checksTheStagedClassBeforeProposingAConstructor(String declaration) throws Exception {
+        inlineConstructorFixture("new ObjectConverter()");
+        assertThat(SourceModuleImport.previewSpringRegistration(analyse(), Set.of(CONVERTER),
+                Map.of(CONVERTER, "package org.example; " + declaration))).isNull();
+    }
+
+    @Test void keepsBothFactoryArgumentsInOrderWhenTheOwningFlowBuildsAPrefixFromStrings() throws Exception {
+        inlineRouterFixture("", "\"Orders\" + \"Flow\"");
+        Path flow = source().resolve(INLINE_FLOW);
+        Files.writeString(flow, Files.readString(flow).replace("SUFFIX, PREFIX", "SUFFIX, (PREFIX + \".out\") + \".producer\""));
+        Analysis analysis = analyse();
+        assertThat(analysis.inlineFactoryCalls().get(0).arguments()).containsExactly("OrdersFlow", "orders.route.out.producer");
+        Analysis resolved = analysis.withResolvedLibraryFactories(Map.of(analysis.inlineFactoryCalls().get(0).bean(), "router"));
+        SpringRegistration registration = SourceModuleImport.previewInlineRegistration(resolved);
+        assertNotNull(registration);
+        assertThat(registration.javaSource()).contains("factory.create(\"OrdersFlow\", \"orders.route.out.producer\")");
+    }
+
+    @Test void copiedFactoryRequiresBothAVerifiedApiAndARegistration() throws Exception {
+        inlineRouterFixture("", "\"OrdersFlow\"");
+        String factory = "src/main/java/org/partner/XPathRouterFactory.java";
+        String declaration = "public class XPathRouterFactory<T> extends Base<XPathRouter<T>> {}";
+        write(source(), factory, "package org.partner; " + declaration);
+        SourceModuleImport.apply(analyse().forSourceTransfer(), Set.of(factory), Set.of(), false);
+        Analysis saved = analyse();
+        Analysis checked = saved.withLibraryReview(Map.of(saved.inlineFactoryCalls().get(0).bean(), ""), Map.of());
+        assertThat(SourceModuleImport.previewInlineRegistration(checked)).isNull();
+        assertThat(SourceModuleImport.remainingActions(checked, null)).anySatisfy(action -> {
+            assertThat(action.subject()).contains("orderRouter");
+            assertThat(action.evidence()).anyMatch(line -> line.contains("no Spring registration") && line.contains(factory));
+        });
+        write(target(), "user/" + factory, "package org.partner; @org.springframework.stereotype.Component " + declaration);
+        saved = analyse();
+        assertThat(SourceModuleImport.previewInlineRegistration(saved)).isNull();
+        checked = saved.withLibraryReview(Map.of(saved.inlineFactoryCalls().get(0).bean(), ""), Map.of());
+        SpringRegistration proposal = SourceModuleImport.previewInlineRegistration(checked);
+        assertNotNull(proposal);
+        assertThat(proposal.components()).containsExactly("org.partner.XPathRouterFactory");
+    }
+
+    @Test void doesNotSubstituteAFieldWhenTheFlowShadowsThePrefix() throws Exception {
+        inlineRouterFixture("@org.springframework.context.annotation.Import(XPathRouterFactory.class)", "\"OrdersFlow\"");
+        Path flow = source().resolve(INLINE_FLOW);
+        Files.writeString(flow, Files.readString(flow).replace("return builder", "String PREFIX = selectPrefix(); return builder")
+                .replace("SUFFIX, PREFIX", "SUFFIX, PREFIX + \".producer\""));
+        Analysis analysis = analyse();
+        assertThat(analysis.inlineFactoryCalls().get(0).arguments()).containsExactly("OrdersFlow", null);
+        assertThat(SourceModuleImport.previewInlineRegistration(analysis)).isNull();
+        assertThat(SourceModuleImport.remainingActions(analysis, null)).anySatisfy(action ->
+                assertThat(action.evidence()).anyMatch(line -> line.contains("argument 2")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SUFFIX + \".cycle\"", "42 + \"suffix\"", "System.getenv(\"NAME\") + \"suffix\""})
+    void neverEvaluatesDynamicOrCyclicFactoryArguments(String suffix) throws Exception {
+        inlineRouterFixture("@org.springframework.context.annotation.Import(XPathRouterFactory.class)", suffix);
+        Analysis analysis = analyse();
+        assertThat(analysis.inlineFactoryCalls().get(0).arguments()).containsExactly(null, "orders.route");
+        assertThat(SourceModuleImport.previewInlineRegistration(analysis)).isNull();
+    }
+
     @Test void importsAnInlineFactoryCallWithItsOriginalArguments() throws Exception {
         inlineRouterFixture("@org.springframework.context.annotation.Import(XPathRouterFactory.class)", "\"OrdersFlow\"");
         Analysis analysis = analyse();

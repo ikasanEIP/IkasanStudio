@@ -811,6 +811,14 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
             classes.getAccessibleContext().setAccessibleName(StudioBundle.message("sourceImport.registration.classes"));
             sections.add(new JBScrollPane(classes));
         }
+        if (!candidate.constructedBeans().isEmpty()) {
+            String heading = StudioBundle.message("sourceImport.registration.constructions");
+            sections.add(new TitledSeparator(heading));
+            JBTextArea beans = springReviewText(String.join("\n", candidate.constructedBeans()),
+                    Math.min(candidate.constructedBeans().size() + 1, 4));
+            beans.getAccessibleContext().setAccessibleName(heading);
+            sections.add(new JBScrollPane(beans));
+        }
 
         sections.add(springPreviewButton(StudioBundle.message("sourceImport.registration.viewFile"),
                 Path.of(candidate.destination()).getFileName().toString(), candidate.javaSource(), false));

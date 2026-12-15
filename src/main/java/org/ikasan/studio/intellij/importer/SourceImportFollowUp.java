@@ -119,7 +119,7 @@ final class SourceImportFollowUp {
             if (!saved.originalPom().equals(now.originalPom()) || !saved.generatedInputs().equals(now.generatedInputs())
                     || !saved.supportInputs().equals(now.supportInputs()) || !saved.identity().equals(now.identity())
                     || !saved.files().equals(now.files()) || !saved.managedFiles().equals(now.managedFiles())
-                    || !saved.inlineFactoryCalls().equals(now.inlineFactoryCalls()) || !saved.beans().equals(now.beans())
+                    || !saved.inlineWiring().equals(now.inlineWiring()) || !saved.beans().equals(now.beans())
                     || !saved.notes().equals(now.notes()) || (!mavenFailed && !resolutions.equals(inspect(project, now)))) {
                 throw new IOException(StudioBundle.message("sourceImport.session.stale"));
             }
@@ -158,7 +158,7 @@ final class SourceImportFollowUp {
             try {
                 VirtualFile flow = LocalFileSystem.getInstance().findFileByNioFile(saved.destinationRoot().resolve(call.bean().generatedFile()));
                 results.put(call.bean(), StudioPsiUtils.inspectSpringFactory(project, flow, call.factoryClass(),
-                        call.factoryType().endsWith("<java.lang.String>"), call.bean().type()));
+                        call.factoryType().endsWith("<java.lang.String>"), call.bean().type(), saved.copiedFactorySource(call)));
             } catch (ProcessCanceledException cancelled) {
                 throw cancelled;
             } catch (RuntimeException failure) {

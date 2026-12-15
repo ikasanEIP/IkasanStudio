@@ -19,6 +19,7 @@ import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.testFramework.DumbModeTestUtils;
 import com.intellij.testFramework.HeavyPlatformTestCase;
 import com.intellij.testFramework.PlatformTestUtil;
+import com.intellij.testFramework.PsiTestUtil;
 import com.intellij.ui.table.JBTable;
 import java.awt.Component;
 import java.awt.Rectangle;
@@ -119,6 +120,9 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
         router.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "fixture/Router", "<T:Ljava/lang/Object;>Ljava/lang/Object;",
                 "java/lang/Object", null);
         writeClass(output, "fixture/Router", router);
+        ClassWriter publisher = new ClassWriter(0);
+        publisher.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "fixture/Publisher", null, "java/lang/Object", null);
+        writeClass(output, "fixture/Publisher", publisher);
         ClassWriter base = new ClassWriter(0);
         base.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "fixture/Base", "<C:Ljava/lang/Object;>Ljava/lang/Object;",
                 "java/lang/Object", null);
@@ -177,6 +181,8 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
 
     private static final String LOCAL_FACTORY = "src/main/java/demo/ComponentFactory.java";
     private static final String FLOW = "src/main/java/demo/OrdersFlow.java";
+    private static final String PUBLISHER = "src/main/java/demo/PublisherFlow.java";
+    private static final String PUBLISHER_FACTORY = "src/main/java/demo/PublisherFactory.java";
 
     private static final class PendingMaven implements SourceImportFollowUp.MavenSync {
         int attempts;
@@ -263,6 +269,37 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
                     static final String CONFIG_PREFIX = "wrong.prefix";
                 }
                 """);
+        write(destination, "generated/src/main/java/studio/ComponentFactoryPublisherFlow.java", """
+                package studio;
+                class ComponentFactoryPublisherFlow {
+                    @jakarta.annotation.Resource demo.MessageConverter objectConverter;
+                    @jakarta.annotation.Resource fixture.Publisher outboundProducer;
+                }
+                """);
+        write(checkout, "src/main/java/demo/MessageConverter.java", """
+                package demo;
+                @SuppressWarnings("unchecked")
+                public class MessageConverter {}
+                """);
+        write(checkout, PUBLISHER_FACTORY, """
+                package demo;
+                @org.springframework.stereotype.Component
+                public class PublisherFactory extends fixture.Base<fixture.Publisher> {}
+                """);
+        write(checkout, PUBLISHER, """
+                package demo;
+                @org.springframework.context.annotation.Configuration
+                public class PublisherFlow {
+                    public static final String CONFIG_PREFIX = "orders.publisher.flow";
+                    public static final String CONFIG_NAME_SUFFIX = "PublisherFlow";
+                    @jakarta.annotation.Resource private PublisherFactory factory;
+                    @org.springframework.context.annotation.Bean public Object flow() {
+                        return builder.getFlowBuilder("Publisher Flow")
+                            .converter("Object Converter", new MessageConverter())
+                            .producer("Outbound Producer", factory.create(CONFIG_NAME_SUFFIX, CONFIG_PREFIX + ".producer"));
+                    }
+                }
+                """);
         return checkout;
     }
 
@@ -281,6 +318,10 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
         VirtualFile generated = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(destination.resolve("generated"));
         assertNotNull(generated);
         ModuleRootModificationUtil.addContentRoot(getModule(), generated);
+        VirtualFile user = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(destination.resolve("user/src/main/java"));
+        assertNotNull(user);
+        PsiTestUtil.addContentRoot(getModule(), user);
+        PsiTestUtil.addSourceRoot(getModule(), user);
         VirtualFile library = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(jar);
         assertNotNull(library);
         VirtualFile root = JarFileSystem.getInstance().getJarRootForLocalFile(library);
@@ -292,7 +333,8 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
     private SourceImportReviewPanel transfer(ImportSourceModuleDialog dialog, Path checkout, Path destination,
                                              PendingMaven sync) throws Exception {
         Analysis initial = SourceModuleImport.analyse(checkout, destination, () -> { });
-        assertEquals(2, initial.inlineFactoryCalls().size());
+        assertEquals(3, initial.inlineFactoryCalls().size());
+        assertEquals(1, initial.inlineWiring().constructions().size());
         dialog.acceptAnalysis(initial, checkout);
         SimpleDiffRequest pomDiff = requiredComparison(dialog.pomComparison());
         String proposedPom = ((DocumentContent) pomDiff.getContents().get(1)).getDocument().getText();
@@ -310,6 +352,9 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
         SpringRegistration local = (SpringRegistration) field(dialog, "registrationCandidate");
         assertEquals(1, local.adaptations().size());
         assertFalse(local.javaSource().contains("fixture.Factory"));
+        assertTrue(local.javaSource().contains("Bean(\"objectConverter\")"));
+        assertTrue(local.javaSource().contains("return new demo.MessageConverter();"));
+        assertFalse(local.javaSource().contains("outboundProducer"));
         Field approved = dialog.getClass().getDeclaredField("approvedRegistration");
         approved.setAccessible(true);
         approved.set(dialog, local);
@@ -335,6 +380,7 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
         assertFalse(dialog.isDisposed());
         assertFalse(dialog.isOKActionEnabled());
         assertTrue(Files.readString(destination.resolve(local.destination())).contains("demo.ComponentFactory.class"));
+        assertEquals(local.javaSource(), Files.readString(destination.resolve(local.destination())));
         String adapted = Files.readString(destination.resolve("user/" + LOCAL_FACTORY));
         assertTrue(adapted.contains("{ \"xpathFilter\", \"assetFilter\" }"));
         assertTrue(adapted.contains("public demo.XPathFilter xpathFilter"));
@@ -381,15 +427,20 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
             assertNotNull(findings, finalReview.registration());
             String code = finalReview.registration().javaSource();
             assertTrue(code, code.contains("Qualifier(\"xpathRouterComponentFactory\")"));
-            assertFalse(code, code.contains("@org.springframework.context.annotation.Import"));
+            assertEquals(List.of("demo.PublisherFactory"), finalReview.registration().components());
+            assertFalse(code, code.contains("fixture.Factory.class"));
             assertTrue(code, code.contains("factory.create(\"OrderImportFlow\", \"orders.import.flow\")"));
             assertTrue(code, code.contains("Bean(\"orderRouter\")"));
+            assertTrue(code, code.contains("Bean(\"outboundProducer\")"));
+            assertTrue(code, code.contains("factory.create(\"PublisherFlow\", \"orders.publisher.flow.producer\")"));
+            assertFalse(code, code.contains("objectConverter"));
             assertFalse(code, code.contains("ionProducer"));
             assertEquals(findings, 1, finalReview.remaining().size());
             assertTrue(findings, findings.contains("ionProducer") && findings.contains("fixture.Producer")
                     && findings.contains("fixture.MissingFactory") && findings.contains(FLOW + ":12"));
             assertFalse(findings.contains("assetFilter"));
             assertFalse(findings.contains("orderRouter"));
+            assertFalse(findings.contains("objectConverter"));
             assertFalse(Files.exists(destination.resolve(finalReview.registration().destination())));
             ((JCheckBox) field(page, "include")).doClick();
             assertTrue(((JTextArea) field(page, "issues")).getText().contains("orderRouter"));
@@ -413,6 +464,32 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
                     assertTrue(text, text.contains(page.checkpoint().report()) && text.contains("fixture.MissingFactory"));
                 }
             }
+        } finally {
+            if (!dialog.isDisposed()) dialog.close(DialogWrapper.CANCEL_EXIT_CODE);
+        }
+    }
+
+    public void testIncompatibleInheritedReturnTypeBlocksOnlyTheCopiedFactoryCall() throws Exception {
+        Path destination = createTempDirectory().toPath();
+        Path checkout = legacyCheckout(destination);
+        Path source = checkout.resolve(PUBLISHER_FACTORY);
+        Files.writeString(source, Files.readString(source).replace("fixture.Publisher", "fixture.Router<String>"));
+        PendingMaven sync = new PendingMaven();
+        ImportSourceModuleDialog dialog = new ImportSourceModuleDialog(getProject(), false, sync);
+        try {
+            SourceImportReviewPanel page = transfer(dialog, checkout, destination, sync);
+            attachFactoryJar(destination);
+            sync.success.run();
+            PlatformTestUtil.waitWithEventsDispatching("Missing factory review", () -> page.review() != null, 20);
+            String findings = page.review().details(true);
+            assertTrue(findings, findings.contains("outboundProducer") && findings.contains(PUBLISHER + ":10")
+                    && findings.contains(StudioBundle.message("sourceImport.factory.METHOD", "demo.PublisherFactory", "fixture.Publisher")));
+            assertFalse(findings, findings.contains("objectConverter"));
+            assertNotNull(page.review().registration());
+            String code = page.review().registration().javaSource();
+            assertFalse(code, code.contains("outboundProducer"));
+            assertTrue(code, code.contains("Bean(\"orderRouter\")"));
+            dialog.doOKAction();
         } finally {
             if (!dialog.isDisposed()) dialog.close(DialogWrapper.CANCEL_EXIT_CODE);
         }
@@ -464,6 +541,8 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
             assertTrue(findings, findings.contains(StudioBundle.message("sourceImport.session.mavenFailed")));
             assertTrue(findings, findings.contains("orderRouter") && findings.contains(FLOW + ":11"));
             assertTrue(findings, findings.contains("ionProducer") && findings.contains(FLOW + ":12"));
+            assertTrue(findings, findings.contains("outboundProducer") && findings.contains(PUBLISHER + ":10"));
+            assertFalse(findings, findings.contains("objectConverter"));
             assertFalse(findings, findings.contains("assetFilter"));
             dialog.doOKAction();
             assertTrue(dialog.isDisposed());

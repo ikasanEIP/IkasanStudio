@@ -202,8 +202,20 @@ review can also stage a concrete return type and a bean alias while retaining th
 original name and factory body. The preview shows both changes and lets you opt
 out of the signature adaptation. Ambiguous matches and edited destination copies
 require manual review. A known bean-name conflict prevents offering the factory import.
-Plain classes, inaccessible or abstract types, and ambiguous wiring require manual
-review. Explicit resource names must match the imported component name.
+
+If a flow constructs a component directly, for example
+`.converter("Object Converter", new MessageConverter())`, look for **Beans to create
+from original constructor calls**. Studio can offer a named `@Bean("objectConverter")`
+that returns `new MessageConverter()` in the same user-owned configuration. This
+requires a unique match to the generated field and a public, concrete local class
+with an accessible no-argument constructor. Studio checks your staged edits or the
+copy you are keeping. You can accept this registration on an existing import without
+copying the original flow or replacing existing Java files. **View bean details and
+original calls** shows where Studio found the construction.
+
+Plain classes without a matching call, constructors with arguments, anonymous
+implementations and ambiguous wiring require manual review. Explicit resource
+names must match the imported component name.
 The review recognises literal imports from existing scanned user configurations and
 requires reanalysis if that reviewed wiring changes. This keeps copied packages intact
 without scanning unrelated original application configuration.
@@ -222,10 +234,15 @@ When you add dependencies or the original flow calls a factory inline, Studio re
 the destination files, reloads Maven and waits for IntelliJ indexing. The window shows
 progress. **Open Transfer Report** shows which changes you already saved.
 Studio checks the public factory API on the generated flow's runtime classpath.
-You can use a compiled library without its source.
+The factory can come from a compiled library or from the copied sources. For a
+copied factory that inherits `create` from a dependency, Studio checks the inherited
+return type and separately checks how Spring registers the factory. Library source
+is optional.
 
 Review the proposed Java and the **Original factory calls** tab. Studio uses the owning
-flow's literals or string constants in their original order. When the library's Spring
+flow's string literals and `static final String` constants in their original order.
+It can combine them with `+`, so `CONFIG_PREFIX + ".producer"` keeps the suffix.
+Expressions that call application code require manual review. When the library's Spring
 Boot metadata identifies a factory bean, the new configuration uses its qualifier to
 avoid registering another instance. A factory call with uncertain arguments, API or
 registration stays in **Items still to resolve** with the source location and expected
