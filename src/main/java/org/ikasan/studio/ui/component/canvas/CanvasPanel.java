@@ -233,8 +233,8 @@ public class CanvasPanel extends JBPanel implements Disposable {
                 HarnessOverridesDialog.show(project),
                 StudioBundle.message("harnessOverrides.manage"));
         harnessOverridesButton.getAccessibleContext().setAccessibleName(StudioBundle.message("harnessOverrides.manage"));
-        harnessGroupPanel.setVisible(harnessActions.isAvailable());
         canvasHeaderButtonPanel.add(harnessGroupPanel);
+        updateHarnessVisibility(harnessActions.isAvailable(), project.getService(HarnessOverrideService.class));
 
         JBPanel moduleGroupPanel = new JBPanel(new FlowLayout(FlowLayout.LEADING, JBUI.scale(4), 0));
         moduleGroupPanel.add(new JBLabel(StudioBundle.message("label.Module")));
@@ -306,7 +306,7 @@ public class CanvasPanel extends JBPanel implements Disposable {
     }
 
     private record ConfigurationSetOption(String name, String label) {
-        @Override public String toString() { return label; }
+        @Override public @NotNull String toString() { return label; }
     }
 
     private JComponent configurationSetSelector() {
@@ -415,10 +415,17 @@ public class CanvasPanel extends JBPanel implements Disposable {
         button.setPreferredSize(JBUI.size(28, 28));
     }
 
-    /**
-     * The harness group's own Start/Stop buttons are deliberately always enabled (see HarnessControlActions) -
-     * refresh visibility and cached running indicators without changing the available actions.
-     */
+    /** Component tests are discoverable before a debug launch or creation of a JMS reader. */
+    private boolean updateHarnessVisibility(boolean hasServerControls, HarnessOverrideService overrides) {
+        boolean hasOverrides = overrides != null && !overrides.targets().isEmpty();
+        boolean hasTools = hasOverrides || ComponentTestTool.hasTests(project.getService(UiContext.class).getIkasanModule());
+        startHarnessButton.setVisible(hasServerControls);
+        stopHarnessButton.setVisible(hasServerControls);
+        harnessOverridesButton.setVisible(hasTools);
+        harnessGroupPanel.setVisible(hasServerControls || hasTools);
+        return hasOverrides;
+    }
+
     private void refreshHarnessGroupVisibility(HarnessControlActions harnessActions) {
         if (project.isDisposed()) return;
         ModuleStartupDiagnostics diagnostics = project.getService(ModuleStartupDiagnostics.class);
@@ -427,36 +434,35 @@ public class CanvasPanel extends JBPanel implements Disposable {
         startupBanner.setToolTipText(startupProblem);
         startupBanner.setVisible(startupProblem != null);
         HarnessOverrideService overrides = project.getService(HarnessOverrideService.class);
-        if (overrides != null) {
+        boolean hasServerControls = harnessActions.isAvailable();
+        boolean hasOverrides = updateHarnessVisibility(hasServerControls, overrides);
+        String hint = StudioBundle.message("harnessOverrides.manage");
+        if (hasOverrides) {
             Set<String> selected = overrides.nextSelection();
             String next = overrides.describe(selected);
             String active = overrides.describe(overrides.activeSelection());
             String summary = overrides.hasRunningLaunches()
                     ? StudioBundle.message("harnessOverrides.runningSummary", overrides.activeSelection().size(), selected.size())
                     : StudioBundle.message("harnessOverrides.summary", selected.size());
-            harnessOverridesButton.setToolTipText(summary + " " + StudioBundle.message("harnessOverrides.summaryHelp",
+            hint += " " + summary + " " + StudioBundle.message("harnessOverrides.summaryHelp",
                     next.isEmpty() ? StudioBundle.message("harnessOverrides.none") : next,
-                    active.isEmpty() ? StudioBundle.message("harnessOverrides.none") : active));
-            harnessOverridesButton.getAccessibleContext().setAccessibleName(harnessOverridesButton.getToolTipText());
-            harnessOverridesButton.setVisible(!overrides.targets().isEmpty());
+                    active.isEmpty() ? StudioBundle.message("harnessOverrides.none") : active);
+        }
+        harnessOverridesButton.setToolTipText(hint);
+        harnessOverridesButton.getAccessibleContext().setAccessibleName(hint);
+        if (overrides != null) {
             ComponentPropertiesPanel properties = project.getService(UiContext.class).getPropertiesPanel();
             if (properties != null) properties.refreshHarnessOverrideStatus();
         }
-        HarnessStatus harnessState = harnessActions.status();
-        updateHarnessState(startHarnessButton, stopHarnessButton, harnessState);
-        String harnessStatus = harnessTitle(harnessState);
+        String harnessStatus = StudioBundle.message("label.Harness");
+        if (hasServerControls) {
+            HarnessStatus harnessState = harnessActions.status();
+            updateHarnessState(startHarnessButton, stopHarnessButton, harnessState);
+            harnessStatus = harnessTitle(harnessState);
+        }
         if (!harnessStatus.equals(harnessLabel.getText())) {
             harnessLabel.setText(harnessStatus);
             headerPanel.revalidate();
-        }
-        boolean hasServerControls = harnessActions.isAvailable();
-        startHarnessButton.setVisible(hasServerControls);
-        stopHarnessButton.setVisible(hasServerControls);
-        boolean available = hasServerControls || overrides != null && !overrides.targets().isEmpty();
-        if (harnessGroupPanel.isVisible() != available) {
-            harnessGroupPanel.setVisible(available);
-            harnessGroupPanel.getParent().revalidate();
-            harnessGroupPanel.getParent().repaint();
         }
     }
 

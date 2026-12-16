@@ -63,7 +63,7 @@ public final class HarnessControlActions {
         };
     }
 
-    /** Whether the current model references any FTP or mail test harness at all - gates the group's visibility. */
+    /** Whether this module has servers for the harness Start and Stop buttons. */
     public boolean isAvailable() {
         return hasHarnesses(currentModule());
     }

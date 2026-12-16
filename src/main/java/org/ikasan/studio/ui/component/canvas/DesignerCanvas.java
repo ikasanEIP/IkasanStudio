@@ -1670,14 +1670,26 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
      * rather than the x/y-proximity-based {@link #insertNewComponentBetweenSurroundingPair}, since there
      * is no drag position to work from here.
      * @param targetElement the component to add a Debug component after
+     * @param debugKey the meta-pack key for the selected Debug component
      * @return the inserted Debug FlowElement, or null if it could not be added (invalid target,
      *         missing Debug component meta, or the user cancelled the properties popup)
      */
-    public FlowElement insertDebugComponentAfter(FlowElement targetElement) {
-        return insertDebugComponentAfter(targetElement, ComponentMeta.DEBUG_KEY);
+    public FlowElement insertDebugComponentAfter(FlowElement targetElement, String debugKey) {
+        FlowElement debugComponent = insertDebugInModel(targetElement, debugKey);
+        if (debugComponent == null) return null;
+        StudioProjectFiles.refreshCodeFromModel(project, GenerationRequest.flow(targetElement.getContainingFlow()));
+        markRestartPendingIfModuleRunning(debugComponent);
+        initialiseAllDimensions = true;
+        repaint();
+        return debugComponent;
     }
 
-    public FlowElement insertDebugComponentAfter(FlowElement targetElement, String debugKey) {
+    /** Build a reader off the canvas so its owner and debug component can be saved together. */
+    public FlowElement addDebugToNewReader(Flow reader) {
+        return insertDebugInModel(reader.getConsumer(), ComponentMeta.DEBUG_KEY);
+    }
+
+    private FlowElement insertDebugInModel(FlowElement targetElement, String debugKey) {
         if (targetElement.getComponentMeta().isProducer() || targetElement.getComponentMeta().isDebug()) {
             LOG.warn("STUDIO: Debug cannot be added after a Producer (it is the last component in a flow) or another Debug component: " + targetElement.getIdentity());
             return null;
@@ -1727,10 +1739,6 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
             components.add(targetIndex + 1, debugComponent);
         }
 
-        StudioProjectFiles.refreshCodeFromModel(project, GenerationRequest.flow(containingFlow));
-        markRestartPendingIfModuleRunning(debugComponent);
-        initialiseAllDimensions = true;
-        repaint();
         return debugComponent;
     }
 

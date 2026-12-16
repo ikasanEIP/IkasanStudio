@@ -82,16 +82,19 @@ public class CreateTestJmsConsumerFlowAction implements ActionListener {
                     testFlow.getFlowRoute(), "Discard " + suffix);
             sink.defaultUnsetMandatoryProperties();
             testFlow.getFlowRoute().getFlowElements().add(sink);
-            module.addFlow(testFlow);
-            if (!project.getService(IkasanDebugSessionService.class).isModuleStopped()) {
-                context.markRestartPending(UiContext.restartPendingKey(testFlow));
-            }
+            if (canvas.addDebugToNewReader(testFlow) == null) return;
 
-            // Reuse the normal insertion path so debug identity, generated class naming and code generation
-            // stay identical to a developer choosing "Add Debug" manually.
-            canvas.insertDebugComponentAfter(consumer);
-            // Both the new reader and the existing producer's factory change.
-            StudioProjectFiles.refreshCodeFromModel(project, GenerationRequest.full());
+            // Save once, with both the reader and the producer wiring present. A rejected model
+            // must not leave an invisible reader blocking a retry in the current editor.
+            module.addFlow(testFlow);
+            try {
+                StudioProjectFiles.refreshCodeFromModel(project, GenerationRequest.full());
+            } catch (RuntimeException failure) {
+                module.getFlows().removeIf(flow -> flow == testFlow);
+                throw failure;
+            }
+            canvas.setInitialiseAllDimensions(true);
+            project.getService(IkasanDebugSessionService.class).markRestartRequired(testFlow);
             StudioUIUtils.displayIdeaInfoMessage(project,
                     StudioBundle.message("message.TestJmsConsumerFlowCreated", suffix));
         } catch (StudioBuildException | RuntimeException failure) {
@@ -102,7 +105,10 @@ public class CreateTestJmsConsumerFlowAction implements ActionListener {
 
     private static void copyCompatibleConfiguration(FlowElement source, FlowElement target) {
         for (String propertyName : target.getComponentMeta().getPropertyKeys()) {
-            if ("componentName".equals(propertyName) || "configuredResourceId".equals(propertyName)) continue;
+            // Imported producers can carry an explicit runtime configurationId. A reader has a
+            // different configuration class and private destination, so keep its own identity.
+            if ("componentName".equals(propertyName) || "configuredResourceId".equals(propertyName)
+                    || ComponentMeta.CONFIGURATION_ID_KEY.equals(propertyName)) continue;
             ComponentProperty sourceProperty = source.getProperty(propertyName);
             if (sourceProperty != null && sourceProperty.getValue() != null) {
                 target.setPropertyValue(propertyName, sourceProperty.getValue());

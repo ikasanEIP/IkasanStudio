@@ -20,7 +20,6 @@ import java.awt.event.MouseEvent;
 import java.util.List;
 import javax.swing.*;
 import org.ikasan.studio.core.metapack.model.ComponentMeta;
-import org.ikasan.studio.core.model.analysis.JmsFlowConnections;
 import org.ikasan.studio.core.model.analysis.TestJmsHarnessLinks;
 import org.ikasan.studio.core.model.ikasan.instance.BasicElement;
 import org.ikasan.studio.core.model.ikasan.instance.Flow;
@@ -43,7 +42,6 @@ import org.ikasan.studio.ui.UiContext;
 import org.ikasan.studio.ui.actions.*;
 import org.ikasan.studio.ui.actions.ReplaceReferencesAction;
 import org.ikasan.studio.ui.viewmodel.AbstractViewHandlerIntellij;
-import org.ikasan.studio.ui.viewmodel.IkasanFlowRouteViewHandler;
 import org.jetbrains.annotations.NotNull;
 
 public class DesignCanvasContextMenu {
@@ -162,21 +160,7 @@ public class DesignCanvasContextMenu {
 
             menu.addSeparator();
             int checksStart = menu.getComponentCount();
-            if (flowElement.getComponentMeta().supportsSendTestMessage()
-                    && project.getService(IkasanDebugSessionService.class).isDebugModuleRunning()) {
-                menu.add(IkasanFlowRouteViewHandler.usesTriggerBadge(flowElement)
-                        ? createTriggerScheduledConsumerMenuItem(project, ikasanBasicElement)
-                        : createSendTestMessageMenuItem(project, ikasanBasicElement));
-            }
-            if (flowElement.getComponentMeta().isTimeEventConsumer()
-                    && (flowElement.getComponentMeta().isLocalFileConsumer()
-                    || ComponentMeta.FILE_TRANSFER_TEST_PAYLOAD_ADAPTER
-                    .equals(flowElement.getComponentMeta().getTestPayloadAdapter()))) {
-                JMenuItem scan = new JMenuItem(StudioBundle.message("menu.TriggerLocalFileScan"));
-                scan.addActionListener(new TriggerScheduledConsumerAction(project, flowElement));
-                menu.add(scan);
-                menu.add(createTriggerNowLimitationsMenuItem(project));
-            }
+            addConsumerTests(menu, project, flowElement);
             if (flowElement.getComponentMeta().isLocalFileConsumer()) {
                 JMenuItem directory = new JMenuItem(StudioBundle.message("menu.ShowLocalFileScanDirectory"));
                 directory.addActionListener(new ShowLocalFileScanDirectoryAction(project, flowElement));
@@ -209,8 +193,7 @@ public class DesignCanvasContextMenu {
                         flowElement.getPropertyValueAsString("clientID")));
                 menu.add(fileHistory);
             }
-            if (JmsFlowConnections.isJmsProducer(flowElement)
-                    && CreateTestJmsConsumerFlowAction.supports(flowElement)) {
+            if (ComponentTestTool.supportsReader(flowElement)) {
                 menu.addSeparator();
                 menu.add(createTestJmsConsumerFlowMenuItem(project, flowElement));
             }
@@ -448,29 +431,14 @@ public class DesignCanvasContextMenu {
 
     static JPopupMenu createEndpointMenu(Project project, FlowElement flowElement) {
         JPopupMenu menu = new JPopupMenu();
-        if (flowElement.getComponentMeta().supportsSendTestMessage()
-                && project.getService(IkasanDebugSessionService.class).isDebugModuleRunning()) {
-            menu.add(IkasanFlowRouteViewHandler.usesTriggerBadge(flowElement)
-                    ? createTriggerScheduledConsumerMenuItem(project, flowElement)
-                    : createSendTestMessageMenuItem(project, flowElement));
-        }
-        if (flowElement.getComponentMeta().isTimeEventConsumer()
-                && (flowElement.getComponentMeta().isLocalFileConsumer()
-                || ComponentMeta.FILE_TRANSFER_TEST_PAYLOAD_ADAPTER
-                .equals(flowElement.getComponentMeta().getTestPayloadAdapter()))) {
-            JMenuItem scan = new JMenuItem(StudioBundle.message("menu.TriggerLocalFileScan"));
-            scan.addActionListener(new TriggerScheduledConsumerAction(project, flowElement));
-            menu.add(scan);
-            menu.add(createTriggerNowLimitationsMenuItem(project));
-        }
+        addConsumerTests(menu, project, flowElement);
         if (flowElement.getComponentMeta().isLocalFileConsumer()) {
             JMenuItem directory = new JMenuItem(StudioBundle.message("menu.ShowLocalFileScanDirectory"));
             directory.addActionListener(new ShowLocalFileScanDirectoryAction(project, flowElement));
             menu.add(directory);
         }
         addRemoteFilesMenuItem(menu, project, flowElement, true);
-        if (JmsFlowConnections.isJmsProducer(flowElement)
-                && CreateTestJmsConsumerFlowAction.supports(flowElement)) {
+        if (ComponentTestTool.supportsReader(flowElement)) {
             addSeparatorIfNotEmpty(menu);
             menu.add(createTestJmsConsumerFlowMenuItem(project, flowElement));
         }
@@ -529,16 +497,20 @@ public class DesignCanvasContextMenu {
         return item;
     }
 
-    private static JMenuItem createSendTestMessageMenuItem(Project project, BasicElement ikasanBasicElement) {
-        JMenuItem item = new JMenuItem(StudioBundle.message(ikasanBasicElement instanceof FlowElement element
-                && element.getComponentMeta().isLocalFileConsumer() ? "menu.TestWithSelectedFiles" : "menu.SendTestMessage"));
-        item.addActionListener(new SendTestMessageAction(project, ikasanBasicElement));
-        return item;
+    private static void addConsumerTests(JPopupMenu menu, Project project, FlowElement element) {
+        ComponentTestTool tool = ComponentTestTool.consumerTool(element);
+        if (tool != null && project.getService(IkasanDebugSessionService.class).isDebugModuleRunning()) {
+            menu.add(testItem(tool, project, element));
+        }
+        if (ComponentTestTool.supportsScan(element)) {
+            menu.add(testItem(ComponentTestTool.SCAN, project, element));
+            menu.add(createTriggerNowLimitationsMenuItem(project));
+        }
     }
 
-    private static JMenuItem createTriggerScheduledConsumerMenuItem(Project project, BasicElement ikasanBasicElement) {
-        JMenuItem item = new JMenuItem(StudioBundle.message("menu.TriggerScheduledConsumer"));
-        item.addActionListener(new TriggerScheduledConsumerAction(project, ikasanBasicElement));
+    private static JMenuItem testItem(ComponentTestTool tool, Project project, FlowElement element) {
+        JMenuItem item = new JMenuItem(tool.label());
+        item.addActionListener(tool.action(project, element));
         return item;
     }
 
@@ -550,9 +522,7 @@ public class DesignCanvasContextMenu {
             unavailable.setToolTipText(StudioBundle.message("tooltip.TestJmsConsumerAlreadyExists"));
             return unavailable;
         }
-        JMenuItem item = new JMenuItem(StudioBundle.message("menu.CreateTestJmsConsumerFlow"));
-        item.addActionListener(new CreateTestJmsConsumerFlowAction(project, producer));
-        return item;
+        return testItem(ComponentTestTool.CREATE_READER, project, producer);
     }
 
     private static JMenuItem createStartTestMailServerMenuItem(Project project, BasicElement ikasanBasicElement) {

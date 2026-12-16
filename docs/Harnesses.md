@@ -1,14 +1,28 @@
 # Testing with harnesses
 
-Harnesses support local development. Start with a disposable project and test endpoints, apply **Update Code**, and restart the module whenever generated configuration changes. Actions are shown only for components and states that support them. Toolbar harness start/stop controls manage the module's FTP, local SFTP and mail test harnesses; they do not start a JMS broker or the application.
+Open the **Harness** cog on the canvas to see the tests available for each flow and component.
+It appears as soon as the module supports a component test or harness override, including
+on an imported module before you create a JMS reader or start the module.
+
+- **Component tests** lists actions such as **Send Test Message**, **Trigger Now** and
+  **Check for files**. Start **Debug module** to enable consumer tests.
+- **Create test JMS consumer flow** is available for supported producers while the module
+  is stopped as well as while it is running. Review the [diversion behaviour](#jms-readers)
+  before enabling a reader.
+- **Harness overrides** appears when there are connections to configure for the next launch.
+  Opening the cog alone leaves those selections unchanged.
+
+Use test endpoints and restart the module whenever generated configuration changes.
+The toolbar shows Harness Start and Stop for FTP, local SFTP and mail servers.
+JMS readers use the module's configured broker.
 
 The Harness group distinguishes ownership from availability. A green badge and **running here** mean this project owns running servers. An amber badge and **shared only** mean its own servers are stopped but a shared/external SMTP listener is available. **Stopped here** means neither is reported. Hover over Stop for ownership details. Stop remains available for recovery of an untracked local mail harness; a shared server does not become owned by this project.
 
 ## Mix harness and configured connections
 
-Use the **Harness overrides** cog in the **Harness** toolbar group to choose which components use
-local harness settings. Each checkbox enables harness-owned connection settings for one
-component; it does not edit that component's configured properties. For example, use the
+Open the **Harness** cog and select components under **Harness overrides**.
+Each checkbox enables harness-owned connection settings for one
+component while preserving that component's configured properties. For example, use the
 local SFTP harness for one consumer and the local email inbox for one producer while
 another SFTP connection and JMS connection retain their development-region settings.
 
@@ -117,7 +131,13 @@ Generated JUnit flow tests retain their separate self-contained SFTP fixtures; s
 
 ## JMS readers
 
-On a supported JMS Producer, choose **Create test JMS consumer flow**. Enable the producer in **Harness overrides…** to divert it to the reader's private test destination on the next launch. Disable it to restore the configured destination without deleting the reader. Run in Debug mode and use **Jump to Debug Component** on the harness node to place a breakpoint and inspect messages.
+Open the **Harness** cog or right-click the JMS producer and choose **Create test JMS consumer flow**.
+Studio checks the producer's model settings for an ActiveMQ JNDI factory and a `vm://` provider URL.
+The reader has its own configuration ID, including when the producer was imported with an explicit ID.
+Before launching, check the producer's selection under **Harness overrides**. Enabling it diverts
+messages to the reader's private test destination on the next launch. Disable it to restore the
+configured destination without deleting the reader. Run in Debug mode and use **Jump to Debug Component**
+on the harness node to place a breakpoint and inspect messages.
 
 Messages are consumed, not copied, forwarded or replayed. Messages already on the original destination can still reach its normal consumers. Older readers created without diversion share the original destination. Use **Message Consumption Warning...** for the relevant warning. Remove the reader using **Remove test harness**, then regenerate/restart to restore the producer's configured destination. The reader still needs a functioning JMS provider; it is not an embedded broker. See [JMS object messages](JmsObjectMessages.md) for serialization and trusted-package requirements.
 

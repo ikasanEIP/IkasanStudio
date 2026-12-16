@@ -47,6 +47,38 @@ class HarnessControlActionsTest {
         assertThat(HarnessControlActions.hasHarnesses(null)).isFalse();
     }
 
+    @Test
+    void componentTestsAreDiscoverableWithoutAReaderOrServer() throws Exception {
+        Module consumer = moduleWith(TestFixtures.getSpringJmsConsumer(BASE_META_PACK));
+        assertThat(HarnessControlActions.hasHarnesses(consumer)).isFalse();
+        assertThat(ComponentTestTool.hasTests(consumer)).isTrue();
+
+        FlowElement publisher = TestFixtures.getJmsProducer(BASE_META_PACK);
+        Module module = moduleWith(publisher);
+        publisher.setPropertyValue("connectionFactoryJndiPropertyFactoryInitial", "org.apache.activemq.jndi.ActiveMQInitialContextFactory");
+        publisher.setPropertyValue("connectionFactoryJndiPropertyProviderUrl", "tcp://localhost:61616");
+        assertThat(ComponentTestTool.hasTests(module)).isFalse();
+        publisher.setPropertyValue("connectionFactoryJndiPropertyProviderUrl", "vm://local");
+        assertThat(ComponentTestTool.hasTests(module)).isTrue();
+        assertThat(HarnessControlActions.hasHarnesses(module)).isFalse();
+
+        assertThat(ComponentTestTool.hasTests(null)).isFalse();
+        assertThat(ComponentTestTool.hasTests(moduleWith(TestFixtures.getDevNullProducer(BASE_META_PACK)))).isFalse();
+        assertThat(ComponentTestTool.hasTests(moduleWith(TestFixtures.getEventGeneratingConsumer(BASE_META_PACK)))).isFalse();
+        consumer.getFlows().get(0).setPropertyValue("testHarnessOwner", "Orders/Send");
+        assertThat(ComponentTestTool.hasTests(consumer)).isFalse();
+    }
+
+    @Test
+    void consumerToolsFollowTheCanvasActions() throws Exception {
+        FlowElement local = TestFixtures.getLocalFileConsumer(BASE_META_PACK);
+        assertThat(ComponentTestTool.consumerTool(local)).isEqualTo(ComponentTestTool.SELECT_FILES);
+        assertThat(ComponentTestTool.supportsScan(local)).isTrue();
+        assertThat(ComponentTestTool.consumerTool(TestFixtures.getScheduledConsumer(BASE_META_PACK)))
+                .isEqualTo(ComponentTestTool.TRIGGER);
+        assertThat(ComponentTestTool.consumerTool(TestFixtures.getSpringJmsConsumer(BASE_META_PACK)))
+                .isEqualTo(ComponentTestTool.SEND);
+    }
 
     @Test
     void startAndStopActionsAreIndependentlyAvailableRegardlessOfRunningState() throws Exception {

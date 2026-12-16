@@ -5,6 +5,8 @@ version's notes, or the Unreleased notes while that version is being prepared.
 
 ## [Unreleased]
 
+- The **Harness** cog now shows available component tests before the first launch. Create a JMS reader from the cog, even for an imported producer with its own configuration ID.
+
 - Source-assisted configuration import pairs module settings with matching Maven test overrides. Review which keys they supply, then create and select a local Run and Debug configuration set. Test values stay in a separate Git-ignored copy.
 
 - **Import Configuration** now flags missing and circular property references before saving. See where each key is used, enter a value, choose matches from another properties file or leave the reference for a configuration set or the runtime environment.
