@@ -115,6 +115,28 @@ class KitTests(unittest.TestCase):
             self.assertIsNotNone(artifact)
             self.assertEqual(baseline["packVersion"], artifact.findtext("{*}version"))
 
+    def test_offline_layout_guidance_links_to_the_shipped_manuals_for_both_starters(self):
+        for v5 in (False, True):
+            with self.subTest(v5=v5), tempfile.TemporaryDirectory() as directory:
+                kit = Path(directory)
+                builder.copy_reference_docs(kit, v5)
+                manuals = kit / "reference"
+                guide = (manuals / "METAPACK.md").read_text(encoding="utf-8")
+                self.assertIn("](ProjectLayout.md)", guide)
+                self.assertIn("](ExistingModuleAdoption.md)", guide)
+                self.assertIn("](../schemas/)", guide)
+                self.assertTrue((kit / "schemas/component.schema.json").is_file())
+                for name in ("ExistingModuleAdoption", "SourceAssistedModuleImport", "ProjectFilesAndRecovery"):
+                    self.assertTrue((manuals / (name + ".md")).is_file())
+                layout = (manuals / "ProjectLayout.md").read_text(encoding="utf-8")
+                self.assertIn("](METAPACK.md#distribution-profiles-generator-api-8)", layout)
+                example = (manuals / "ExampleMetaPack.md").read_text(encoding="utf-8")
+                self.assertIn("](../starter/README.md)", example)
+                self.assertIn("](../starter/AGENTS.md#verify-the-application-layout)", example)
+                # Literal component help examples are instructions for authors, not kit links.
+                help_text = (manuals / "ComponentDocumentation.md").read_text(encoding="utf-8")
+                self.assertIn("`[More details](Details.md)`", help_text)
+
     def test_v5_starter_uses_current_baseline_and_distinct_id(self):
         with tempfile.TemporaryDirectory() as directory:
             destination = Path(directory) / "starter"

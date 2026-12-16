@@ -45,7 +45,9 @@ to generate its full Maven application. Pack tests do not replace application ru
 3. Choose **Tools → Ikasan Studio → Versions & Meta-Packs → Manage Meta-Packs… → Install from JAR…**, select the example JAR and restart.
 4. Select **ExampleIkasan5**, or import `target/demo-render/model.json` into a new Studio project.
 5. Set the project SDK, Maven importer/runner and Application Run/Debug JRE to **JDK 25**.
-   Generate and test the application against the released 5.1.0 dependencies.
+   Generate and [check the application layout](AGENTS.md#verify-the-application-layout)
+   against the released 5.1.0 dependencies. This API 3 example uses Studio Standalone.
+   For configurable Shell profiles, use the API 8 kit described below.
 6. Reopen the project to demonstrate persistence. Manage the installed example through
    **Tools → Ikasan Studio → Versions & Meta-Packs → Manage Meta-Packs…**.
 

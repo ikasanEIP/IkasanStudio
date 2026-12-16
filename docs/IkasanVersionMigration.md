@@ -65,8 +65,8 @@ A compilation failure after the commit leaves the migration applied. Correct the
 - The model's selected version and supported component identities are mapped through explicit directional rules supplied with the target meta-pack.
 - JMS, JAXB and resource exception type references move between `javax` and `jakarta` in recognised type fields. Resolver keys and caught exception types change together. Arbitrary descriptions and opaque extension values are not subjected to text replacement.
 - Shared properties retain their values. Changed defaults are made explicit where a source value can be preserved; unsupported type/property changes require a separate rule or source-model correction.
-- Studio regenerates its application, module configuration, flows, factories, generated property classes, properties, H2 POM and offline AI contract. The root POM adopts the target Ikasan BOM, dependencies and Java compiler settings. Unversioned dependencies contributed by source-pack components and no longer required by the target pack are removed when their declarations are otherwise unmodified (for example the old JAXB API/runtime). Explicit versions, customised declarations and unrelated dependencies are preserved; review their compatibility in the POM diff.
-- Existing root `AGENTS.md` and files under `user/` are preserved, except reviewed import declarations when **Apply recommended migration search and replace** is selected. Migration does not rewrite business logic or regenerate existing user stubs. Import edits are limited to `user/src/main/java`; test sources stay unchanged. Review custom classes, injected beans, JMS/JAXB/resource imports and Debug support for target API compatibility.
+- Studio regenerates the application, module configuration, Studio-owned flows and factories, generated property classes, properties, independent H2 launcher and offline AI contract. Check the target Ikasan BOM, dependencies and Java settings in the application POM (`jar/pom.xml` in [new workspaces](ProjectLayout.md)). Review any parent and deployment changes in the diff. Studio removes unchanged, unversioned dependencies supplied by retired components. It preserves explicit versions, customised declarations and unrelated dependencies.
+- Studio preserves the root `AGENTS.md`, developer implementations and tests. Selecting **Apply recommended migration search and replace** allows reviewed Java import edits in `jar/src/main/java` (`user/src/main/java` relative to an older application reactor). Review custom classes, injected beans, JMS/JAXB/resource imports and Debug support for target API compatibility.
 - Opaque module, flow and component JSON fields survive loading and subsequent saving. If another model structure cannot survive Studio's round trip, migration is blocked.
 
 A model conversion does not prove equivalent runtime behaviour. Unsupported version pairs and unrecognised component identities are blocked rather than guessed.
@@ -132,11 +132,10 @@ checks. See the fixture's coverage notes for visual-only entries and shutdown li
 
 ## Verify your own project or migrate without IntelliJ
 
-The [command-line migration and verification tools](CommandLineMigration.md) run your
-project's Maven tests before and after an upgrade and compare model/source preservation.
-They are independent of the all-components fixture. A standalone Java 17 utility also
-provides saved migration previews and explicit apply with recovery snapshots, using the
-same engine as Studio. Close the project in IntelliJ before applying CLI changes.
+Follow the [verification steps for your layout](CommandLineMigration.md#choose-the-verification-steps-for-your-layout).
+Run Maven before and after migration. The Python comparison tool requires an older reactor
+with `user/`. The standalone Java 17 CLI provides saved migration previews and explicit apply
+with recovery snapshots using the same engine as Studio. Close the project in IntelliJ before applying CLI changes.
 
 ### Reusable flow tests
 
@@ -152,8 +151,10 @@ Ikasan Studio or the module context menu before migration. This creates tests un
 it complements the business scenarios in `user-flow-tests`.
 
 1. Generate and commit the baseline with the original application. Run
-   `mvn -pl generated -am test` from the project root, plus your business tests.
-2. Save `generated/target/surefire-reports` outside `target/` as before evidence.
+   `mvn -pl jar -am test` from the workspace root, plus your business tests.
+2. Save `jar/target/surefire-reports` outside `target/` as before evidence.
+   Older reactors use `mvn -pl generated -am test` and `generated/target/surefire-reports`
+   relative to their application root.
 3. Migrate the application using the workflow above. Leave both sets of test sources unchanged.
 4. Run the same tests with the target JDK, save the after reports separately, and compare
    passed, failed and skipped checks. Investigate any compilation or contract failures.

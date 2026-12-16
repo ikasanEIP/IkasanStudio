@@ -3,13 +3,27 @@
 These tools work with a developer's **existing Studio Maven project**. They do not require
 our all-components regression fixture, its flow names or its local service harnesses.
 
-- `studio_upgrade.py` records before/after build, test, source and model evidence.
+- `studio_upgrade.py` records before/after build, test, source and model evidence for **older application reactors** with a `user/` directory.
 - `studio-cli` validates models, renders a fresh output preview, and previews/applies supported version migrations using the **same engine and recovery transaction as the IntelliJ plugin**. IDE exports also include the saved project’s required custom pack.
 
 A passing report means the existing tests passed and preservation checks passed. It is
 not certification that every flow works. Tests must explicitly assert real delivery,
 error handling, idle readiness and later delivery for those behaviours to be verified.
 No tests, all skipped tests or missing fresh test reports produce **INCOMPLETE**, not PASS.
+
+### Choose the verification steps for your layout
+
+For [new projects](ProjectLayout.md) with sibling `generated/` and `jar/`, use the Java
+`studio-cli` commands below. The separate Python verifier still expects `user/`.
+Skip the `studio_upgrade.py` commands for this layout. Run `mvn -B -V clean verify`
+from the workspace root before and after migration with the corresponding JDK. Save
+the test reports from `jar/target/` and any flow-test modules outside the build tree
+before cleaning. Compare the executed tests and review model, source and configuration
+changes against the migration diff and version control. These manual checks leave
+the Python comparison report unavailable.
+
+For older projects with `user/` or `jar/user/`, follow the Python verification and
+comparison steps below. Keep the existing directory structure.
 
 ## Obtain the tools
 
@@ -71,13 +85,16 @@ From a separate copy of your Studio project:
 /path/to/tools/bin/studio-cli render --project /path/to/project --output /path/to/new-render-preview
 ```
 
-`validate` checks the model/pack structure and revision lock. It does **not** compile the application, execute tests or certify runtime behaviour. `render` uses the shared Studio project renderer and writes Studio-owned artifacts, model/catalogue metadata and a proposed root POM into a **new directory outside the source project**. Existing output directories are rejected; failures clean up staging. The command leaves source-project files and developer implementations unchanged. It is an inspection preview, not an in-place regeneration command or a complete application copy. In particular, it does not copy `user/`, environment files or business tests.
+`validate` checks the model, pack structure and revision lock. Compilation, tests and runtime checks remain separate. `render` writes a preview of the generated artifacts, model, catalogue and Maven files into a **new directory outside the source project**. Existing output directories are rejected. The preview leaves the original project unchanged and omits developer implementations, local settings and business tests.
 
 Custom pack validation/rendering does not enable arbitrary pack-to-pack migration. `preview`/`apply` still support only **V3.3.9 ↔ V4.1.6**. CLI errors return **1**; successful validation/rendering return **0**. Project revision guards still apply after moving the tools. To switch pack artifacts, produce a new reviewed export instead of editing the manifest or copying untracked JARs into it.
 
 Pack export includes descriptors/templates/artwork, not the application’s Maven dependencies or external services. Maven verification still needs those dependencies in a cache or accessible repository, and the application’s tests must establish real delivery, idle readiness and later delivery. Generic developer distributions built with `distZip` remain bundled-only until exported with a project selection; older generic distributions without a portable pack directory retain their existing CLI behaviour.
 
 ## Verify before and after an IDE upgrade
+
+This Python workflow applies to older reactors with `user/`. For new workspaces,
+follow the [Maven verification steps](#choose-the-verification-steps-for-your-layout).
 
 Save files, commit/back up the project and configure its test environment. These are
 **your project tests**, so they may contact the services selected by your Maven profiles
@@ -146,7 +163,9 @@ Supported paths are **V3.3.9 ↔ V4.1.6**. Stop the module, save changes and **c
 in IntelliJ** before CLI apply. The standalone tool cannot coordinate with Studio's
 in-memory model, pending edits or IDE generation guards. Use a single CLI writer.
 
-From the project root (replace `/path/to/tools` with the extracted distribution):
+Run the commands from the project root. Replace `/path/to/tools` with the extracted
+distribution. For new projects, substitute the [Maven verification steps](#choose-the-verification-steps-for-your-layout)
+for the three Python commands.
 
 ```sh
 python3 /path/to/tools/bin/studio_upgrade.py verify . --report migration-before
@@ -164,7 +183,8 @@ creating an applicable plan. The plan is tied to that project path and renderer 
 apply rejects stale files, altered developer files or a changed renderer. Keep the plan
 private: it includes original/proposed generated configuration and POM contents.
 
-Apply is explicit authorization to write the previewed generated files and root POM.
+Apply authorises the previewed changes to generated files, project POMs and any
+Studio-managed deployment files shown in the diff.
 It preserves `AGENTS.md` and developer code except explicitly selected, reviewed user import updates. In the POM it removes unchanged, unversioned
 source-component dependencies retired by the target pack, while retaining explicit
 overrides and unrelated dependencies. It stores a recovery snapshot under
@@ -239,7 +259,8 @@ pass `--update-user-imports false` or omit the option. The selection is stored i
 recomputes the edits and rejects stale files or altered proposals. The `.diff` includes every
 changed source file. Review before applying. Recovery snapshots include the original files.
 
-Only Java import declarations under `user/src/main/java` are eligible. Directional target-pack
+Only Java import declarations in the developer source tree are eligible. This is
+`jar/src/main/java` in new projects or `user/src/main/java` relative to an older application reactor. Directional target-pack
 `userImportPrefixes` rules cover JMS, JAXB and resource API namespaces. Comments, strings,
 method bodies, fully qualified references and test sources are preserved. Files containing
 Unicode escapes are left unchanged. Review remaining references and dependency compatibility

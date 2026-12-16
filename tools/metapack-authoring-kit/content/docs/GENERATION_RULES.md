@@ -14,8 +14,48 @@ Read schemas/component.schema.json and reference/METAPACK.md alongside the publi
 | List<String> or Map<String,String> | Supported typed collection metadata; test empty, escaping and external overrides |
 | Arbitrary nested objects, expressions or non-string map entries | Explicit configuration bean/adapter or documented unsupported shape; do not pretend it is a string map |
 | Existing implementation referenced by runtime import | Preserve it; do not generate a replacement business stub |
-| Runtime Maven library | jarDependencies on generated output, plus explicit authoring test dependencies |
+| Runtime Maven library | Component `jarDependencies` for the application, plus explicit authoring test dependencies |
 | Deployment credentials | Secret/password treatment and synthetic fixture placeholders; no real values in the pack |
+
+## Application layout
+
+Run `python verify.py` in the kit root on JDK 17 to build the starter. Install the pack JAR
+and create a **separate scratch application** in Studio. Use JDK 17 for the V4 application
+or JDK 25 for V5. Paths below start at the application workspace root.
+
+1. **Check generation.** Studio selects the directories and creates the Maven build.
+   `jar/pom.xml` compiles `generated/src/main/java/` and `jar/src/main/java/` into one JAR.
+   Check that it resolves your runtime library from the component descriptor. Keep
+   business logic and Spring wiring in the developer tree. Regenerate after an edit and
+   verify it survives. Keep `generated/src/main/model/model.json` under version control.
+2. **Prove the settings order.** Use a real component property and synthetic test data.
+   For example, for a project named `orders` with a boolean debug setting, use the
+   following files. Replace `orders.publisher.debug` with the actual binding key.
+
+   | File | Test value |
+   | --- | --- |
+   | `generated/src/main/resources/application.properties` | Check the generated default and import. Change defaults through Studio. |
+   | `config/orders.properties` | Set `orders.publisher.debug=${publisher.debug}` and `publisher.debug=false` on separate lines. |
+   | `jar/src/test/resources/orders-override.properties` | Set `publisher.debug=true`. Keep the seeded `persistence.dir=./jar/persistence`. |
+   | `config/local/local-execution-overrides.properties` | Temporarily set `publisher.debug=false`. Keep this file out of Git. |
+
+   With **Project defaults**, expect `false`. With the suggested **local** set, expect
+   `true` before adding the private value and `false` afterwards. Relaunch between checks.
+   Inspect the bound Java value. Check saved configuration sets and external overrides if
+   results differ. See [settings and file names](../reference/ProjectLayout.md#application-settings-and-local-overrides).
+3. **Check deployment.** Run `mvn clean verify` from the application root. Studio creates
+   the standard assembly. The pack declares profiles under `distribution` in `metapack.json`
+   and can supply environment files under `studio/metapack/<id>/distribution/bin/`.
+   Both API 8 starters default to `IKASAN_SHELL_CONFIG_SERVICE`. Check that the Shell
+   and application both retrieve the correct settings. The file-based `IKASAN_SHELL`
+   profile includes shared settings. Compare the [archive contents](../reference/ProjectLayout.md#distribution-profiles)
+   with CI. Neither profile should ship test or private overrides.
+
+Older Studio projects may use `user/src/` and `studio-local.properties`. Leave those paths
+in place. For [an existing Maven checkout](../reference/ExistingModuleAdoption.md), respect
+the recorded flow owners and original deployment build. When importing into a separate
+project, check the [reviewed configuration files](../reference/SourceAssistedModuleImport.md)
+and the selected Run and Debug set before diagnosing a missing property.
 
 ## Language and factory wiring
 

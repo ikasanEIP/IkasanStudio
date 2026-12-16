@@ -44,8 +44,10 @@ Use prompt 04. Create synthetic module/configuration REST fixtures using the rea
 no production values. Check exact class matching, field mappings, null/omitted values and unknown
 fields. Keep Studio property aliases distinct from genuine REST name differences.
 
-Generate a representative application's POM and factories. Compile against the real internal library,
-then use local test transports or approved work endpoints to verify first delivery, idle readiness,
+Generate a separate scratch application and follow the [application layout checks](GENERATION_RULES.md#application-layout).
+Use the application JDK to run `mvn clean verify` from its root. Check the selected
+[distribution profile](../reference/ProjectLayout.md#distribution-profiles) against the CI artifact.
+Use local test transports or approved work endpoints to verify first delivery, idle readiness,
 second delivery, failure/rollback behaviour where relevant, stop and cleanup. Contract validation is
 not runtime certification. A MANUAL flow awaiting an endpoint is incomplete, not a passing demo.
 

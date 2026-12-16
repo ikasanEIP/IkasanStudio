@@ -17,7 +17,28 @@ Choose the Ikasan release your components run against. Both Maven starters use *
 2. [Install the pack JAR](#install-into-studio), restart IntelliJ and select the example in a scratch project. Try the sample model. Choose **Studio Standalone** for a local demo without a configuration server.
 3. Give a new pack its own ID and Maven coordinates. Keep the resource directory, manifest and tests aligned. Reuse the original ID when updating an existing pack.
 4. Add one representative component and verify its generated Java, Spring wiring and configuration against the actual runtime library. The kit includes `docs/WORKFLOW.md`, `docs/GENERATION_RULES.md` and numbered Copilot prompts under `.github/prompts/`. After editing the starter, run `python verify.py --build-only`.
-5. Build and run a generated application. Check first delivery, idle readiness and a second delivery in the same process before expanding the catalogue.
+5. Build and run the [generated application](#check-the-generated-application). Check first delivery, idle readiness and a second delivery in the same process before expanding the catalogue.
+
+### Check the generated application
+
+The authoring project produces a pack JAR for IntelliJ. Use a separate scratch application to
+verify what a developer and CI will receive. Run `mvn clean verify` from that application's
+root with the application JDK.
+
+- Studio creates sibling `generated/` and `jar/` directories. Check that `jar/pom.xml`
+  compiles both Java trees and resolves the component library. Regenerate after editing a
+  stub in `jar/src/main/java/` and check that the edit survives.
+- Follow the [settings order](ProjectLayout.md#application-settings-and-local-overrides).
+  Give a placeholder a safe default in `config/<name>.properties` and a different value
+  in `jar/src/test/resources/<name>-override.properties`. Launch with **Project defaults**
+  and then with **local**. Verify which value actually reaches the component on each run.
+- Both API 8 VDI starters default to **Ikasan Shell with Configuration Service**. The bundled
+  V4 and V5 packs default to file-based **Ikasan Shell**. Check the [ZIP layout](ProjectLayout.md#distribution-profiles)
+  for the chosen profile, including the deployment name expected by CI. A local demo
+  with **Studio Standalone** leaves the service deployment untested.
+- [Enabling Studio on an existing module](ExistingModuleAdoption.md) keeps its original
+  assembly and recorded flow owners. Test that build separately. Selecting a pack alone
+  does not change its deployment.
 
 ## Current position
 
@@ -88,9 +109,11 @@ This uses build-time assembly from the pinned official pack artifact, rather tha
 runtime inheritance. Review and release baseline changes deliberately. Application
 startup and continued delivery still require separate runtime verification.
 
-## Standalone project setup
+## Alternative Gradle pack project
 
-Use a Gradle wrapper, Java 17 and the following layout:
+The Maven starter and VDI kits are ready to build. If your team uses Gradle for authoring,
+use a Gradle wrapper and JDK 17 in a separate pack repository. This tree describes the
+pack source. Studio creates the [application workspace](ProjectLayout.md) separately.
 
 ```text
 custom-ikasan-pack/
@@ -100,6 +123,7 @@ custom-ikasan-pack/
     metapack.json
     library/                 # complete category/component descriptors and icons
     templates/               # complete version-specific template set
+    distribution/bin/        # optional Shell environment files
   src/test/java/com/acme/AcmePackTest.java
   src/test/resources/samples/model.json
 ```
@@ -151,7 +175,7 @@ Alternatively, run `./gradlew -p headless publishToMavenLocal` in Studio, remove
 
 ## Manifest, metadata and tests
 
-Use schema 2 and declare the generator API required by your resources (API 5 for Maven plugin defaults; do not lower the copied baseline's requirement), a `packVersion` such as `0.1.0-SNAPSHOT`, and an `id` matching the resource directory. Preserve the exact runtime `ikasanVersion`, Java baseline and BOM contract from the chosen platform. The custom ID does not change the runtime version. Declare justified explicit third-party dependency versions in `compatibilityOverrides` as required by the validator.
+Use schema 2 and keep the generator API required by the full baseline. The current starters use API 8 for distribution profiles. Set a `packVersion` such as `0.1.0-SNAPSHOT` and an `id` matching the resource directory. Preserve the exact runtime `ikasanVersion`, Java baseline and BOM contract from the chosen platform. The custom ID does not change the runtime version. Declare justified explicit third-party dependency versions in `compatibilityOverrides` as required by the validator.
 
 Follow [meta-pack authoring](../src/main/resources/studio/metapack/METAPACK.md), the [schemas](../src/main/resources/studio/metapack/schema/) and [compliance requirements](../src/main/resources/studio/metapack/METAPACK_COMPLIANCE.md). Review copied compatibility overrides rather than dropping them or assuming they suit a different runtime.
 

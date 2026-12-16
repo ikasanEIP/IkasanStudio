@@ -21,8 +21,10 @@ The kit sets `distribution.defaultProfile` to `IKASAN_SHELL_CONFIG_SERVICE`. Thi
 launchers and `config-service-env.sh` directly in the versioned directory inside
 `<deployment>-distribution-<version>.zip`. Set `CONFIG_SERVICE_URL` at deployment and supply the
 module settings through that service. For a file-based deployment select `IKASAN_SHELL`.
-Keep the matching version pins. See `reference/METAPACK.md` and `reference/ProjectLayout.md`
-in the kit, then verify the built ZIP with your deployment tooling.
+Keep the matching version pins. Use a separate JDK 25 application for the
+[layout checks](../docs/GENERATION_RULES.md#application-layout). Review
+[deployment defaults and environment files](../reference/METAPACK.md#distribution-profiles-generator-api-8).
+Verify the [Shell layout](../reference/ProjectLayout.md#distribution-profiles) with your deployment tooling.
 
 The kit provides the current official baseline and tests. It does not install private runtime libraries
 or generated application dependencies. Keep the authoring artifact and actual runtime libraries separate.

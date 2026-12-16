@@ -3,6 +3,9 @@
 This archived ZIP predates component documentation and distribution profiles. For a new pack,
 start with the [developer handover](../../docs/CustomMetaPackHandover.md#start-here) and
 [build the current API 8 kit](../../tools/metapack-authoring-kit/README.md) using `--target v5`.
+For the sibling `generated/` and `jar/` [application layout](../../docs/ProjectLayout.md),
+use the freshly built kit and its matching plugin. Check `generatorApiVersion` in
+`build-receipt.json` before transferring it. The steps below describe the archived API 6 kit.
 
 Download `ikasan5-metapack-authoring-kit.zip` and its `.sha256` file using GitHub's **Download raw file** button.
 This is one ordinary ZIP; the earlier [V4 kit](../metapack-authoring-kit/README.md) remains separate.

@@ -3,6 +3,9 @@
 These archived ZIPs contain the Ikasan 4.1.6 starter for **generator API 1**. For a new pack,
 start with the [developer handover](../../docs/CustomMetaPackHandover.md#start-here) and
 [build the current API 8 kit](../../tools/metapack-authoring-kit/README.md) using `--target v4`.
+For the sibling `generated/` and `jar/` [application layout](../../docs/ProjectLayout.md),
+use the freshly built kit and its matching plugin. Check `generatorApiVersion` in
+`build-receipt.json` before transferring it. The extraction steps below apply only to the archived pair.
 The [archived V5 kit](../metapack-authoring-kit-v5/README.md) is separate.
 
 Download **both** ZIP files from this directory using GitHub's **Download raw file** button:

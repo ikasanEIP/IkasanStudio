@@ -10,6 +10,14 @@ a local IDE and prompt instructions are not data-isolation controls.
   the user explicitly chooses a different runtime and its complete pack is supplied.
 - Preserve the manifest's `distribution` settings and version pins. Review deployment choices in
   `reference/METAPACK.md` and `reference/ProjectLayout.md` before changing the default profile.
+- Read `AGENTS.md` in the starter and the application layout section of `docs/GENERATION_RULES.md`
+  in the kit root. In a new application, `jar/pom.xml` compiles sibling `generated/src` and
+  developer-owned `jar/src`. Preserve the model, existing stubs and older layouts.
+- Preserve placeholders in `config/<name>.properties`. Test `jar/src/test/resources/<name>-override.properties`
+  and private `config/local/` separately. Check which values bind and keep both override layers out of CI archives.
+- Let Studio create the stock distribution. Both VDI starters default to `IKASAN_SHELL_CONFIG_SERVICE`.
+  Check the chosen ZIP against `reference/ProjectLayout.md`. Preserve the assembly and
+  recorded flow owners when enabling Studio in an existing checkout.
 - Keep private library source, internal configuration, coordinates, generated private packs and
   reports inside the approved work environment. Never publish or upload them for external review.
 - Never invent metadata keys, methods, constructors, default values, payload types or dependency versions.

@@ -24,19 +24,37 @@ Two independent targets are supported:
 Both starters default to **Ikasan Shell with Configuration Service**. Use **Ikasan Shell** for
 a deployment with file-based settings. The bundled Ikasan 4 and 5 packs use that file-based default.
 
-Both are complete resource packs. The examples are public teaching components, **not** implementations
-of any organisation's shared library. V5 demonstrates `paletteGroup` by tagging the standard Dev Null
-Producer as Example; its distinct ID avoids conflicts with existing private packs. It retains the
-released BOM, security overrides and Maven plugin defaults. The V5 receipt records baseline and kit
-revisions; advance `V5_REVISION` and aligned starter/documentation/archive paths for changed delivered bytes.
-Both ship public engine/test-kit sources, schema/reference documents, Copilot prompts, an isolated
-Maven dependency repository, inventory and build receipt. By default it also ships the matching
-local **development** plugin ZIP. Its existing plugin version is not a new Marketplace release.
+Both kits include complete resource packs with public teaching components. V5 demonstrates
+`paletteGroup` by tagging the standard Dev Null Producer as Example. It retains the
+released BOM, security overrides and Maven plugin defaults. The V5 receipt records baseline
+and kit revisions. Advance `V5_REVISION` and aligned starter, documentation and archive paths
+when changing the delivered pack.
+
+Both kits ship public engine and test-kit sources, schemas, reference documents, Copilot
+prompts, an isolated Maven dependency repository, an inventory and a build receipt.
+By default each includes a matching local **development** plugin ZIP for testing.
+
+## What to check before handover
+
+1. Check `build-receipt.json` for the intended runtime, baseline revision, API 8 and the
+   Studio commit. Transfer the matching ZIP and SHA-256 file from the same build.
+2. In the extracted kit, follow `README.md` and `docs/WORKFLOW.md`. Both targets share
+   `docs/GENERATION_RULES.md`, `docs/ACCEPTANCE.md` and the configuration and release prompts.
+   The builder copies the target's Copilot instructions into `starter/.github/`.
+3. Use `reference/ProjectLayout.md` and `reference/METAPACK.md` offline.
+   Studio owns the [application layout](../../docs/ProjectLayout.md). The pack declares the component
+   dependencies and supported deployment profiles. Check a scratch application with
+   sibling `generated/` and `jar/` trees, the **local** overrides and the actual CI ZIP.
+   The pack build and the application's `mvn clean verify` are separate checks.
 
 ## Build here, then transfer the generated ZIP
 
-Prerequisites: Python 3.10+, an approved JDK 17, Maven 3.8.6 or newer Maven 3.x and the Studio checkout's populated
-Gradle cache. Set JAVA_HOME/PATH normally. No corporate Maven settings or credentials are copied.
+Use Python 3.10+, an approved JDK 17, Maven 3.8.6 or newer Maven 3.x and a populated
+Gradle cache. Set JAVA_HOME and PATH. No corporate Maven settings or credentials are copied.
+For V4, cache the [example's Red Hat dependency](../../ikasan-studio-ancillary/example-metapack/README.md#build)
+before assembly. The read-through mirror can only fetch missing files from Maven Central.
+For a repeat build, preserve the **whole** previous target directory under another name
+first, including its ZIP, receipt, logs and any writable repository. The builder expects a fresh destination.
 
 ```sh
 # Run the command for your target with Maven on PATH, or append --maven /path/to/mvn.
@@ -57,10 +75,9 @@ The builder then runs the consumer verifier **offline**, including pack contract
 installer validation. V4 also compiles generated Java; V5 verifies model/flow/scaffold rendering,
 API 6 grouping, API 7 bundled documentation and separate-JVM install/restart discovery. V5 also proves the public repository
 works offline with an alternate Maven settings mirror ID. JDK 25 application compilation and runtime
-acceptance are separate checks; the V5 kit includes authoring dependencies, not the full runtime dependency graph. Failure leaves diagnostics under the target-specific build directory;
-it does not produce a successful final archive. Existing output directories cause a refusal rather
-than being overwritten. Preserve needed output, then remove the builder-owned output directory
-before rebuilding. `--without-plugin` explicitly omits the plugin, requiring a compatible Studio
+acceptance are separate checks. The V5 kit includes the authoring dependencies. A failed build
+leaves diagnostics under the target-specific build directory. `--without-plugin` explicitly omits
+the plugin, requiring a compatible Studio
 installation on the VDI. Internal/private component dependencies are intentionally not in this kit.
 
 Outputs:

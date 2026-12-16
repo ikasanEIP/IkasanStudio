@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -116,6 +117,40 @@ def prepare_v5_starter(destination):
     shutil.copy2(SOURCE / "v5-starter/PackContractTest.java", destination / "src/test/java/org/ikasan/metapack/PackContractTest.java")
     pin_lifecycle_plugins(destination)
     return baseline_revision
+
+
+def copy_reference_docs(kit, v5):
+    """Keep links between the selected manuals usable without a Studio checkout."""
+    docs = kit / "reference"
+    docs.mkdir()
+    pack = ROOT / "src/main/resources/studio/metapack"
+    example = ROOT / "ikasan-studio-ancillary" / ("ikasan5-metapack" if v5 else "example-metapack")
+    manuals = {ROOT / "docs" / name: name for name in (
+        "CustomMetaPackHandover.md", "IndependentMetaPackArtifacts.md", "IkasanRuntimeJson.md",
+        "TestingEngineAndMetaPacks.md", "ComponentDocumentation.md", "ProjectLayout.md",
+        "ExistingModuleAdoption.md", "SourceAssistedModuleImport.md", "ProjectFilesAndRecovery.md")}
+    manuals.update({example / "README.md": "ExampleMetaPack.md", ROOT / "headless/README.md": "HeadlessEngine.md",
+                    SOURCE / "README.md": "KitBuilder.md", pack / "METAPACK.md": "METAPACK.md",
+                    pack / "METAPACK_COMPLIANCE.md": "METAPACK_COMPLIANCE.md"})
+    targets = {**manuals, example / "AGENTS.md": "../starter/AGENTS.md", pack / "schema": "../schemas/"}
+    # Only repository-relative manual and schema links, leaving inline Markdown examples intact.
+    link = re.compile(r"(?<![`!])\[([^\[\]]+)\]\(([\w./-]+\.md|[\w./-]*schema/)(#[^\s)]+)?\)")
+    for source, name in manuals.items():
+        def local_link(match):
+            label, path, anchor = match.groups()
+            target = (source.parent / path).resolve()
+            if target in targets:
+                return f"[{label}]({targets[target]}{anchor or ''})"
+            # A repository-only document is a reference for maintainers, not an offline link.
+            return f"{label} (`{target.relative_to(ROOT).as_posix()}` in the Studio checkout)"
+
+        text = link.sub(local_link, source.read_text(encoding="utf-8"))
+        if name == "ExampleMetaPack.md":
+            text = ("> This manual describes the Maven example in the Studio checkout. "
+                    "For this kit's pack ID, build and installation, follow the "
+                    "[kit README](../README.md) and [starter guide](../starter/README.md).\n\n" + text)
+        (docs / name).write_text(text, encoding="utf-8")
+    copy_public_tree(pack / "schema", kit / "schemas")
 
 
 def seed_studio_artifacts(repository, artifacts=ARTIFACTS):
@@ -290,17 +325,7 @@ def main():
         baseline_revision = json.loads((ROOT / "src/main/resources/studio/metapack/V4.1.6/metapack.json").read_text(encoding="utf-8"))["packVersion"]
     shutil.copy2(kit / "docs/STARTER.md", kit / "starter/README.md")
     copy_public_tree(kit / ".github", kit / "starter/.github", dirs_exist_ok=True)
-    docs = kit / "reference"
-    docs.mkdir()
-    for name in ("CustomMetaPackHandover.md", "IndependentMetaPackArtifacts.md", "IkasanRuntimeJson.md",
-                 "TestingEngineAndMetaPacks.md", "ComponentDocumentation.md", "ProjectLayout.md"):
-        shutil.copy2(ROOT / "docs" / name, docs / name)
-    example = "ikasan5-metapack" if v5 else "example-metapack"
-    shutil.copy2(ROOT / "ikasan-studio-ancillary" / example / "README.md", docs / "ExampleMetaPack.md")
-    shutil.copy2(ROOT / "headless/README.md", docs / "HeadlessEngine.md")
-    for name in ("METAPACK.md", "METAPACK_COMPLIANCE.md"):
-        shutil.copy2(ROOT / "src/main/resources/studio/metapack" / name, docs / name)
-    copy_public_tree(ROOT / "src/main/resources/studio/metapack/schema", kit / "schemas")
+    copy_reference_docs(kit, v5)
     for name in ("LICENSE", "LICENSE.md", "LICENSE.txt", "NOTICE"):
         if (ROOT / name).is_file():
             shutil.copy2(ROOT / name, kit / name)

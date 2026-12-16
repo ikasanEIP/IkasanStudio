@@ -27,10 +27,11 @@ revision. Update POMs, resource paths, descriptors, manifests and Java/archive t
 Replace the public example runtime dependencies with the actual shared library and adapt one component
 at a time using the kit's numbered prompts. Keep private source and the resulting pack inside work.
 
+Use a separate JDK 17 application for the [layout checks](../docs/GENERATION_RULES.md#application-layout).
 The API 8 manifest defaults to Ikasan Shell with Configuration Service. For local demos without
-a configuration server, choose Studio Standalone. See `reference/METAPACK.md` in the kit for
-deployment defaults, the optional Maven parent and environment files. Verify the deployed ZIP
-against `reference/ProjectLayout.md` and your CI requirements.
+a configuration server, choose Studio Standalone. See [deployment defaults and environment files](../reference/METAPACK.md#distribution-profiles-generator-api-8).
+Check `distribution/target/<deployment>-distribution-<version>.zip` against the
+[Shell layout](../reference/ProjectLayout.md#distribution-profiles) and your CI requirements.
 
 Application delivery must be verified separately; a passing authoring build does not prove all runtime
 transports or additional generated-application dependencies are available offline.

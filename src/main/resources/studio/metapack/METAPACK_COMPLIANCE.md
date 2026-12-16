@@ -81,7 +81,10 @@ which JSON Schema cannot express, including cross-file references, unique compon
 conditions, display ordering, templates, icons, conversion recipes, Java names, version namespaces and help
 links. JSON duplicate-key detection is enabled while reading every metadata source.
 
-Before a meta-pack is released:
+For a Studio checkout, run the Gradle checks below with the pack on the test classpath.
+An independent Maven project uses its pack contract and archive tests, plus the BOM,
+help-link and application checks below. The VDI kit's `verify.py` covers the starter
+build. Run the application checks separately with the target JDK and runtime dependencies.
 
 1. Run `./gradlew validateMetaPacks`. This runs the complete Studio test suite, generated-output tests and the
    independent BOM resolution check and live HTTPS help-link verification.
@@ -93,9 +96,17 @@ Before a meta-pack is released:
    exact coordinate/version and evidence from the corresponding platform dependency declarations.
    Audit those exact versions too; do not exempt a whole group or add Maven pins to conceal mismatches.
 6. Test a minimal module as well as the maximal fixture so optional components do not hide missing basics.
-7. Run the Ikasan Studio Gradle test suite; manifest and metadata validation failures are release blockers.
+7. For inclusion in Studio, run the Ikasan Studio Gradle test suite. Manifest and metadata validation failures are release blockers.
 8. For supported third-party factory wiring, verify the [component wiring contract](METAPACK.md#component-wiring-contracts)
    using the published binary dependency, including runtime import and regeneration where supported.
+9. Check the [generated application layout](METAPACK.md#templates-and-ownership). Run
+   `mvn clean verify` from the application workspace root. Ensure `jar/pom.xml` compiles
+   both source trees. Regenerate after editing a developer stub and shared settings.
+   Check that the edits survive and that local overrides bind in the documented order.
+10. Build each advertised [distribution profile](METAPACK.md#distribution-profiles-generator-api-8).
+    Inspect the ZIP and its application JAR for local settings or test data. Check the
+    archive name, launchers, required libraries and configuration source with the target CI.
+    For an adopted checkout, verify the existing assembly and recorded flow ownership.
 
 The manifest is loaded and validated before Studio exposes a packaged component library. Missing manifests,
 mixed Ikasan versions, conflicting explicit versions, blank override reasons, and mismatched BOM versions make

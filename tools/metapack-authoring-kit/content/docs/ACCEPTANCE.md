@@ -18,5 +18,16 @@ with an assumption that the public starter's results apply to the private compon
 - Actual JAR passes installer validation and contains only the complete pack's allowed resources.
 - Install, IDE restart, selection, generation and revision update/rollback work in the target Studio build.
 
+## Generated application and deployment
+
+Record the test project, JDK, profile, commands and results for the [layout checks](GENERATION_RULES.md#application-layout).
+
+- [ ] `mvn clean verify` passes at the application root. `jar/pom.xml` compiles both source trees into one application JAR.
+- [ ] Regeneration preserves the saved model, developer edits in `jar/src/` and shared `config/<name>.properties`.
+- [ ] The component binds the expected value with **Project defaults**, test overrides and private overrides. Local backups use the intended persistence path.
+- [ ] Check each advertised [profile](../reference/ProjectLayout.md#distribution-profiles). The CI selector matches the ZIP. Inspect the extracted launchers, application JAR, Shell libraries and any selected H2 or migration files. Exclude test and private settings, including inside nested JARs.
+- [ ] For Shell, verify `<deployment>-distribution-<version>.zip` contains `<deployment>-<version>/lib/<deployment>-<version>.jar`. Check file-based settings or both service lookups as appropriate. Record actual startup and delivery separately from launcher help.
+- [ ] For an adopted checkout, confirm the original CI build and delegated flows still work. Mark this check inapplicable for a fresh project.
+
 Contract/generation checks and actual application-runtime evidence are separate. Record any unavailable
 external systems as incomplete prerequisites. Do not publish a pack as certified from JSON validation alone.

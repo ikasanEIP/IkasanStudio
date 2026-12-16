@@ -43,6 +43,12 @@ Existing Studio projects with `jar/generated` and `jar/user` or root-level `gene
 
 New projects with the bundled Ikasan 4.1.6 and 5.1.0 packs use **Ikasan Shell** with file-based settings, independent H2 and migration tools. Ikasan 3.3.9 defaults to **Studio Standalone**. For a shared-components deployment that gets its settings from a server, choose **Ikasan Shell with Configuration Service**. A [custom pack](../src/main/resources/studio/metapack/METAPACK.md#distribution-profiles-generator-api-8) can make this the default.
 
+The API 8 authoring kits demonstrate the service default in `SharedIkasan4` and
+`VdiExampleIkasan5`. Studio generates the stock assembly. A pack can seed environment
+files from `studio/metapack/<id>/distribution/bin/` into the project's `bin/` directory.
+Existing files take precedence. For Shell, Maven filters the selected environment files
+and places them beside the launchers in the versioned directory in the ZIP.
+
 Choose a profile during setup or use **Tools → Ikasan Studio → Distribution Profile…** in a configured project. Existing projects retain their selection. For a project locked to an earlier bundled revision, first use **Tools → Ikasan Studio → Versions & Meta-Packs → Adopt Installed Meta-Pack Revision…** and review the revision change.
 
 | Profile | Contents of the versioned directory in the ZIP | Configuration |

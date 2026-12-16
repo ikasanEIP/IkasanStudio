@@ -1,7 +1,7 @@
 # Ikasan shared-component meta-pack — VDI authoring kit
 
-Start here. This kit contains public material only. It creates a complete **SharedIkasan4** pack
-for **Ikasan 4.1.6**, using **JDK 17**. You do not need to clone/build Studio, Ikasan or Dashboard.
+Start here. This public kit builds **SharedIkasan4** for **Ikasan 4.1.6** using **JDK 17**
+and **generator API 8**. You do not need to clone or build Studio, Ikasan or Dashboard.
 
 ## First use
 
@@ -29,6 +29,10 @@ for **Ikasan 4.1.6**, using **JDK 17**. You do not need to clone/build Studio, I
 7. Select `SharedIkasan4` in a scratch Studio project. The built public model example is at
    `starter/example-pack/target/samples/model.json`. Its flow uses standard scheduling and three public
    example components. No private/shared implementation is included yet.
+8. Follow the [application layout checks](docs/GENERATION_RULES.md#application-layout).
+   This starter defaults to **Ikasan Shell with Configuration Service**. Use **Ikasan Shell**
+   for file-based deployment or **Studio Standalone** for a local demo. Verify the
+   [deployment ZIP](reference/ProjectLayout.md#distribution-profiles) separately.
 
 Keep `dependency-repository` pristine. Subsequent verification may rebuild `starter/**/target` and
 install sample runtime artifacts into `work/maven-repository`; it does not modify the original
@@ -75,8 +79,9 @@ actual library coordinates. Installing a resource-only pack does not provision a
 
 - `starter/`: maintained Maven example adapted to the distinct pack ID `SharedIkasan4`.
 - `samples/`: prebuilt public example pack, its separate runtime JAR and its example model.
-- `reference/`, `schemas/`, `public-api-source/`: public contract and engine/test-kit context.
-  Reference documents retain repository-relative links; use the flat reference filenames locally.
+- `reference/`, `schemas/`, `public-api-source/` contain the public contract and engine/test-kit context.
+  Links between the included manuals work offline. Paths marked “in the Studio checkout”
+  refer to additional maintainer material outside the kit.
 - `.github/`: Copilot rules and staged prompts, also copied into `starter/.github/`.
 - `docs/`: workflow, inventory worksheets, generation rules, acceptance and troubleshooting.
 - `dependency-repository/`: curated baseline and build/test dependencies; never a copy of user settings.

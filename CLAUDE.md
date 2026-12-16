@@ -6,7 +6,9 @@ For exact package paths, versions, and task behaviour, check the current source,
 
 ## What This Is
 
-Ikasan Studio is an **IntelliJ IDEA plugin** that provides a visual drag-and-drop designer for Ikasan Enterprise Integration Platform modules. It persists a version-neutral JSON model and generates Java, Maven, and configuration artefacts through FreeMarker templates. Preserve the separation between Studio-owned `generated/` output and developer-owned `user/` implementation.
+Ikasan Studio is an **IntelliJ IDEA plugin** that provides a visual drag-and-drop designer for Ikasan Enterprise Integration Platform modules. It persists a version-neutral JSON model and generates Java, Maven, and configuration artefacts through FreeMarker templates.
+
+Follow the [application layout](docs/ProjectLayout.md) and resolve paths through `StudioProjectLayout`. In new workspaces `jar/pom.xml` compiles sibling `generated/src` and `jar/src`. Preserve the saved model, developer-owned `jar/src` and shared `config/<name>.properties`. Older reactors keep `user/src`. Adopted checkouts retain their original deployment build and recorded flow owners.
 
 - **Java compilation toolchain**: 17 for the root plugin and `headless`. The optional `:native-mcp` module (see below) uses a separate Java 21 Kotlin toolchain while still emitting JVM 17 bytecode; Gradle provisions that JDK automatically via the `foojay-resolver-convention` plugin in `settings.gradle.kts`.
 - **Build target**: IntelliJ IDEA Community 2024.3.7 (`platformType=IC`, `platformVersion=2024.3.7`). Compatibility is declared from build 242 with no upper bound; this declaration does not prove compatibility with every future IDE. `sandboxIdeVersion` in `gradle.properties` selects a separate, newer interactive sandbox (see `runIdeModern` below); it does not change the compilation/test/verification target.
@@ -92,11 +94,11 @@ The root `settings.gradle.kts` includes the standalone `headless` build as a com
 - **`ui.viewmodel`** — Model-to-UI view handlers and `ViewHandlerCache`.
 - **`ui.UiContext`** — Project-level service holding UI/model state. Access through `project.getService(UiContext.class)` and preserve multi-project isolation.
 
-### Meta-packs (`src/main/resources/studio/metapack/`)
+### Meta-packs
 
-The current official packs are `V3.3.9` and `V4.1.6`. Each supplies `metapack.json`, component descriptors/icons under `library/`, and FreeMarker templates under `templates/`. Shared JSON schemas live under `schema/`.
+The official `V3.3.9` and `V4.1.6` resources and shared schemas live under `src/main/resources/studio/metapack/`. The `V5.1.0` resources live under `headless/studio-pack-v5-release/src/main/resources/studio/metapack/`. V5 applications use JDK 25. Pack development uses JDK 17.
 
-`headless/studio-pack-v3` and `headless/studio-pack-v4` package the respective resource directories. `studio-bundled-packs` selects those artefacts; the root plugin resource source set excludes `studio/metapack/**` to avoid duplicate packaging.
+`studio-pack-v3`, `studio-pack-v4` and `studio-pack-v5-release` package their respective resource directories. `studio-bundled-packs` selects those artefacts. The root plugin resource source set excludes `studio/metapack/**` to avoid duplicate packaging. Start a new pack with the [developer handover](docs/CustomMetaPackHandover.md). Current API 8 packs declare deployment profiles in `metapack.json`. Studio generates the stock Maven assembly.
 
 A new pack needs a valid manifest, metadata, templates, packaging configuration, and contract/generated-output validation. Do not assume adding a directory alone provides support for another Ikasan version. See [METAPACK.md](src/main/resources/studio/metapack/METAPACK.md) and [IndependentMetaPackArtifacts.md](docs/IndependentMetaPackArtifacts.md).
 

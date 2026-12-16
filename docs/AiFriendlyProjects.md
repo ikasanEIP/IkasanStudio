@@ -12,7 +12,7 @@ Source-generation requests (FULL, MODULE_STRUCTURE, FLOW and PROPERTIES) maintai
 - Root `AGENTS.md`: canonical task interpretation and discovery instructions, created only when missing.
 - Root `CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructions.md`: thin client entry points referencing the canonical guide, created only when missing.
 
-MODEL_ONLY requests do not generate these files. Generated contract files participate in the source-generation transaction. The catalogue is derived automatically from the selected meta-pack. The editable model remains the source of truth; implementations under `user/` remain developer-owned.
+MODEL_ONLY requests do not generate these files. Generated contract files participate in the source-generation transaction. The catalogue is derived automatically from the selected meta-pack. The editable model remains the source of truth. Implementations under `jar/src/` (`user/src/` in [older reactors](ProjectLayout.md)) remain developer-owned.
 
 New archetype projects include root `AGENTS.md` and the three lightweight entry points immediately. Existing projects receive missing entry points on startup or normal generation; every existing file (even an empty one) is preserved. Other contract files appear after source generation. Existing root instructions are preserved, even if the file is empty. For a project created with the earlier empty archetype file, copy the discovery guidance into it, or remove it only if it is truly empty and regenerate. Never remove corporate or team instructions.
 
@@ -188,11 +188,11 @@ The generated guide and integration skill ask agents to check service availabili
 transaction needs before constructing dependent flows, prove one example per distinct pattern, batch
 related repairs, and finish with a single whole-module verification after focused checks pass.
 
-Scheduled Consumer `messageProvider` implementations now belong in `user/` and include a compilable
+Scheduled Consumer `messageProvider` implementations belong in the developer Java tree and include a compilable
 `invoke(JobExecutionContext)` method. The default method returns the timer context; implement the
 business payload before claiming the flow complete. Regeneration preserves existing implementations.
 If an older project has the same provider under `generated/src/main/java`, move it to the same package
-under `user/src/main/java`, retaining any implementation, then regenerate. Studio reports this case
+under its developer Java tree (`jar/src/main/java` for new projects or `user/src/main/java` relative to older application roots). Preserve the implementation and regenerate. Studio reports this case
 rather than overwriting the old file or creating a duplicate. Obsolete providers from previously
 replaced components are not automatically deleted.
 

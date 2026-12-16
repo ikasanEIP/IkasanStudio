@@ -9,7 +9,7 @@ Please read our [Code of Conduct](CODE_OF_CONDUCT.md) before participating. Secu
 - Search existing issues and pull requests to avoid duplicating work.
 - For a substantial feature or architectural change, open a feature request before investing significant effort.
 - Keep changes focused. Do not combine unrelated cleanup with a bug fix or feature.
-- Preserve developer-owned code under generated projects' `user/` source tree. Studio-owned generated output belongs under `generated/`.
+- Follow the [application layout](docs/ProjectLayout.md). Preserve developer code under `jar/src/` in new projects and `user/src/` in older application reactors. Studio owns generated output under `generated/`. Preserve the saved model when cleaning.
 
 Use the repository's [bug report](.github/ISSUE_TEMPLATE/bug_report.yml) or [feature request](.github/ISSUE_TEMPLATE/feature_request.yml) template. For bugs, include the plugin version or commit, full IntelliJ build, operating system, selected Ikasan/meta-pack version, reproduction steps, and expected versus actual behaviour. Provide a minimal model or project where possible. Follow [Diagnostics and privacy](docs/DiagnosticsAndPrivacy.md) when collecting logs, and remove credentials and customer data from attachments.
 
@@ -60,10 +60,10 @@ To package while a sandbox IDE is running, use a separate sandbox directory, for
 
 - `headless/studio-generator/src/main/java/org/ikasan/studio/core/` contains framework-independent model, JSON, metadata, and generation logic.
 - `src/main/java/org/ikasan/studio/intellij/` contains IntelliJ lifecycle, editor, PSI, execution, settings and AI adapters; `src/main/java/org/ikasan/studio/ui/` contains Swing UI and view models.
-- `src/main/resources/studio/metapack/` contains version-specific component metadata, icons, and FreeMarker templates.
+- `src/main/resources/studio/metapack/` contains the authoring guides, schemas and V3/V4 resources. The V5 resources are under `headless/studio-pack-v5-release/src/main/resources/studio/metapack/`.
 - `headless/studio-pack-v3/`, `headless/studio-pack-v4/` and `headless/studio-pack-v5-release/` package the official V3.3.9, V4.1.6 and V5.1.0 resources; `studio-bundled-packs` selects their revisions and `studio-test-kit` provides reusable contracts.
 - `native-mcp/` contains the optional IntelliJ MCP integration; `src/mcpAdapter/java/` contains the bundled Java adapter for manual client setup.
-- `ikasan-studio-ancillary/` contains the Maven archetype and IDE mediator projects.
+- `ikasan-studio-ancillary/` contains the Maven archetypes, example packs and IDE mediator. For a new pack, start with the [developer handover](docs/CustomMetaPackHandover.md).
 - `src/test/java/` contains automated tests.
 - `src/testHarness/java/` contains visual harnesses that require human inspection.
 

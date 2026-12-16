@@ -57,8 +57,9 @@ later delivery in the same application, then explicitly stop the flow.
    and select `ExampleIkasan4` with JDK 17. Choose **Studio Standalone** for a local demo.
    Use **Tools → Ikasan Studio → Import & Export → Import Module…** to import
    `example-pack/target/samples/model.json` as a Studio model. Import replaces the scratch project's design.
-4. Generate code, build the application with Maven and use **Run module**. Check the
-   repeated uppercase greeting in application logs; use **Console** for flow state.
+4. Generate code and [check the application layout](AGENTS.md#verify-the-application-layout).
+   Run `mvn clean verify` from the scratch application root on JDK 17 and use **Run module**.
+   Check the repeated uppercase greeting in application logs and use **Console** for flow state.
 
 The component descriptors add the runtime dependency to generated Maven output. Installing
 only the pack does not install the runtime library into Maven or into the IDE.
@@ -79,10 +80,12 @@ and exact baseline revision when releasing your pack; publish your runtime libra
 alongside it. Keep developer implementation classes out of the resource-only pack.
 
 The example manifest declares generator API **8**, matching the copied V4 baseline.
-Its [distribution settings](../../src/main/resources/studio/metapack/METAPACK.md#distribution-profiles-generator-api-8)
-default to Ikasan Shell with Configuration Service. Select Studio Standalone for a
-demo without a configuration server. Keep private Maven parents and environment
-templates in your own pack.
+Its distribution settings default to Ikasan Shell with Configuration Service. For a
+file-based Shell deployment select `IKASAN_SHELL`. Check the actual
+`distribution/target/<deployment>-distribution-<version>.zip` with CI. Both Shell profiles
+put launchers directly under `<deployment>-<version>/`. The service profile takes its
+settings from the service and omits the external `config/` directory.
+Keep private Maven parents and environment templates in your own pack.
 When adopting a newer baseline, review its generator API requirement as well as its
 templates and descriptors. The contract tests reject an example declaration below
 the copied baseline, even if a particular sample flow does not use every new feature.

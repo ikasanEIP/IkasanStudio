@@ -45,12 +45,11 @@ version-neutral model.
 
 ## Directory structure
 
-Every packaged meta-pack is an immediate child of `studio/metapack/`:
+Each resource-only pack JAR contains one pack under `studio/metapack/<id>/`. For example,
+the V4 library and templates live together in the following tree.
 
 ```text
 studio/metapack/
-├── METAPACK.md
-├── METAPACK_COMPLIANCE.md
 └── V4.1.6/
     ├── metapack.json
     ├── library/
@@ -59,8 +58,8 @@ studio/metapack/
     │   │   └── components/
     │   ├── Producer/
     │   └── ...
-    └── templates/
-        └── ...
+    ├── templates/
+    └── distribution/bin/    optional Shell environment files
 ```
 
 The main elements are:
@@ -68,6 +67,9 @@ The main elements are:
 - `metapack.json` — the pack identity and build contract.
 - `library/` — component categories, component definitions, help text and icons.
 - `templates/` — version-specific FreeMarker templates used during generation.
+- `distribution/bin/` — optional environment files for [distribution profiles](#distribution-profiles-generator-api-8).
+
+For the Maven project Studio creates from this pack, see [templates and ownership](#templates-and-ownership).
 
 Machine-readable schemas for these files live in [`schema/`](schema/). The schemas provide editor/tooling
 support, while Studio's semantic validator checks relationships between files and resources.
@@ -105,8 +107,8 @@ retain its reviewed overrides and distribution settings. See the [developer hand
 ```
 
 Generator API 5 adds optional `mavenPlugins` coordinates. Studio supplies missing versions through
-Maven `pluginManagement` in the root POM, without activating plugins, adding executions, or replacing
-explicit versions, configuration, or executions already present in that POM. Both IDE generation and
+Maven `pluginManagement`. For a new project, check both the root parent and `jar/pom.xml`.
+Studio preserves explicit versions, configuration and executions. Both IDE generation and
 offline/migration rendering use the same build contract. Legacy packs without `mavenPlugins` retain their
 existing behaviour. Plugin versions must be fixed; unresolved expressions and version ranges are rejected.
 The compiler default retains Studio's existing 3.8.0 baseline, while Surefire 3.2.5 matches Studio's
@@ -115,8 +117,8 @@ use those exact plugin versions.
 
 Generator API 6 introduces the optional component descriptor field `paletteGroup`. It affects only
 palette filtering, not component identity, generation or runtime configuration. For example, add
-`"paletteGroup": "Shared"` to descriptors for your shared library and set `generatorApiVersion` to 6
-in the pack manifest. Components without the field are grouped under Core, so existing complete packs
+`"paletteGroup": "Shared"` to descriptors for your shared library. This requires at least API 6.
+Keep API 8 when using the current starters. Components without the field are grouped under Core, so existing complete packs
 remain valid and retain their existing components. Any non-blank group label of up to 80 characters
 (without surrounding whitespace or control characters) is supported; the palette offers All and the
 pack's distinct groups when more than one group exists. Use consistent spelling and casing. Advance the
@@ -212,13 +214,58 @@ The pack owns the reusable mapping from those choices to the library's public AP
 
 ## Templates and ownership
 
-Templates generate two broad kinds of output:
+Studio chooses the application layout and resolves output paths. The pack supplies component
+metadata, dependencies, templates and supported deployment profiles. Keep directory creation,
+Maven source roots and assembly generation in Studio. A component template should work with
+both a new project and a project that retains its earlier layout.
 
-- Studio-owned artefacts under `generated/`, which Studio may regenerate.
-- Developer-owned implementation stubs under `user/`, which must not be overwritten without explicit consent.
+### New application projects
 
-Templates must respect this ownership boundary. A meta-pack migration may replace generated output, but it must
-not silently destroy developer-written implementation code.
+Open the workspace root. `generated/` and `jar/` are siblings. The parent `pom.xml` builds the
+reactor and `jar/pom.xml` compiles both source trees into one application JAR.
+
+| Workspace path | What the pack author should verify |
+| --- | --- |
+| `generated/src/main/model/model.json` | Commit the saved model. Preserve it when cleaning generated output. |
+| `generated/src/main/java/` and `generated/src/main/resources/` | Regenerate from the model and templates. Keep custom logic out of these files. |
+| `jar/src/main/java/` and `jar/src/main/resources/` | Preserve developer code, Spring wiring and resources. Seed missing stubs only. Keep `requiresStub=false` for an existing implementation. |
+| `generated/src/test/`, `jar/src/test/` and optional `user-flow-tests/` | Keep generated verification separate from application tests and developer-owned flow scenarios. |
+| `bin/` and `distribution/` | Check launchers and the built ZIP against the selected [profile](#distribution-profiles-generator-api-8). |
+
+Declare libraries used by generated Java in the component's `jarDependencies`. Verify that
+`jar/pom.xml` resolves them. A pack test dependency or a deployment-only
+`distribution.runtimeDependencies` entry cannot supply a missing compile dependency.
+
+### Configuration in a generated application
+
+Preserve property keys and placeholders when generating settings. For example, a shared
+`orders.publisher.debug=${publisher.debug}` can use a test value of `publisher.debug=false`.
+Check the bound boolean in the running application. Keep machine-specific values out of the pack.
+
+For the suggested **local** Run and Debug set, these files load in order. Later values win.
+
+1. `generated/src/main/resources/application.properties` contains generated defaults.
+2. Studio imports developer-owned `config/<name>.properties` for shared settings.
+3. `jar/src/test/resources/<name>-override.properties` supplies team-safe test defaults.
+4. Git-ignored `config/local/local-execution-overrides.properties` supplies private values.
+
+Use the stable module name from `.ikasan-studio/layout.properties`. **Project defaults** uses
+the first two layers. Saved sets retain their file selections. New local test overrides set
+`persistence.dir=./jar/persistence` relative to the workspace root. Keep test overrides and
+private settings out of deployment ZIPs. See the [layout guide](../../../../../docs/ProjectLayout.md)
+for reserved names and the settings supplied by each profile.
+
+### Existing applications
+
+Older flat and nested reactors keep their `generated/` and `user/` trees relative to the
+application root, with `studio-local.properties` where present. Studio resolves logical
+paths such as `user/src/main/java` to `jar/src/main/java` in new workspaces. Avoid hard-coded
+path substitutions in pack templates.
+
+When a team [enables Studio in an existing checkout](../../../../../docs/ExistingModuleAdoption.md),
+respect the flow ownership recorded in `.ikasan-studio/flow-owners.json`. The team retains
+its original parent, launch scripts and deployment assembly. A pack default does not switch
+that CI build to Studio's packaging.
 
 ## Creating or updating a meta-pack
 
@@ -302,7 +349,8 @@ business input or start external endpoints. Runtime coverage remains explicitly 
 Directional migration JSON may declare `userImportPrefixes`, separately from model `typePrefixes`.
 Keys and values must be Java package prefixes ending in a dot. These trusted rules are used
 only when the developer opts in during preview. The shared engine edits import declarations
-under `user/src/main/java`, preserving tests, literals, comments and other code. Do not use this
+in developer Java sources (`jar/src/main/java` in new workspaces, `user/src/main/java` relative
+to older application roots), preserving tests, literals, comments and other code. Do not use this
 mechanism for behavioural API changes; add only mappings verified for the version pair.
 
 `userImportApplicability` is required when import mappings are present, for example
@@ -431,10 +479,10 @@ name contract (also valid for released Ikasan 5 Java 25 packages). An optional
 are rejected. The same predicate runs in the editor, saved-model readiness checks
 and AI proposal validation; the AI component catalogue includes `validationKind`.
 
-Packs using `validationKind` must declare `generatorApiVersion: 2`. Current Studio
-accepts API 1 packs whose expressions satisfy this RE2/J policy; older engines reject
-API 2 packs rather than silently ignoring their semantic rules. Pack authors migrating
-rules should publish a new immutable revision and test with the current generator.
+`validationKind` requires generator API 2 or later. Keep the highest API required
+by the whole pack, including API 8 for distribution profiles. Studio still accepts
+API 1 packs whose expressions satisfy this RE2/J policy. When migrating validation
+rules, publish a new immutable revision and test with the current generator.
 The Java API's `getValidationPattern()` now returns `com.google.re2j.Pattern`;
 source consumers must rebuild, and should use `hasValidation()` and
 `matchesValidation(value)` to include semantic rules.
@@ -444,9 +492,9 @@ application being generated. For example, FTP filename patterns remain Java rege
 expressions interpreted by the Ikasan runtime. The FTP metadata check still rejects
 a leading bare `*`, `+` or `?` without changing those runtime expressions.
 
-The released V5.1.0 adapter and ExampleIkasan5 example advance from pack revision
-1.0.1 to 1.0.2. Existing models locked to 1.0.1 require the normal explicit
-**Adopt Installed Meta-Pack Revision…** workflow and its backup; no lock is bypassed.
+The V5.1.0 adapter and ExampleIkasan5 introduced these rules in pack revision
+1.0.2. For models locked to an earlier revision, use the explicit
+**Adopt Installed Meta-Pack Revision…** workflow and its backup.
 
 
 ## Independent H2 (generator API 3)
@@ -460,7 +508,7 @@ for lifecycle, revision adoption and database compatibility details.
 
 ## Per-component harness overrides (generator API 4)
 
-Official API 4 factory templates call the generated `StudioHarnessOverrides.apply` adapter
+The bundled factory templates call the generated `StudioHarnessOverrides.apply` adapter
 after building supported FTP, SFTP, email and JMS-reader endpoints. Use
 `HarnessOverrides.selectionId(module, flow, flowElement)` for the selection identity;
 a JMS reader follows its owning producer. The generator supplies `harnessSupport`
@@ -468,8 +516,8 @@ for the factory's Environment injection and emits the common adapter, separate
 `studio-harness.properties` and launch inventory. The `ftps` builder flag must also
 honour `StudioHarnessOverrides.isEnabled` before the component is built.
 
-Packs using these APIs must declare `generatorApiVersion: 4` so older engines reject
-them before rendering. Older packs remain loadable; their unchanged factories do not
+These overrides require generator API 4 or later. Keep API 8 in the current starters.
+Older packs remain loadable. Their unchanged factories do not
 offer the new selective overrides. The application properties import the harness file's
 private namespace; importing the file never enables an override. Studio enables only
 the component identities saved in the selected IntelliJ Application configuration.

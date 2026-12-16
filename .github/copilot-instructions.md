@@ -46,8 +46,8 @@ The codebase is split into two top-level packages under `org.ikasan.studio`:
 
 ### `core` — Framework-independent business logic
 - **`core.model.ikasan.instance`** — Runtime domain objects: `Module`, `Flow`, `FlowElement`, `FlowRoute`, `ExceptionResolver`, `ComponentProperty` — persisted to `model.json` and shown on canvas
-- **`core.model.ikasan.meta`** — Metadata/schema for each component type. `IkasanComponentLibrary` is the singleton registry. `ComponentMeta` → `ComponentTypeMeta` → `ComponentPropertyMeta` form the hierarchy.
-- **`core.generator`** — Code generation engine; each `*Template.java` drives one FreeMarker `.ftl` template. `BuildContext` is the singleton FreeMarker config holder.
+- **`core.metapack.model`** — Component metadata. `core.metapack.ComponentLibrary` exposes immutable snapshots keyed by pack ID.
+- **`core.generator`** — Code generation engine under `headless/studio-generator`. `BuildContext.getFreemarkerConfig(version)` creates a FreeMarker configuration for the requested pack.
 - **`core.io`** — JSON (de)serialization via Jackson (`ComponentIO`, `PojoDeserialisation`) for persisting the visual model
 
 ### `ui` — IntelliJ Platform integration
@@ -59,12 +59,15 @@ The codebase is split into two top-level packages under `org.ikasan.studio`:
 - **`ui.UiContext`** — Project-level IntelliJ `@Service` holding references to canvas, palette, properties panel, module model, and PSI utilities per-project. Access via `project.getService(UiContext.class)`.
 - **`ui.model.StudioPsiUtils`** — Centralized PSI API calls; prefer over direct PSI usage.
 
-### Metapacks — Version-specific templates
-`src/main/resources/studio/metapack/{version}/` (e.g., `V3.3.8`, `V4.0.x`) contains:
-- `library/` — JSON component descriptors deserialized into `ComponentTypeMeta` / `ComponentMeta`
-- `templates/` — FreeMarker `.ftl` files mirroring the target Java package structure
+### Meta-packs and generated projects
+Read [AGENTS.md](../AGENTS.md), the [authoring guide](../src/main/resources/studio/metapack/METAPACK.md)
+and the [project layout](../docs/ProjectLayout.md). V3.3.9 and V4.1.6 live under
+`src/main/resources/studio/metapack/`. V5.1.0 lives under
+`headless/studio-pack-v5-release/src/main/resources/studio/metapack/`.
 
-Adding support for a new Ikasan version means adding a new metapack directory — no Java changes required.
+- Use the pack's manifest, descriptors and templates to declare supported APIs, dependencies and distribution profiles. Verify the generated output against the exact runtime.
+- Resolve paths through `StudioProjectLayout`. A new project's `jar/pom.xml` compiles sibling `generated/src` and `jar/src` into one application JAR. Preserve the saved model, developer code and older layouts.
+- Keep shared settings in `config/<name>.properties`, test defaults in `jar/src/test/resources/<name>-override.properties` and private values in `config/local/`. Studio manages the stock assembly. Respect the original assembly and flow owners in adopted checkouts.
 
 ### Data flow
 ```
@@ -103,7 +106,7 @@ User interaction on Canvas
 Lombok is used project-wide. Prefer `@Getter`/`@Setter`/`@Builder`/`@ToString` annotations over hand-written boilerplate.
 
 ### Code generation templates
-FreeMarker `.ftl` files live in `src/main/resources/studio/metapack/{version}/templates/`. Template context variables are populated by the corresponding `*Template.java` class in `core.generator`.
+FreeMarker `.ftl` files live under each pack's `templates/`. Template context variables are populated by the corresponding `*Template.java` class in `core.generator`.
 
 ## CI
 GitHub Actions on every push/PR: compile → `test -PexcludeHarness` → Qodana scan → `verifyPlugin` → draft release artifact. See `.github/workflows/build.yml`.

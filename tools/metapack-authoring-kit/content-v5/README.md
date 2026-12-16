@@ -39,6 +39,11 @@ pack through **Tools → Ikasan Studio → Versions & Meta-Packs → Manage Meta
 `VdiExampleIkasan5` in a scratch project alongside V5.1.0. The palette has **All**, **Core**, and
 **Example**: the public Dev Null Producer alone is tagged Example as a grouping demonstration.
 
+Follow the [application layout checks](docs/GENERATION_RULES.md#application-layout)
+in a separate scratch project on JDK 25. Choose **Studio Standalone** for a local demo
+without a configuration server. Verify the [deployment ZIP](reference/ProjectLayout.md#distribution-profiles)
+separately with the profile your CI uses.
+
 ## Continue an existing private pack (e.g. SharedIkasan5)
 
 Do **not** replace the existing pack's source or change its ID. The kit is a public baseline and
@@ -71,6 +76,9 @@ transitive dependencies through the approved route. Keep an inventory of the art
 Studio commit. No change to corporate network/proxy settings is required for the public offline build.
 
 ## Extend the example
+
+Links between the included manuals work offline. Paths marked “in the Studio checkout”
+refer to additional maintainer material outside the kit.
 
 Use `reference/ComponentDocumentation.md` for source-first Markdown authoring and the bundled core examples. Use `docs/WORKFLOW.md`, `docs/GENERATION_RULES.md`, `schemas/`, `reference/`, and the staged
 `.github/prompts/` (also copied into `starter/`). Choose a stable private ID/coordinates and revision
