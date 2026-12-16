@@ -5,9 +5,11 @@ import com.intellij.diff.contents.DocumentContent;
 import com.intellij.diff.requests.SimpleDiffRequest;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.ModalityState;
+import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.fileChooser.FileChooserDescriptor;
 import com.intellij.openapi.fileTypes.FileType;
 import com.intellij.openapi.fileTypes.FileTypeManager;
+import com.intellij.openapi.module.Module;
 import com.intellij.openapi.progress.ProcessCanceledException;
 import com.intellij.openapi.progress.ProgressManager;
 import com.intellij.openapi.project.Project;
@@ -31,9 +33,12 @@ import javax.swing.event.DocumentListener;
 import org.ikasan.studio.core.configuration.EnvironmentProperties.Preview;
 import org.ikasan.studio.core.configuration.EnvironmentProperties;
 import org.ikasan.studio.core.configuration.GeneratedPropertiesComparison;
+import org.ikasan.studio.core.configuration.LocalConfigurationImport;
+import org.ikasan.studio.core.configuration.LocalConfigurationImport.Candidate;
 import org.ikasan.studio.core.configuration.PropertyPlaceholderReview;
 import org.ikasan.studio.core.importer.SourceModuleImport.PropertyFile;
 import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService;
+import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService.ConfigurationSet;
 import org.ikasan.studio.intellij.importer.SourceComparisonDialog;
 import org.ikasan.studio.intellij.project.ImportDialogWrapper;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
@@ -47,6 +52,9 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
     private final Project project;
     private final Path root;
     private final List<PropertyFile> discovered;
+    private final Map<String, List<Candidate>> overrides;
+    private final LocalOverridesPanel local;
+    private PropertyPlaceholderReview projectReview;
     private final ComboBox<String> sources = new ComboBox<>();
     private final JBTextArea contents = new JBTextArea(12, 75);
     private final JBLabel sourceLabel = new JBLabel();
@@ -73,18 +81,25 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
     }
 
     public ImportEnvironmentPropertiesDialog(Project project, List<PropertyFile> discovered, PropertyFile suggested) {
-        this(project, Path.of(Objects.requireNonNull(StudioProjectFiles.getApplicationBasePath(project),
-                "Import requires a project directory")), discovered, suggested);
+        this(project, discovered, suggested, Map.of());
     }
 
-    ImportEnvironmentPropertiesDialog(Project project, Path root) { this(project, root, List.of(), null); }
+    public ImportEnvironmentPropertiesDialog(Project project, List<PropertyFile> discovered, PropertyFile suggested,
+                                             Map<String, List<Candidate>> overrides) {
+        this(project, Path.of(Objects.requireNonNull(StudioProjectFiles.getApplicationBasePath(project),
+                "Import requires a project directory")), discovered, suggested, overrides);
+    }
 
-    private ImportEnvironmentPropertiesDialog(Project project, Path root,
-            List<PropertyFile> discovered, PropertyFile suggested) {
+    ImportEnvironmentPropertiesDialog(Project project, Path root) { this(project, root, List.of(), null, Map.of()); }
+
+    ImportEnvironmentPropertiesDialog(Project project, Path root, List<PropertyFile> discovered, PropertyFile suggested,
+                                      Map<String, List<Candidate>> overrides) {
         super(project, project.getService(UiContext.class).getDesignerCanvas());
         this.project = project;
         this.root = root;
         this.discovered = List.copyOf(discovered);
+        this.overrides = Map.copyOf(overrides);
+        local = new LocalOverridesPanel(project, this::overrideChanged);
         this.discovered.forEach(file -> sources.addItem(file.source()));
         int initialSelection = suggested == null ? -1 : this.discovered.indexOf(suggested);
         if (initialSelection < 0 && this.discovered.size() == 1) initialSelection = 0;
@@ -151,7 +166,10 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
         copyActions.add(revertButton);
         copyActions.add(placeholdersButton);
         destination.add(copyActions, BorderLayout.CENTER);
-        destination.add(placeholderSummary, BorderLayout.SOUTH);
+        JPanel review = new JPanel(new BorderLayout(0, JBUI.scale(5)));
+        review.add(local, BorderLayout.CENTER);
+        review.add(placeholderSummary, BorderLayout.SOUTH);
+        destination.add(review, BorderLayout.SOUTH);
         panel.add(destination, BorderLayout.SOUTH);
         panel.setPreferredSize(JBUI.size(800, 480));
         return panel;
@@ -190,6 +208,8 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
         destinationContent = null;
         snapshot = null;
         pending = null;
+        projectReview = null;
+        if (!local.options().isEmpty()) local.present(List.of());
         placeholders = null;
         deferred = false;
         refreshControls();
@@ -228,7 +248,7 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
         if (contents.getText().isBlank()) { error(StudioBundle.message("environment.empty")); return true; }
         if (snapshot != null) return false;
         StudioProjectFiles.saveConfigurationDocuments(project,
-                List.of(EnvironmentProperties.USER_CONFIGURATION, EnvironmentProperties.APPLICATION_CONFIGURATION));
+                configurationPaths());
         snapshot = background(() -> EnvironmentProperties.previewDeveloperDestination(root));
         return snapshot == null;
     }
@@ -249,15 +269,49 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
     }
 
     record CheckedProperties(String text, PropertyPlaceholderReview review) { }
+    private record Staged(CheckedProperties projectDefaults, List<LocalOverridesPanel.Option> options) { }
+
+    private List<String> configurationPaths() {
+        return candidates().isEmpty() ? List.of(EnvironmentProperties.USER_CONFIGURATION, EnvironmentProperties.APPLICATION_CONFIGURATION)
+                : List.of(EnvironmentProperties.USER_CONFIGURATION, EnvironmentProperties.APPLICATION_CONFIGURATION,
+                        EnvironmentProperties.LOCAL_EXECUTION_OVERRIDES);
+    }
+
+    private List<Candidate> candidates() {
+        int index = sources.getSelectedIndex();
+        if (index >= 0) return overrides.getOrDefault(discovered.get(index).source(), List.of());
+        // An explicit choice of the same original file retains its companions, even on Windows.
+        if (sourceName != null && !overrides.isEmpty()) {
+            Path selected = Path.of(sourceName);
+            for (Map.Entry<String, List<Candidate>> entry : overrides.entrySet()) {
+                List<Candidate> matches = entry.getValue();
+                if (!matches.isEmpty() && matches.get(0).checkout().resolve(entry.getKey()).equals(selected)) return matches;
+            }
+        }
+        return List.of();
+    }
 
     private void stage(String text) {
         String generated = snapshot.applicationPrevious();
-        CheckedProperties checked = background(() -> {
+        List<Candidate> matches = candidates();
+        List<LocalOverridesPanel.Option> previous = local.options();
+        Staged checked = background(() -> {
             EnvironmentProperties.Selection selection = EnvironmentProperties.Selection.developerOwned(text);
             EnvironmentProperties.validateImport(selection);
-            return new CheckedProperties(selection.text(), PropertyPlaceholderReview.inspect(selection.text(), generated));
+            PropertyPlaceholderReview plain = PropertyPlaceholderReview.inspect(selection.text(), generated);
+            return new Staged(new CheckedProperties(selection.text(), plain),
+                    LocalOverridesPanel.inspect(root, matches, previous, selection.text(), generated, plain));
         });
-        if (checked != null) setPending(checked.text(), checked.review(), false);
+        if (checked == null) return;
+        projectReview = checked.projectDefaults().review();
+        local.present(checked.options());
+        pending = checked.projectDefaults().text();
+        overrideChanged();
+    }
+
+    private void overrideChanged() {
+        LocalOverridesPanel.Option option = local.selected();
+        setPending(pending, option == null ? projectReview : option.review(), false);
     }
 
     private void setPending(String text, PropertyPlaceholderReview checked, boolean leaveForRuntime) {
@@ -275,10 +329,19 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
 
     private boolean reviewPlaceholders(boolean importing) {
         PropertyPlaceholderReview checked = placeholders;
+        LocalOverridesPanel.Option option = local.selected();
         PropertyPlaceholderReviewDialog dialog = new PropertyPlaceholderReviewDialog(project, getContentPane(),
-                pending, snapshot.applicationPrevious(), checked, importing, deferred);
+                pending, snapshot.applicationPrevious(), checked, importing, deferred, option == null ? null : option.local());
         if (!dialog.showAndGet() || checked != placeholders) return false;
-        setPending(dialog.text(), dialog.review(), dialog.leaveForRuntime());
+        if (option != null) {
+            local.updateLocal(dialog.text(), dialog.review(), projectReview);
+        } else if (!local.options().isEmpty() && !pending.equals(dialog.text())) {
+            stage(dialog.text());
+            if (!pending.equals(dialog.text())) return false;
+        } else {
+            projectReview = dialog.review();
+        }
+        setPending(option == null ? dialog.text() : pending, dialog.review(), dialog.leaveForRuntime());
         return !needsPlaceholderReview();
     }
 
@@ -341,10 +404,14 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
         ValidationInfo validation = doValidate();
         if (validation != null) { error(validation.message); return; }
         if (needsPlaceholderReview() && !reviewPlaceholders(true)) return;
-        StudioProjectFiles.saveConfigurationDocuments(project,
-                List.of(EnvironmentProperties.USER_CONFIGURATION, EnvironmentProperties.APPLICATION_CONFIGURATION));
+        StudioProjectFiles.saveConfigurationDocuments(project, configurationPaths());
         Preview selected = new EnvironmentProperties.Preview(EnvironmentProperties.Selection.developerOwned(pending),
                 snapshot.previous(), snapshot.changes(), snapshot.generatedOverrides(), snapshot.sharedOverrides(), snapshot.applicationPrevious());
+        LocalOverridesPanel.Option option = local.selected();
+        if (option != null) {
+            importWithOverrides(selected, option.local());
+            return;
+        }
         if (background(() -> { EnvironmentProperties.apply(root, List.of(selected), true); return Boolean.TRUE; }) == null) return;
         StudioProjectFiles.refreshConfigurationDirectory(project);
         super.doOKAction();
@@ -360,6 +427,41 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
                         StudioBundle.message(success ? "environment.success" : "environment.noApplication"),
                         StudioBundle.message("environment.title"));
             });
+        }, ModalityState.nonModal());
+    }
+
+    private void importWithOverrides(Preview selected, LocalConfigurationImport plan) {
+        IkasanRunConfigurationService launcher = project.getService(IkasanRunConfigurationService.class);
+        ConfigurationSet set = new ConfigurationSet(local.setName(), plan.files(root));
+        if (launcher.configurationSets().stream().anyMatch(existing -> existing.name().equals(set.name()))) {
+            error(StudioBundle.message("environment.local.nameTaken", set.name()));
+            return;
+        }
+        Module module = background(() -> {
+            Module owner = launcher.findConfigurationSetModule();
+            if (owner == null || owner.isDisposed() || selected.applicationPrevious() == null)
+                throw new IOException(StudioBundle.message("configurationSet.unavailable"));
+            EnvironmentProperties.apply(root, List.of(selected), true, plan);
+            return owner;
+        });
+        if (module == null || project.isDisposed()) return;
+        StudioProjectFiles.refreshConfigurationDirectory(project);
+        boolean saved = false;
+        try {
+            if (!module.isDisposed() && launcher.configurationSets().stream().noneMatch(existing -> existing.name().equals(set.name()))) {
+                launcher.saveConfigurationSet(module, set);
+                saved = true;
+            }
+        } catch (ProcessCanceledException cancelled) {
+            throw cancelled;
+        } catch (RuntimeException failure) {
+            Logger.getInstance(ImportEnvironmentPropertiesDialog.class).warn("Could not activate the imported configuration set", failure);
+        }
+        super.doOKAction();
+        String message = StudioBundle.message(saved ? "environment.local.success" : "environment.local.failed",
+                set.name(), set.overrideFiles().get(0).toString());
+        ApplicationManager.getApplication().invokeLater(() -> {
+            if (!project.isDisposed()) Messages.showInfoMessage(project, message, StudioBundle.message("environment.title"));
         }, ModalityState.nonModal());
     }
 

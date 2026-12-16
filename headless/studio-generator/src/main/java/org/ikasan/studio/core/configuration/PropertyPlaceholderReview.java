@@ -15,8 +15,10 @@ import org.ikasan.studio.core.configuration.GeneratedPropertiesComparison.Source
 
 /** Static review of the project defaults that will exist after import. Never reads the IDE environment. */
 public final class PropertyPlaceholderReview {
-    public enum Status { MISSING, CYCLE, CHECK, DEFAULT, LOCAL, GENERATED }
+    public enum Status { MISSING, CYCLE, CHECK, DEFAULT, LOCAL, GENERATED, OVERRIDE }
+    public record Layer(String file, String text) { }
     public record Use(String property, String file, int line) { }
+    public record OverrideKey(Use declaration, Use replaces, boolean changesValue) { }
     public record Reference(String key, Status status, List<Use> uses) {
         public boolean needsReview() {
             return status == Status.MISSING || status == Status.CYCLE || status == Status.CHECK;
@@ -24,21 +26,33 @@ public final class PropertyPlaceholderReview {
     }
 
     private final List<Reference> references;
+    private final Map<String, Use> definitions;
+    private final List<OverrideKey> overrides;
     private final Set<String> missing = new LinkedHashSet<>();
 
-    private PropertyPlaceholderReview(List<Reference> references) {
+    private PropertyPlaceholderReview(List<Reference> references, Map<String, Use> definitions, List<OverrideKey> overrides) {
         this.references = List.copyOf(references);
+        this.definitions = Map.copyOf(definitions);
+        this.overrides = List.copyOf(overrides);
         for (Reference ref : references) if (ref.status() == Status.MISSING) missing.add(ref.key());
     }
 
     public List<Reference> references() { return references; }
+    public Use definition(String key) { return definitions.get(key); }
+    public List<OverrideKey> overrides() { return overrides; }
     public long outstanding() { return references.stream().filter(Reference::needsReview).count(); }
     public boolean hasMissing() { return !missing.isEmpty(); }
 
     public static PropertyPlaceholderReview inspect(String pending, String generated) throws IOException {
+        return inspect(pending, generated, List.of());
+    }
+
+    /** Same order as the local launch. Only effective declarations contribute references and cycles. */
+    public static PropertyPlaceholderReview inspect(String pending, String generated, List<Layer> overrides) throws IOException {
         Scanner scanner = new Scanner();
-        if (generated != null) scanner.load(generated, "application.properties");
-        scanner.load(pending, "studio-local.properties");
+        if (generated != null) scanner.load(generated, "application.properties", Status.GENERATED);
+        scanner.load(pending, "studio-local.properties", Status.LOCAL);
+        for (Layer layer : overrides) scanner.load(layer.text(), layer.file(), Status.OVERRIDE);
         return scanner.review();
     }
 
@@ -71,6 +85,8 @@ public final class PropertyPlaceholderReview {
 
     private static final class Scanner {
         private final Map<String, Use> definitions = new LinkedHashMap<>();
+        private final Map<String, Status> origins = new HashMap<>();
+        private final List<OverrideKey> overrides = new ArrayList<>();
         private final Map<String, String> values = new HashMap<>();
         private final Map<String, Set<Use>> uses = new LinkedHashMap<>();
         private final Set<String> required = new HashSet<>();
@@ -78,12 +94,18 @@ public final class PropertyPlaceholderReview {
         private final Set<String> cycles = new HashSet<>();
         private final Set<String> visited = new HashSet<>();
 
-        void load(String text, String file) throws IOException {
+        void load(String text, String file, Status origin) throws IOException {
             Properties properties = EnvironmentProperties.parse(text);
             for (SourceBlock block : GeneratedPropertiesComparison.declarations(text)) {
                 if (block.key() == null) continue;
-                definitions.put(block.key(), new Use(block.key(), file, block.line()));
-                values.put(block.key(), properties.getProperty(block.key()));
+                Use declaration = new Use(block.key(), file, block.line());
+                Use previous = definitions.put(block.key(), declaration);
+                origins.put(block.key(), origin);
+                String value = properties.getProperty(block.key());
+                String before = values.put(block.key(), value);
+                if (origin == Status.OVERRIDE) {
+                    overrides.add(new OverrideKey(declaration, previous, before != null && !before.equals(value)));
+                }
             }
         }
 
@@ -96,14 +118,12 @@ public final class PropertyPlaceholderReview {
             uses.forEach((key, locations) -> rows.add(new Reference(key, status(key), List.copyOf(locations))));
             for (Use use : manual) rows.add(new Reference(use.property(), Status.CHECK, List.of(use)));
             rows.sort(Comparator.comparing(Reference::status).thenComparing(Reference::key));
-            return new PropertyPlaceholderReview(rows);
+            return new PropertyPlaceholderReview(rows, definitions, overrides);
         }
 
         private Status status(String key) {
             if (cycles.contains(key)) return Status.CYCLE;
-            Use definition = definitions.get(key);
-            if (definition == null) return required.contains(key) ? Status.MISSING : Status.DEFAULT;
-            return definition.file().equals("application.properties") ? Status.GENERATED : Status.LOCAL;
+            return origins.getOrDefault(key, required.contains(key) ? Status.MISSING : Status.DEFAULT);
         }
 
         // Parse active branches only. Never expand values into strings or execute expressions.

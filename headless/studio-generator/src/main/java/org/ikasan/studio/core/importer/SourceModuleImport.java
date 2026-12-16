@@ -162,9 +162,15 @@ public final class SourceModuleImport {
 
         public PropertyFile suggestedProperties() {
             String expected = identity.expected();
-            if (!SourceCheckoutIdentity.literal(expected)) return null;
             List<PropertyFile> reactor = properties.stream()
                     .filter(file -> SourceCheckoutIdentity.reactorProperties(file.source())).toList();
+            if (reactor.isEmpty()) {
+                List<PropertyFile> main = properties.stream().filter(file ->
+                        file.source().equals("src/main/resources/application.properties")
+                                || file.source().endsWith("/src/main/resources/application.properties")).toList();
+                return main.size() == 1 ? main.get(0) : null;
+            }
+            if (!SourceCheckoutIdentity.literal(expected)) return null;
             List<PropertyFile> exact = reactor.stream().filter(file -> expected.equals(file.moduleName())).toList();
             if (!exact.isEmpty()) return exact.size() == 1 ? exact.get(0) : null;
             List<PropertyFile> named = reactor.stream()
@@ -420,7 +426,7 @@ public final class SourceModuleImport {
         choices.sort(Comparator.comparing(FileChoice::destination).thenComparing(FileChoice::source));
         String originalPom = destinationPomSnapshot(destination);
         List<DependencyChoice> dependencies = dependencies(source, poms, originalPom, notes);
-        notes.add("The scan excludes generated/build output, tests and symbolic links. Non-properties resources require separate review.");
+        notes.add("Source transfer excludes generated/build output, tests and symbolic links. Configuration import checks for matching test properties separately for local launches.");
         notes.add("Static analysis cannot prove reflection, custom factories, external library internals, inherited Maven configuration or all resource usage. Review the original wiring and runtime-import report.");
         notes.add("Properties retain placeholders. Supply real environment settings; do not invent business defaults to suppress binding failures.");
         return new Analysis(source, destination, List.copyOf(choices), List.copyOf(beans), List.copyOf(properties),
@@ -1932,6 +1938,8 @@ public final class SourceModuleImport {
                 if (++visited > LIMIT) throw new IOException("Source scan exceeds 10,000 entries; select a narrower module directory.");
                 String relativeDirectory = relative(root, dir);
                 boolean testSources = relativeDirectory.equals("src/test") || relativeDirectory.endsWith("/src/test");
+                // Local launch copies must never reappear as module defaults on a later migration.
+                if (dir.endsWith(EnvironmentProperties.LOCAL_IMPORTS)) return FileVisitResult.SKIP_SUBTREE;
                 if (!dir.equals(root) && (testSources || SKIP.contains(dir.getFileName().toString()) || dir.equals(excluded))) return FileVisitResult.SKIP_SUBTREE;
                 return FileVisitResult.CONTINUE;
             }

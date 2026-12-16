@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
 /** Developer-owned Spring configuration. Imported text retains comments and placeholders. */
 public final class EnvironmentProperties {
     public static final String LOCAL_EXECUTION_OVERRIDES = "config/local/local-execution-overrides.properties";
+    public static final String LOCAL_IMPORTS = "config/local/imported-overrides";
 
     public static String initialLocalExecutionOverrides(String packId) {
         return "SharedIkasan5".equals(packId) ? """
@@ -166,6 +167,10 @@ public final class EnvironmentProperties {
 
     /** Refuses stale previews. Replacement requires explicit approval by the caller. */
     public static void apply(Path root, List<Preview> previews, boolean replaceExisting) throws IOException {
+        apply(root, previews, replaceExisting, null);
+    }
+
+    public static void apply(Path root, List<Preview> previews, boolean replaceExisting, LocalConfigurationImport local) throws IOException {
         Map<Path, String> original = new LinkedHashMap<>();
         Map<Path, String> writes = new LinkedHashMap<>();
         for (Preview preview : previews) {
@@ -199,6 +204,7 @@ public final class EnvironmentProperties {
                         + "\n# Ikasan Studio local environment configuration\n/config/local/\n");
             }
         }
+        if (local != null) local.stage(root, writes);
         List<Path> written = new ArrayList<>();
         try {
             for (Entry<Path,String> entry : writes.entrySet()) {
@@ -226,7 +232,7 @@ public final class EnvironmentProperties {
         }
     }
 
-    private static String read(Path file) throws IOException {
+    static String read(Path file) throws IOException {
         if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) return null;
         if (Files.size(file) > 2 * 1024 * 1024) throw new IOException("Properties file exceeds 2 MiB: " + file.getFileName());
         return Files.readString(file, encoding(file));
@@ -236,7 +242,7 @@ public final class EnvironmentProperties {
         return file.getFileName().toString().endsWith(".properties") ? StandardCharsets.ISO_8859_1 : StandardCharsets.UTF_8;
     }
 
-    private static Path safePath(Path root, String relative) throws IOException {
+    static Path safePath(Path root, String relative) throws IOException {
         Path base = root.toAbsolutePath().normalize();
         Path target = base.resolve(relative).normalize();
         if (!target.startsWith(base)) throw new IOException("Configuration path escapes the project.");

@@ -150,8 +150,10 @@ Only explicitly staged developer-owned files are replaced; changed source, desti
 invalidate the corresponding review. Reanalyse after edits. Multiple selected source files
 cannot target the same destination. File writes are rolled back on a transfer failure.
 
-The scan excludes test sources, generated/build output and symbolic links. It is bounded
-to 10,000 visited entries, 64 MiB of relevant input, and 2 MiB per read file. Select a narrower
+The source transfer scan excludes test sources, generated/build output, previous local
+override copies and symbolic links. The scan is bounded
+to 10,000 visited entries, 64 MiB of relevant input, and 2 MiB per read file. The separate
+configuration step can suggest matching test properties for local launches. Select a narrower
 module directory if the reactor is too large. Reflective/dynamic references, custom composed
 Spring annotations, inherited build configuration and non-properties resources require review.
 
@@ -276,6 +278,14 @@ If multiple files match, choose one explicitly. Root-level properties can verify
 single-application checkout when their module-name evidence is unambiguous.
 Select a different file in the discovered-files dropdown to load it, adapt its settings for
 local development, then use **Copy All** or open **Selective Copy** and choose **Save preview**.
+
+For `config/orders.properties`, Studio checks the selected module's
+`src/test/resources/orders-override.properties`. For a Maven `src/main/resources/application.properties`
+it also checks that module's `src/test/resources/application.properties`. Test files do not
+establish module identity or appear in the list of packaged defaults. Inspect **Review Override
+Keys…** and choose whether to create and select a [local configuration set](ProjectFilesAndRecovery.md#local-overrides-from-an-original-checkout).
+The original application checkout is sufficient for discovery. Library source checkouts are optional.
+
 Use **Review Placeholders…** to supply missing values, select matches from another properties
 file or leave references for the runtime environment. Refer to
 [local configuration import](ProjectFilesAndRecovery.md#import-local-configuration)

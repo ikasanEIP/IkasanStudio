@@ -16,6 +16,8 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.ikasan.studio.core.configuration.LocalConfigurationImport.Candidate;
+import org.ikasan.studio.core.importer.SourceConfigurationDiscovery;
 import org.ikasan.studio.core.importer.SourceModuleImport;
 import org.ikasan.studio.core.importer.SourceModuleImport.Analysis;
 import org.ikasan.studio.core.importer.SourceModuleImport.BeanRequirement;
@@ -99,7 +101,8 @@ final class SourceImportFollowUp {
 
     /** A review is tied to the exact analysis and resolved APIs that produced its preview. */
     record Review(Analysis saved, Map<BeanRequirement, FactoryResolution> resolutions, SpringRegistration registration,
-                  List<ReviewAction> remaining, List<ReviewAction> withoutRegistration, boolean mavenFailed) {
+                  List<ReviewAction> remaining, List<ReviewAction> withoutRegistration, boolean mavenFailed,
+                  Map<String, List<Candidate>> overrides) {
         List<ReviewAction> findings(boolean include) {
             return include ? remaining : withoutRegistration;
         }
@@ -147,7 +150,8 @@ final class SourceImportFollowUp {
         SpringRegistration registration = mavenFailed ? null : SourceModuleImport.previewInlineRegistration(reviewed);
         List<ReviewAction> without = SourceModuleImport.remainingActions(reviewed, null);
         return new Review(reviewed, results, registration,
-                registration == null ? without : SourceModuleImport.remainingActions(reviewed, registration), without, mavenFailed);
+                registration == null ? without : SourceModuleImport.remainingActions(reviewed, registration), without, mavenFailed,
+                SourceConfigurationDiscovery.overrides(reviewed));
     }
 
     private static Map<BeanRequirement, FactoryResolution> inspect(Project project, Analysis saved) {

@@ -126,13 +126,17 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
         options.add(new JBLabel(message("configurationSet.help")), BorderLayout.NORTH);
         options.add(header, BorderLayout.CENTER);
         if (!discovered.files().isEmpty()) {
-            ComboBox<Path> sources = new ComboBox<>(discovered.files().toArray(Path[]::new));
+            ComboBox<Path> sources = new ComboBox<>(Stream.concat(discovered.files().stream(),
+                    discovered.overrides().stream()).toArray(Path[]::new));
             sources.setSelectedItem(discovered.suggested() != null ? discovered.suggested() : discovered.files().get(0));
             sources.getAccessibleContext().setAccessibleName(message("sourceImport.discoveredProperties"));
             JPanel discovered = new JPanel(new BorderLayout(JBUI.scale(8), 0));
             discovered.add(sources, BorderLayout.CENTER);
             discovered.add(button("configurationSet.addDiscovered", () -> {
-                if (sources.getSelectedItem() instanceof Path path) add(path);
+                if (sources.getSelectedItem() instanceof Path path) {
+                    if (this.discovered.overrides().contains(path)) addOverride(path);
+                    else add(path);
+                }
             }), BorderLayout.EAST);
             options.add(discovered, BorderLayout.SOUTH);
         }
@@ -288,6 +292,15 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
         }
     }
 
+    private void addOverride(Path path) {
+        if (baseModel.contains(path) || overrideModel.contains(path)) return;
+        int index = overrideModel.indexOf(localExecutionOverrides);
+        if (index < 0) index = overrideModel.size();
+        overrideModel.add(index, path);
+        overrideFiles.setSelectedIndex(index);
+        overrideFiles.ensureIndexIsVisible(index);
+    }
+
     private void move(int delta) {
         JBList<Path> files = selectedFileList();
         DefaultListModel<Path> model = fileModel(files);
@@ -306,11 +319,12 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
         JBList<Path> target = source == baseFiles ? overrideFiles : baseFiles;
         DefaultListModel<Path> targetModel = fileModel(target);
         Path file = fileModel(source).remove(index);
-        int destination = targetModel.size();
-        if (target == overrideFiles && destination > 0 && localExecutionOverrides.equals(targetModel.get(destination - 1))) {
-            destination--;
+        if (target == overrideFiles) {
+            addOverride(file);
+            return;
         }
-        targetModel.add(destination, file);
+        int destination = targetModel.size();
+        targetModel.addElement(file);
         target.setSelectedIndex(destination);
         target.ensureIndexIsVisible(destination);
     }

@@ -331,16 +331,25 @@ public final class IkasanRunConfigurationService implements Disposable {
         return settings;
     }
 
-    public record DiscoveredConfigurationFiles(List<Path> files, Path suggested) {
+    public record DiscoveredConfigurationFiles(List<Path> files, Path suggested, List<Path> overrides) {
+        public DiscoveredConfigurationFiles(List<Path> files, Path suggested) {
+            this(files, suggested, List.of());
+        }
+
         public DiscoveredConfigurationFiles {
             files = List.copyOf(files);
+            overrides = List.copyOf(overrides);
         }
     }
 
     private DiscoveredConfigurationFiles discoveredConfigurationFiles = new DiscoveredConfigurationFiles(List.of(), null);
 
     public void rememberDiscoveredConfigurationFiles(List<Path> files, Path suggested) {
-        discoveredConfigurationFiles = new DiscoveredConfigurationFiles(files, suggested);
+        rememberDiscoveredConfigurationFiles(files, suggested, List.of());
+    }
+
+    public void rememberDiscoveredConfigurationFiles(List<Path> files, Path suggested, List<Path> overrides) {
+        discoveredConfigurationFiles = new DiscoveredConfigurationFiles(files, suggested, overrides);
     }
 
     public DiscoveredConfigurationFiles discoveredConfigurationFiles() {

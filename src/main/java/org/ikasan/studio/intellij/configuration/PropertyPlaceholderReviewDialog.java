@@ -22,9 +22,11 @@ import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.ListSelectionModel;
 import javax.swing.table.AbstractTableModel;
+import org.ikasan.studio.core.configuration.LocalConfigurationImport;
 import org.ikasan.studio.core.configuration.PropertyPlaceholderReview;
 import org.ikasan.studio.core.configuration.PropertyPlaceholderReview.Reference;
 import org.ikasan.studio.core.configuration.PropertyPlaceholderReview.Status;
+import org.ikasan.studio.core.configuration.PropertyPlaceholderReview.Use;
 import org.ikasan.studio.intellij.configuration.ImportEnvironmentPropertiesDialog.CheckedProperties;
 import org.ikasan.studio.intellij.project.ImportDialogWrapper;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
@@ -34,6 +36,8 @@ import org.ikasan.studio.ui.StudioBundle;
 final class PropertyPlaceholderReviewDialog extends ImportDialogWrapper {
     private final Project project;
     private final String generated;
+    private final String module;
+    private final LocalConfigurationImport local;
     private final boolean importing;
     private String text;
     private PropertyPlaceholderReview review;
@@ -52,9 +56,17 @@ final class PropertyPlaceholderReviewDialog extends ImportDialogWrapper {
 
     PropertyPlaceholderReviewDialog(Project project, Component parent, String text, String generated,
                                     PropertyPlaceholderReview review, boolean importing, boolean deferred) {
+        this(project, parent, text, generated, review, importing, deferred, null);
+    }
+
+    PropertyPlaceholderReviewDialog(Project project, Component parent, String text, String generated,
+                                    PropertyPlaceholderReview review, boolean importing, boolean deferred,
+                                    LocalConfigurationImport local) {
         super(project, parent);
         this.project = project;
-        this.text = text;
+        this.module = text;
+        this.local = local;
+        this.text = local == null ? text : local.text();
         this.generated = generated;
         this.review = review;
         this.importing = importing;
@@ -83,7 +95,8 @@ final class PropertyPlaceholderReviewDialog extends ImportDialogWrapper {
     @Override protected JComponent createStudioContent() {
         JPanel content = new JPanel(new BorderLayout(0, JBUI.scale(8)));
         JPanel header = new JPanel(new BorderLayout(0, JBUI.scale(6)));
-        JBTextArea help = new JBTextArea(StudioBundle.message("environment.placeholders.help"), 3, 64);
+        JBTextArea help = new JBTextArea(StudioBundle.message(local == null ? "environment.placeholders.help"
+                : "environment.local.help"), 3, 64);
         help.setEditable(false);
         help.setOpaque(false);
         help.setLineWrap(true);
@@ -130,7 +143,10 @@ final class PropertyPlaceholderReviewDialog extends ImportDialogWrapper {
             case CHECK -> StudioBundle.message("environment.placeholders.expressionHelp") + "\n";
             default -> "";
         };
-        locations.setText(hint + selected.uses().stream().map(use -> use.file() + ":" + use.line() + "   " + use.property())
+        Use definition = review.definition(selected.key());
+        String supplied = definition == null ? "" : StudioBundle.message("environment.local.supplied",
+                definition.file(), Integer.toString(definition.line())) + "\n";
+        locations.setText(hint + supplied + selected.uses().stream().map(use -> use.file() + ":" + use.line() + "   " + use.property())
                 .collect(Collectors.joining("\n")));
         locations.setCaretPosition(0);
     }
@@ -177,7 +193,8 @@ final class PropertyPlaceholderReviewDialog extends ImportDialogWrapper {
             PropertyPlaceholderReview current = review;
             CheckedProperties checked = ImportEnvironmentPropertiesDialog.background(project, getContentPane(), () -> {
                 String updated = current.addValues(pending, selected);
-                return new CheckedProperties(updated, PropertyPlaceholderReview.inspect(updated, generated));
+                return new CheckedProperties(updated, local == null ? PropertyPlaceholderReview.inspect(updated, generated)
+                        : local.withText(updated).inspect(module, generated));
             });
             if (checked == null || current != review || isDisposed()) return;
             // A chosen value can itself contain a placeholder. A previous decision cannot cover new findings.

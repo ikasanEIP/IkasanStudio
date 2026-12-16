@@ -86,7 +86,7 @@ you edit a loaded file. The destination is `user/src/main/resources/studio-local
   destination preview on the right. Copy selected differences or edit the preview, then choose
   **Save preview**. **Cancel** leaves the pending import unchanged.
 - **Review Placeholders…** checks the staged destination together with generated
-  `application.properties`. Each missing key appears once. Select a row to see the properties,
+  `application.properties` and any selected local overrides. Each missing key appears once. Select a row to see the properties,
   files and line numbers that use it. **Show defined properties and defaults** also lists
   references covered by a declaration or a fallback.
 - **Import Configuration** writes the explicitly selected contents. Editing or loading new input
@@ -97,14 +97,15 @@ you edit a loaded file. The destination is `user/src/main/resources/studio-local
 For example, if `orders.producer.debug=${debug.flag}` needs a local value, enter the
 intended value for `debug.flag` under **Value to add**. Alternatively, choose **Load Values
 from File…** and tick **Use file** for each matching value you want. **Apply to Preview**
-adds the chosen declarations to the staged destination and preserves the original expressions.
+adds the chosen declarations to the local override copy if you selected a new configuration set,
+or to the staged `studio-local.properties` otherwise. The original expressions are preserved.
 Studio checks the added values for further references. The lookup file stays separate and
 unselected values are omitted. Use **Selective Copy** to inspect the result or correct
 circular references and complex expressions in the preview.
 
 For values supplied externally, select **Leave remaining placeholders for a configuration set
-or the runtime environment**. Studio checks exact keys in the two project files. It does
-not read the IDE environment, consult external configuration sets or validate Spring type
+or the runtime environment**. Studio checks exact keys in the selected files. It does
+not read the IDE environment, consult other configuration sets or validate Spring type
 conversions. Select the appropriate configuration set before running if you rely on one.
 
 Existing destination contents are replaced only after **Copy All** or **Save preview** explicitly
@@ -125,7 +126,44 @@ generation includes it automatically. If the application has not yet been genera
 retains the developer file for the later generation step. Nonstandard multiline import entries
 require regeneration before import rather than an unsafe rewrite.
 
-Studio prepares ordinary local IntelliJ Application Run/Debug configurations, preserving the
+### Local overrides from an original checkout
+
+After source review, choose **Copy All** or **Selective Copy → Save preview**. When Studio
+finds a companion file in the selected Maven module it offers **Create and select “Local”
+for Run and Debug**. The suggested name changes to `Local 2`, `Local 3` and so on if needed.
+Existing sets are preserved. This works with every meta-pack.
+
+| Selected module properties | Possible local override |
+| --- | --- |
+| `config/orders.properties` in the original checkout | `jar/src/test/resources/orders-override.properties` when the application module is `jar` |
+| `src/main/resources/application.properties` in a Maven module | `src/test/resources/application.properties` or a matching `orders-override.properties` in that module |
+
+Studio preselects a set when exactly one file supplies missing keys and the set preserves
+the declared `module.name`. Otherwise choose a file and tick the box to use it.
+**Review Override Keys…** lists all keys, their source lines and replaced
+declarations without showing values. Review the whole file before accepting it. A test file
+can also change endpoints, ports and other defaults. Clear the checkbox to use project
+defaults alone. Invalid files and files containing Spring launch controls are unavailable
+as local overrides here.
+
+In the selected set, later declarations win in this order.
+
+1. Generated `application.properties`
+2. The staged module settings in `user/src/main/resources/studio-local.properties`
+3. A private copy of the selected test file under `config/local/imported-overrides/`
+4. The project's `config/local/local-execution-overrides.properties`, if it exists
+
+**Show defined properties and defaults** in the placeholder review shows which file and line
+supplies each referenced key. If a source override or the project's execution overrides
+change during review, use **Revert** and stage the module again. **Import Configuration**
+saves the module settings and the Git-ignored copy together. The copy is outside the packaged
+resources and is independent of the original checkout. Later edits in the checkout do not
+change it. Use **Manage Configuration Sets…** to open or replace it. Studio selects the new
+set for the next launch and preserves the selected harness combination.
+
+### Run and Debug configurations
+
+With project defaults, Studio prepares ordinary local IntelliJ Application Run/Debug configurations, preserving the
 selected harness combination. These use classpath configuration without selecting environment
 profiles or external configuration directories. Existing external configuration files and saved
 launch configurations are retained. External files and environment variables retain normal
@@ -136,7 +174,8 @@ To use separate deployment-style property files at startup, open **Tools → Ika
 Manage Configuration Sets…**, or use the plus button beside **Project defaults** in the
 Module toolbar. Name a set such as Dev or Integration, add files and arrange
 them in load order. After source import, **Add Discovered File** adds an original
-properties file as Base. When source review identifies a matching reactor
+module properties file as Base and a recognised test file as an Override before the
+project's execution overrides. When source review identifies a matching reactor
 configuration, it is preselected in the discovered-file chooser. These
 suggestions are available for the current IDE project session. Keep direct references or copy
 the files into a Git-ignored directory under `config/local/`.

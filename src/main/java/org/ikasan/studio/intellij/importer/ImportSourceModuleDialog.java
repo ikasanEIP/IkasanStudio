@@ -1000,13 +1000,15 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
         List<Path> candidates = discovered.stream().map(file -> checkout.resolve(file.source()).normalize())
                 .filter(path -> path.startsWith(checkout)).distinct().toList();
         Path preferred = suggested == null ? null : checkout.resolve(suggested.source()).normalize();
+        List<Path> overrides = review.overrides().values().stream().flatMap(List::stream)
+                .map(file -> checkout.resolve(file.source()).normalize()).distinct().sorted().toList();
         project.getService(IkasanRunConfigurationService.class).rememberDiscoveredConfigurationFiles(
-                candidates, preferred != null && candidates.contains(preferred) ? preferred : null);
+                candidates, preferred != null && candidates.contains(preferred) ? preferred : null, overrides);
         close(OK_EXIT_CODE);
         ApplicationManager.getApplication().invokeLater(() -> {
             if (project.isDisposed()) return;
             StudioUIUtils.displayIdeaInfoMessage(project, StudioBundle.message("sourceImport.complete", savedReport.toString()));
-            if (importProperties) new ImportEnvironmentPropertiesDialog(project, discovered, suggested).show();
+            if (importProperties) new ImportEnvironmentPropertiesDialog(project, discovered, suggested, review.overrides()).show();
         }, ModalityState.nonModal());
     }
 

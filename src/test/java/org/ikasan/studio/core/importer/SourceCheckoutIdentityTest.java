@@ -9,6 +9,8 @@ import java.util.*;
 
 import static org.assertj.core.api.Assertions.*;
 import java.nio.file.Path;
+import org.ikasan.studio.core.configuration.EnvironmentProperties;
+import org.ikasan.studio.core.configuration.LocalConfigurationImport.Candidate;
 import org.ikasan.studio.core.importer.SourceCheckoutIdentity.Check;
 import org.ikasan.studio.core.importer.SourceCheckoutIdentity.Inspection;
 import org.ikasan.studio.core.importer.SourceModuleImport.Analysis;
@@ -33,6 +35,56 @@ class SourceCheckoutIdentityTest {
         if (name != null) write(source(), prefix + "src/main/resources/application.properties", "module.name=" + name + "\n");
     }
     private SourceModuleImport.Analysis analyse() throws Exception { return SourceModuleImport.analyse(source(), target(), () -> { }); }
+
+    @Test void pairsReactorConfigWithOnlyTheSelectedModulesLocalOverride() throws Exception {
+        destination("orders");
+        module("jar", null);
+        write(source(), "config/orders.properties", "module.name=orders\nservice.debug=${debug.flag}\n");
+        String local = "jar/src/test/resources/orders-override.properties";
+        write(source(), local, "debug.flag=false\n");
+        write(source(), "jar/src/test/resources/other-override.properties", "debug.flag=true\n");
+        write(source(), "jar/src/test/java/org/example/Bad.java", "invalid test Java");
+        write(source(), "src/test/resources/orders-override.properties", "debug.flag=true\n");
+        write(source(), EnvironmentProperties.LOCAL_IMPORTS + "/last/local-test.properties", "module.name=private\n");
+        Analysis single = analyse();
+        assertThat(single.identity().status()).isEqualTo(SourceCheckoutIdentity.Status.MATCH);
+        assertThat(single.properties()).extracting(SourceModuleImport.PropertyFile::source).containsExactly("config/orders.properties");
+        assertThat(single.files()).noneMatch(file -> file.source().contains("src/test"));
+        assertThat(SourceConfigurationDiscovery.overrides(single)).containsOnlyKeys("config/orders.properties");
+        assertThat(SourceConfigurationDiscovery.overrides(single).get("config/orders.properties"))
+                .extracting(Candidate::source).containsExactly(local);
+        module("sibling", "other");
+        write(source(), "sibling/src/test/resources/orders-override.properties", "module.name=orders\n");
+        Analysis selected = SourceModuleImport.analyse(source(), target(), "jar", () -> { });
+        assertThat(selected.identity().names()).isEmpty();
+        assertThat(SourceConfigurationDiscovery.overrides(selected).get("config/orders.properties"))
+                .extracting(Candidate::source).containsExactly(local);
+        assertThat(selected.identity().inspection().sourceInputs()).noneMatch(input -> input.file().contains("src/test/"));
+    }
+
+    @Test void coreApplicationGetsOnlyDirectCompanionsAndSymbolicLinksAreExcluded() throws Exception {
+        destination("Orders");
+        module("", "Orders");
+        String main = "src/main/resources/application.properties";
+        String test = "src/test/resources/application.properties";
+        write(source(), "src/main/resources/application-dev.properties", "host=example\n");
+        write(source(), "src/test/resources/config/application-prod.properties", "module.name=Unrelated\n");
+        write(source(), "src/test/resources/application-test.properties", "host=test\n");
+        assertThat(SourceConfigurationDiscovery.overrides(analyse())).isEmpty();
+        write(source(), test, "module.name=TestOnly\n");
+        write(source(), "src/test/resources/Orders-override.properties", "host=local\n");
+        Analysis analysis = analyse();
+        assertThat(analysis.suggestedProperties().source()).isEqualTo(main);
+        assertThat(analysis.identity().status()).isEqualTo(SourceCheckoutIdentity.Status.MATCH);
+        assertThat(SourceConfigurationDiscovery.overrides(analysis)).containsOnlyKeys(main);
+        assertThat(SourceConfigurationDiscovery.overrides(analysis).get(main)).extracting(Candidate::source)
+                .containsExactly(test, "src/test/resources/Orders-override.properties");
+        assertThat(analysis.properties()).noneMatch(file -> file.source().contains("src/test/"));
+        Files.delete(source().resolve(test));
+        Files.createSymbolicLink(source().resolve(test), source().resolve(main));
+        assertThat(SourceConfigurationDiscovery.overrides(analysis).get(main)).extracting(Candidate::source)
+                .containsExactly("src/test/resources/Orders-override.properties");
+    }
 
     @Test void exactModuleNameMatchesRegardlessOfDirectoryAndArtifactHints() throws Exception {
         destination("OrderModule"); module("", "OrderModule");
