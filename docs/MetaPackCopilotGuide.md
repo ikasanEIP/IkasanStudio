@@ -1,0 +1,84 @@
+# Using Copilot to create or update an Ikasan Studio meta-pack
+
+For a **new pack**, choose a starter in the [developer handover](CustomMetaPackHandover.md).
+Build it unchanged, give the new pack a unique ID and prove one representative component
+before expanding the catalogue. In the offline kit, start with `python verify.py` at the kit root.
+
+For an **existing pack**, keep your repository and compare it with the current baseline for
+the same Ikasan release. Give Copilot this guide, the pack's own instructions, manifest,
+tests and one representative application. Use only material approved for your environment.
+Keep private source, credentials and build logs within their authorised boundaries.
+
+## A prompt for reviewing an existing pack
+
+> Review this pack against the matching Studio baseline. Leave files unchanged for this review.
+> Identify the runtime, application JDK, pack ID and revision, generator API and actual versions
+> of the generator, test kit and plugin. Compare the manifest, templates, descriptors, tests
+> and a generated application with the guidance below. Trace one component from the palette
+> through Java construction, Spring registration and configuration to the deployed application.
+> For each difference, show the file and evidence, explain the effect, identify who owns the
+> fix and propose the smallest change and test. Separate intentional customisations from
+> defects and obsolete workarounds. List anything you cannot verify and the specific input
+> needed. Preserve the pack identity and existing developer work.
+
+## Decide where each change belongs
+
+| Owner | What to check |
+| --- | --- |
+| Meta-pack | Runtime and Java versions, dependency pins, component metadata, templates, documentation, supported deployment profiles and defaults for **new** projects. |
+| Studio | Workspace paths, Maven assembly, regeneration, import, file protection and model migration. Report missing capabilities with a minimal example before adding a pack-specific workaround. |
+| Application developer | Business code, per-instance names, factory arguments, shared properties, tests and reviewed changes to existing modules. |
+| Deployment team | Artifact selection, deployment name, service settings, secrets, launch commands and the actual CI environment. |
+
+## Check compatibility before editing
+
+- Record the upstream revision and intentional differences. Keep an existing pack's ID
+  and component identities. Advance the pack revision and corresponding artifact version
+  when publishing changed content. Test revision adoption on a copy of a saved project.
+- Use matching `studio-generator`, `studio-test-kit` and Studio plugin builds. A reused
+  `0.1.0-SNAPSHOT` version alone cannot identify the build. Check the kit's
+  `build-receipt.json` and refresh stale local artifacts from the matching build.
+  The current V4 and V5 kits use generator API 8. Earlier archived kits predate distribution
+  profiles. Changing the API number alone cannot upgrade an older pack.
+- Keep the pack JAR resource-only. Use Java for generated code and tests. Check the
+  [authoring guide](../src/main/resources/studio/metapack/METAPACK.md), schemas and
+  [compliance requirements](../src/main/resources/studio/metapack/METAPACK_COMPLIANCE.md).
+  In the kit, also use `docs/GENERATION_RULES.md` and `docs/ACCEPTANCE.md`.
+
+## Prove one component in a scratch application
+
+1. **Construction and wiring.** Check public signatures and Spring registration in the
+   resolved runtime library. Declare compile dependencies through the component's
+   `jarDependencies`. Verify the concrete type, bean name or alias and any qualifier.
+   Reuse an auto-configured factory. For an imported call, preserve the owning flow's
+   argument values and order, including suffixes and prefixes. Test two instances with
+   different settings. Record the missing evidence if a call cannot be resolved.
+2. **Regeneration.** Check the [workspace layout](ProjectLayout.md). In new projects
+   `jar/pom.xml` compiles sibling `generated/src/main/java` and `jar/src/main/java`.
+   Regenerate and confirm an edit in the developer tree survives. Preserve the saved
+   model and layout marker. [Adopted modules](ExistingModuleAdoption.md) also retain
+   `.ikasan-studio/flow-owners.json`, their original launch path and their own assembly.
+   Verify those separately. Keep older Studio projects in their existing layout.
+3. **Configuration.** Trace a safe test property from generated `application.properties`
+   through `config/<name>.properties`. Compare **Project defaults** with **local**,
+   which can add `jar/src/test/resources/<name>-override.properties` followed by
+   Git-ignored `config/local/local-execution-overrides.properties`. Check the value
+   received by the component. Keep placeholders intact and report unresolved values.
+   New local test overrides use `persistence.dir=./jar/persistence` from the workspace root.
+4. **Packaging.** Check the [API 8 distribution settings](../src/main/resources/studio/metapack/METAPACK.md#distribution-profiles-generator-api-8).
+   Both current offline starters default to `IKASAN_SHELL_CONFIG_SERVICE` for service-based
+   deployment. Bundled V4 and V5 default to file-based `IKASAN_SHELL`. Choose the profile
+   the deployment actually uses. Supply optional environment files via the pack's
+   `distribution/bin/` and leave the stock assembly to Studio. For Shell, inspect
+   `distribution/target/<deployment>-distribution-<version>.zip` and its
+   `<deployment>-<version>/lib/<deployment>-<version>.jar`. Check the launchers, required
+   libraries, settings source and exclusion of test and private overrides against CI.
+5. **Execution.** Build the pack on JDK 17. After editing a kit starter, run
+   `python verify.py --build-only` from the kit root. Install the reviewed pack and run
+   `mvn clean verify` from the scratch application root with JDK 17 for Ikasan 4.1.6 or
+   JDK 25 for 5.1.0. Start the built distribution, confirm each expected flow runs once,
+   verify delivery, wait for idle readiness and verify a second delivery without restarting.
+
+Report pack validation, application build, runtime delivery and CI results separately.
+Mark unavailable services or private dependencies as unverified. The offline migration
+comparison covers V3.3.9 ↔ V4.1.6 only. It cannot certify a custom pack or a deployment.

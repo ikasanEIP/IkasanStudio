@@ -1,4 +1,6 @@
+import base64
 import copy
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -7,6 +9,111 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 import studio_upgrade as tool
+
+
+class SiblingLayoutTest(unittest.TestCase):
+    SOURCE = 'jar/src/main/java/example/Order.java'
+
+    def setUp(self):
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.root = Path(workspace.name)
+        self.write('pom.xml', '<project/>')
+        self.write('jar/pom.xml', '<project/>')
+        self.write(tool.LAYOUT, 'module=orders\nownership=studio\n')
+        self.write(tool.MODEL, '{"version":"V3.3.9","flows":[]}')
+        self.write(self.SOURCE, 'import javax.jms.Message;\r\nclass Order {}\r\n')
+        self.write('config/orders.properties', 'orders.enabled=true')
+        self.write('jar/src/test/resources/orders-override.properties', 'orders.enabled=false')
+
+    def write(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode('utf-8'))
+
+    def run_build(self, command, project, log, timeout):
+        self.assertEqual(self.root, project)
+        self.assertEqual(['mvn', '-B', '-V', 'clean', 'verify'], command)
+        self.write('jar/target/surefire-reports/TEST-Order.xml',
+                   '<testsuite><testcase classname="Order" name="receives"/></testsuite>')
+        self.write('jar/persistence/ESB/manifest/runtime.txt', log.parent.name)
+        return 0
+
+    def verify(self, name, expected=0, build=None):
+        args = SimpleNamespace(project=self.root, report=name, maven='mvn', maven_arg=[], timeout=1)
+        with patch.object(tool, 'execute', side_effect=build or self.run_build), patch.object(tool.time, 'time_ns', return_value=0):
+            self.assertEqual(expected, tool.verify(args))
+        return json.loads((self.root / name / 'report.json').read_text())
+
+    def test_verification_and_comparison_accept_only_reviewed_application_imports(self):
+        before = self.verify('migration-before')
+        self.assertEqual('jar/surefire-reports/Order/receives', before['tests'][0]['id'])
+        changes = []
+        for name, text in [(tool.MODEL, '{"version":"V4.1.6","flows":[]}'),
+                           (self.SOURCE, 'import jakarta.jms.Message;\r\nclass Order {}\r\n')]:
+            old = (self.root / name).read_bytes()
+            self.write(name, text)
+            changes.append(dict(path=str(name).replace('\\', '/'), before=base64.b64encode(old).decode(),
+                                after=base64.b64encode(text.encode()).decode()))
+        self.write('jar/pom.xml', '<project><!-- target dependencies --></project>')
+        self.write('generated/src/main/java/Application.java', 'regenerated')
+        self.write('config/local/local-execution-overrides.properties', 'private=true')
+        after = self.verify('migration-after')
+        plan = dict(changes=changes, updateUserImports=True)
+        self.write('plan.json', json.dumps(plan))
+        args = SimpleNamespace(before=self.root / 'migration-before/report.json',
+                               after=self.root / 'migration-after/report.json',
+                               plan=self.root / 'plan.json', report=self.root / 'migration-comparison')
+        self.assertEqual(0, tool.compare(args))
+        self.assertIn('Approved plan changes: ' + self.SOURCE, (args.report / 'report.md').read_text())
+        self.assertEqual('FAIL', tool.comparison(before, after)['status'])
+        self.assertEqual('FAIL', tool.comparison(before, after, dict(plan, updateUserImports=False))['status'])
+        with self.assertRaisesRegex(ValueError, 'same Studio project layout'):
+            tool.comparison(before, dict(after, developerRoot='jar/user'), plan)
+        nested = dict(changes=[dict(changes[0], path='jar/' + tool.MODEL.as_posix()), changes[1]])
+        with self.assertRaisesRegex(ValueError, 'one saved model'):
+            tool.comparison(before, after, nested)
+        self.write(self.SOURCE, 'import jakarta.jms.Message;\r\nclass Order { int changed; }\r\n')
+        self.assertEqual('FAIL', tool.comparison(before, self.verify('edited'), plan)['status'])
+
+    def test_adopted_workspace_protects_developer_inputs_and_tests(self):
+        self.write(tool.LAYOUT, 'module=orders\nownership=adopted\n')
+        self.write(tool.FLOW_OWNERS, '{"flows":[]}')
+        self.write('jar/src/main/resources/custom.xml', '<settings/>')
+        self.write('jar/src/test/java/OrderTest.java', 'test')
+        self.write('generated/src/test/java/Verification.java', 'baseline')
+        self.write('user-flow-tests/src/test/java/BusinessTest.java', 'scenario')
+        self.write('jar/.ikasan-studio-application', 'old marker')
+        self.assertEqual(self.root, tool.application_root(self.root))
+        expected = {tool.LAYOUT.as_posix(), tool.FLOW_OWNERS.as_posix(), self.SOURCE, 'config/orders.properties',
+                    'jar/src/main/resources/custom.xml', 'jar/src/test/resources/orders-override.properties',
+                    'jar/src/test/java/OrderTest.java', 'generated/src/test/java/Verification.java',
+                    'user-flow-tests/src/test/java/BusinessTest.java'}
+        self.assertEqual(expected, set(self.verify('baseline')['userSourceHashes']))
+
+        def edit_inputs(*args):
+            for path in expected:
+                self.write(path, 'unexpected change')
+            return self.run_build(*args)
+
+        result = self.verify('mutated', expected=1, build=edit_inputs)
+        failed = [check for check in result['checks'] if check['status'] == 'FAIL']
+        self.assertEqual(1, len(failed))
+        self.assertEqual(expected, set(failed[0]['detail'].split(', ')))
+
+    def test_missing_application_pom_and_unsafe_report_paths_stop_before_maven(self):
+        with patch.object(tool, 'execute') as execute:
+            args = SimpleNamespace(project=self.root, maven='mvn', maven_arg=[], timeout=1)
+            for path in ('jar/src/main/reports', 'jar/target/report', 'config/local/report', 'generated/report'):
+                args.report = path
+                with self.subTest(path=path), self.assertRaisesRegex(ValueError, 'Keep reports outside'):
+                    tool.verify(args)
+            (self.root / 'jar/pom.xml').unlink()
+            args.report = 'missing-pom'
+            with self.assertRaisesRegex(ValueError, 'jar/pom.xml'):
+                tool.verify(args)
+            execute.assert_not_called()
+
 
 class UpgradeTest(unittest.TestCase):
     def test_nested_layout_protects_user_files_and_excludes_generated_main_sources(self):
@@ -67,7 +174,6 @@ class UpgradeTest(unittest.TestCase):
         self.assertEqual([], tool.build_diagnostics('package javax.jms does not exist', 'V3.3.9'))
 
     def test_same_version_comparison_explains_unapplied_target(self):
-        import base64
         before = self.report(); after = copy.deepcopy(before)
         target = dict(before['model'], version='V4.1.6')
         plan = {'changes': [{'path': tool.MODEL.as_posix(),
@@ -120,7 +226,6 @@ class UpgradeTest(unittest.TestCase):
             with patch.object(tool,'execute',return_value=1),patch.object(tool,'test_reports',return_value=[dict(id='A',status='PASS')]):
                 self.assertEqual(1,tool.verify(args))
     def test_exact_plan_allows_only_its_expected_model(self):
-        import base64
         before=self.report();after=copy.deepcopy(before)
         after.update(version='V4.1.6',model={'version':'V4.1.6','flows':[], 'newDefault':True})
         plan={'changes':[{'path':tool.MODEL.as_posix(),
@@ -170,7 +275,6 @@ class UpgradeTest(unittest.TestCase):
         self.assertEqual('PASS', tool.comparison(before, after)['status'])
 
     def test_comparison_accepts_only_exact_reviewed_import_bytes(self):
-        import base64, hashlib
         before = self.report(); after = copy.deepcopy(before)
         path = 'user/src/main/java/Converter.java'
         old = b'import javax.jms.Message;'; new = b'import jakarta.jms.Message;'

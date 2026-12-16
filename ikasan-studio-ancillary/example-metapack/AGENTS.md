@@ -1,5 +1,9 @@
 # External Ikasan 4 pack authoring
 
+For an existing pack, compare it with the matching release and preserve intentional
+customisations. Use `docs/MetaPackCopilotGuide.md` in the Studio checkout or
+`reference/MetaPackCopilotGuide.md` in the offline kit when available.
+
 ## Authoring rules
 
 Use Java for generated applications, runtime adapters, authoring helpers and tests. Use a small

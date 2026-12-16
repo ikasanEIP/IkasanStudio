@@ -2,6 +2,9 @@
 
 ## Start here
 
+Using Copilot? The [meta-pack Copilot guide](MetaPackCopilotGuide.md) includes a review
+prompt for existing packs and a checklist for testing one component through deployment.
+
 Choose the Ikasan release your components run against. Both Maven starters use **JDK 17** for pack development. The generated application uses the JDK in the table.
 
 | Target | Starting point for a new pack | Application JDK |

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Before/after upgrade evidence for a developer's Studio Maven project (Python 3 stdlib)."""
 import argparse
+import base64
 import collections
 import datetime
 import hashlib
@@ -15,11 +16,22 @@ import time
 import xml.etree.ElementTree as ET
 
 MODEL = Path('generated/src/main/model/model.json')
+LAYOUT = Path('.ikasan-studio/layout.properties')
+FLOW_OWNERS = Path('.ikasan-studio/flow-owners.json')
 FORMAT = 'ikasan-project-verification-1'
 
 
+def sibling_layout(project):
+    """Use the same marker as StudioProjectLayout, including adopted Maven projects."""
+    marker = project / LAYOUT
+    if marker.parent.is_symlink() or marker.is_symlink():
+        raise ValueError(f'Studio layout symlinks are not supported: {marker}')
+    return marker.is_file()
+
+
 def application_root(project):
-    if (project / 'generated/pom.xml').is_file() and (project / 'user/pom.xml').is_file():
+    if sibling_layout(project) or (
+            (project / 'generated/pom.xml').is_file() and (project / 'user/pom.xml').is_file()):
         return project
     candidate = project / 'jar'
     if (candidate / '.ikasan-studio-application').is_file() or (
@@ -33,22 +45,39 @@ def digest(path):
 
 
 def sources(project):
-    """Protect user files and application/test sources in additional Maven modules."""
+    """Hash developer inputs, including generated verification tests, before and after each build."""
     result = {}
-    application = application_root(project)
-    generated_main = application.relative_to(project) / 'generated/src/main'
-    user = application.relative_to(project) / 'user'
+    sibling = sibling_layout(project)
+    reactor = Path('.') if sibling else application_root(project).relative_to(project)
+    generated_main = reactor / 'generated/src/main'
+    # jar/pom.xml is migrated. Only the older developer module is protected in full.
+    developer = None if sibling else reactor / 'user'
+
+    def record(rel):
+        path = project / rel
+        if path.is_symlink():
+            raise ValueError(f'Source symlinks are not supported: {rel}')
+        result[rel.as_posix()] = digest(path)
+
+    if sibling:
+        record(LAYOUT)
+        if (project / FLOW_OWNERS).exists() or (project / FLOW_OWNERS).is_symlink():
+            record(FLOW_OWNERS)
     for base, dirs, files in os.walk(project, followlinks=False):
-        dirs[:] = [d for d in dirs if d not in {'target', '.git', '.idea', '.ikasan-studio', '__pycache__'}
-                   and d not in {'migration-before', 'migration-after', 'migration-comparison', 'migration-reports', 'acceptance-reports'}]
+        folder = Path(base).relative_to(project)
+        if 'src' not in folder.parts:
+            dirs[:] = [d for d in dirs if d not in {'target', '.git', '.idea', '.ikasan-studio', '__pycache__'}
+                       and d not in {'migration-before', 'migration-after', 'migration-comparison', 'migration-reports', 'acceptance-reports'}]
+        if sibling and folder == Path('config'):
+            dirs.clear()  # Only top-level shared properties, never private config/local files.
+        if sibling and folder == Path('jar'):
+            dirs[:] = [d for d in dirs if d not in {'persistence', 'transaction-logs'}]
         for name in files:
-            path = Path(base) / name
-            rel = path.relative_to(project)
-            if not rel.is_relative_to(user) and ('src' not in rel.parts or rel.is_relative_to(generated_main)):
-                continue
-            if path.is_symlink():
-                raise ValueError(f'Source symlinks are not supported: {rel}')
-            result[rel.as_posix()] = digest(path)
+            rel = folder / name
+            shared = sibling and folder == Path('config') and rel.suffix == '.properties'
+            source = 'src' in rel.parts and not rel.is_relative_to(generated_main)
+            if shared or source or (developer is not None and rel.is_relative_to(developer)):
+                record(rel)
         for d in dirs:
             if (Path(base)/d).is_symlink():
                 raise ValueError(f'Project directory symlinks are not supported: {Path(base)/d}')
@@ -148,7 +177,7 @@ def save(directory, report):
         rows.extend(['## Evidence', ''])
         for phase, path in report['evidence'].items():
             rows.append(f"- {phase}: `{path}` (report.json, report.md and build.log)")
-    (directory/'report.md').write_text('\n'.join(rows)+'\n')
+    (directory/'report.md').write_text('\n'.join(rows)+'\n', encoding='utf-8')
     print(directory/'report.md', flush=True)
 
 
@@ -213,20 +242,34 @@ def model_version(model):
     return model.get('version')
 
 
+def changed_files(before, after):
+    return sorted(path for path in before.keys() | after.keys() if before.get(path) != after.get(path))
+
+
 def verify(args):
     project = Path(args.project).resolve()
     application = application_root(project)
-    if not (project/'pom.xml').is_file() or not (application/'user').is_dir():
-        raise ValueError('Expected a Studio Maven project with pom.xml and user/.')
-    model = json.loads((application/MODEL).read_text())
+    sibling = sibling_layout(project)
+    if not (project / 'pom.xml').is_file():
+        raise ValueError('Run verification from the Studio workspace root containing pom.xml.')
+    if sibling:
+        if not (project / 'jar/pom.xml').is_file():
+            raise ValueError(f'Found {LAYOUT} but the application POM jar/pom.xml is missing.')
+    elif not (application / 'user').is_dir():
+        raise ValueError(f'Expected {LAYOUT} and jar/pom.xml, or an older Studio reactor with user/ or jar/user/.')
+    model_path = application / MODEL
+    if model_path.is_symlink() or not model_path.is_file():
+        raise ValueError(f'Expected a saved Studio model at {model_path}.')
     before = sources(project)
-    model_hash = digest(application/MODEL)
+    model_bytes = model_path.read_bytes()
+    model = json.loads(model_bytes)
     # Relative report locations belong to the project, regardless of the caller's working directory.
     report_path = Path(args.report) if args.report else Path('migration-reports')/datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     candidate = (project/report_path).resolve()
     if candidate.is_relative_to(project):
         parts = candidate.relative_to(project).parts
-        if not parts or any(p in {'target', 'src', 'user', 'generated', '.git', '.ikasan-studio'} for p in parts):
+        if (not parts or (sibling and parts[0] in {'jar', 'config'})
+                or any(p in {'target', 'src', 'user', 'generated', '.git', '.ikasan-studio'} for p in parts)):
             raise ValueError('Keep reports outside source, build output and Studio recovery directories.')
     directory = new_directory(candidate)
     command = [args.maven, '-B', '-V', 'clean', 'verify', *args.maven_arg]
@@ -246,8 +289,9 @@ def verify(args):
     except (OSError, ET.ParseError) as error:
         checks.append(check('Test execution and evidence', False, str(error)))
     try:
-        checks.append(check('Developer files unchanged by verification', before == sources(project)))
-        checks.append(check('Model unchanged by verification', model_hash == digest(application/MODEL)))
+        changed = changed_files(before, sources(project))
+        checks.append(check('Developer files unchanged by verification', not changed, ', '.join(changed)))
+        checks.append(check('Model unchanged by verification', not model_path.is_symlink() and model_bytes == model_path.read_bytes()))
     except (OSError, ValueError) as error:
         checks.append(check('Source/model preservation', False, str(error)))
     passed = [t for t in tests if t['status'] == 'PASS']
@@ -255,6 +299,7 @@ def verify(args):
     checks.append(dict(name='Executed project tests', status='PASS' if passed else 'INCOMPLETE',
                        detail=f"{len(passed)} passed; {sum(t['status']=='SKIP' for t in tests)} skipped. No executed tests means behaviour is unverified."))
     report = dict(format=FORMAT, project=str(project), version=model_version(model), model=model,
+                  developerRoot='jar' if sibling else (application / 'user').relative_to(project).as_posix(),
                   userSourceHashes=before, tests=tests, command=command, checks=checks,
                   verifiedAt=datetime.datetime.now(datetime.timezone.utc).isoformat())
     log = directory/'build.log'
@@ -294,18 +339,24 @@ def comparison(before, after, plan=None):
     if before.get('format') != FORMAT or after.get('format') != FORMAT:
         raise ValueError('Expected reports produced by studio_upgrade.py.')
     versions = {before['version'], after['version']}
-    changed = sorted(k for k in before['userSourceHashes'].keys() | after['userSourceHashes'].keys()
-                     if before['userSourceHashes'].get(k) != after['userSourceHashes'].get(k))
+    changed = changed_files(before['userSourceHashes'], after['userSourceHashes'])
+    # Older reports omit developerRoot. Keep accepting their flat and nested plan paths.
+    roots = {r['developerRoot'] for r in (before, after) if 'developerRoot' in r}
+    if len(roots) > 1 or not roots.issubset({'user', 'jar/user', 'jar'}):
+        raise ValueError('The reports must use the same Studio project layout.')
     approved = []
     if plan is not None:
-        import base64
+        java_roots = tuple(root + '/src/main/java/' for root in roots or ('user', 'jar/user', 'jar'))
         seen = set()
         for change in plan.get('changes', []):
             path = change['path']
             if path in seen: raise ValueError('Duplicate path in migration plan: '+path)
             seen.add(path)
-            if not path.startswith(('user/src/main/java/', 'jar/user/src/main/java/')) or not path.endswith('.java'): continue
-            if '..' in path.split('/') or '\\' in path: raise ValueError('Invalid user import path in migration plan')
+            if not path.startswith(java_roots) or not path.endswith('.java'): continue
+            if any(part in {'', '.', '..'} for part in path.split('/')) or '\\' in path:
+                raise ValueError('Invalid user import path in migration plan')
+            # IDE recovery snapshots predate the CLI's explicit updateUserImports flag.
+            if plan.get('updateUserImports', True) is not True: continue
             if change.get('before') is None or change.get('after') is None: continue
             old = hashlib.sha256(base64.b64decode(change['before'], validate=True)).hexdigest()
             new = hashlib.sha256(base64.b64decode(change['after'], validate=True)).hexdigest()
@@ -329,10 +380,14 @@ def comparison(before, after, plan=None):
             "and put its bin directory first on PATH; confirm with the same Maven executable or wrapper using -version. "
             "Check Maven toolchains if a separate compiler is configured. " + guidance('After verification passed'))
     if plan is not None:
-        import base64
-        change = next(c for c in plan['changes'] if c['path'] in {MODEL.as_posix(), (Path('jar')/MODEL).as_posix()})
-        expected_before = json.loads(base64.b64decode(change['before']))
-        expected_after = json.loads(base64.b64decode(change['after']))
+        models = {MODEL.as_posix(), (Path('jar') / MODEL).as_posix()}
+        if roots:
+            models = {(Path('jar') / MODEL).as_posix() if 'jar/user' in roots else MODEL.as_posix()}
+        changes = [c for c in plan['changes'] if c['path'] in models]
+        if len(changes) != 1:
+            raise ValueError('Expected one saved model in the migration plan for this project layout.')
+        expected_before = json.loads(base64.b64decode(changes[0]['before'], validate=True))
+        expected_after = json.loads(base64.b64decode(changes[0]['after'], validate=True))
         mismatches = []
         for phase, actual, expected in [('Before', before['model'], expected_before), ('After', after['model'], expected_after)]:
             if actual != expected:
@@ -365,7 +420,7 @@ def comparison(before, after, plan=None):
 def compare(args):
     before = json.loads(Path(args.before).read_text())
     after = json.loads(Path(args.after).read_text())
-    plan = json.loads(Path(args.plan).read_text()) if args.plan else None
+    plan = json.loads(Path(args.plan).read_bytes()) if args.plan else None
     for report, path in [(before, args.before), (after, args.after)]:
         log = Path(path).resolve().parent/'build.log'
         if log.is_file():

@@ -17,7 +17,10 @@ For bundled or exported custom packs, first validate the model or inspect genera
 
 These commands check metadata/revision locks and render an inspection preview; they do not run application tests or rewrite the project. Pack checksums and IDs/revisions are verified automatically. Custom JARs are resources, not executable classpath dependencies. Missing or altered artifacts require a fresh export. The tools folder is relocatable and needs no IntelliJ installation. Application dependencies and external services must still be supplied separately. Custom packs do not widen the supported V3.3.9 ↔ V4.1.6 migration paths.
 
-From your Studio project's directory (replace `/path/to/tools` with this folder):
+Run from the Studio workspace root containing the parent `pom.xml`. The verifier recognises
+`.ikasan-studio/layout.properties` for sibling `generated/` and `jar/` projects, including
+adopted modules. It also supports older `user/` and `jar/user/` projects. Use the same
+verifier for both runs. Replace `/path/to/tools` with this folder.
 
 ```sh
 python3 /path/to/tools/bin/studio_upgrade.py verify . --report migration-before
@@ -36,6 +39,8 @@ Projects with no successful executed tests are reported as **INCOMPLETE**.
 
 Read [Command-line migration guide](https://github.com/IkasanEIP/IkasanStudio/blob/main/docs/CommandLineMigration.md) for profiles, report locations,
 recovery snapshots, limitations and the IDE-based workflow. The standard command above
-includes compatible Java import updates in `user/src/main/java`; review them in the preview
-diff before applying. Other developer code and tests are preserved. After migration, review
+includes compatible Java import updates in `jar/src/main/java` or the older reactor's
+`user/src/main/java`. Review the diff before applying. Comparison with `--plan` accepts
+only the exact reviewed changes to these files. The verifier also checks test sources
+and, in marked projects, shared properties and layout and flow ownership records. After migration, review
 remaining API compatibility, reload Maven and select the target JDK in IntelliJ. Existing report directories and export destinations are never replaced.

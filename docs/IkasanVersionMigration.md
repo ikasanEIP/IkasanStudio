@@ -133,8 +133,9 @@ checks. See the fixture's coverage notes for visual-only entries and shutdown li
 ## Verify your own project or migrate without IntelliJ
 
 Follow the [verification steps for your layout](CommandLineMigration.md#choose-the-verification-steps-for-your-layout).
-Run Maven before and after migration. The Python comparison tool requires an older reactor
-with `user/`. The standalone Java 17 CLI provides saved migration previews and explicit apply
+Run the Python verifier from the workspace root before and after migration. It runs Maven
+and compares evidence for both sibling `generated/` and `jar/` projects and older `user/`
+or `jar/user/` reactors. The standalone Java 17 CLI provides saved migration previews and explicit apply
 with recovery snapshots using the same engine as Studio. Close the project in IntelliJ before applying CLI changes.
 
 ### Reusable flow tests

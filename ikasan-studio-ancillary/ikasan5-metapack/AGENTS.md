@@ -1,5 +1,9 @@
 # External Ikasan 5 pack authoring
 
+For an existing pack, compare it with the matching release and preserve intentional
+customisations. Use `docs/MetaPackCopilotGuide.md` in the Studio checkout or
+`reference/MetaPackCopilotGuide.md` in the offline kit when available.
+
 This directory is an independently buildable Maven project. Keep its POM free of parent
 or relative-path dependencies on the Studio checkout. Resources under src/main/resources
 are the complete distributable pack; tests must not leak into its JAR. Test with mvn verify.

@@ -122,6 +122,13 @@ class KitTests(unittest.TestCase):
                 builder.copy_reference_docs(kit, v5)
                 manuals = kit / "reference"
                 guide = (manuals / "METAPACK.md").read_text(encoding="utf-8")
+                self.assertIn("](MetaPackCopilotGuide.md)", guide)
+                handover = (manuals / "CustomMetaPackHandover.md").read_text(encoding="utf-8")
+                self.assertIn("](MetaPackCopilotGuide.md)", handover)
+                copilot = (manuals / "MetaPackCopilotGuide.md").read_text(encoding="utf-8")
+                self.assertIn("](METAPACK.md#distribution-profiles-generator-api-8)", copilot)
+                self.assertIn("](METAPACK_COMPLIANCE.md)", copilot)
+                self.assertIn("](ExistingModuleAdoption.md)", copilot)
                 self.assertIn("](ProjectLayout.md)", guide)
                 self.assertIn("](ExistingModuleAdoption.md)", guide)
                 self.assertIn("](../schemas/)", guide)

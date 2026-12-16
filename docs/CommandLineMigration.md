@@ -3,7 +3,7 @@
 These tools work with a developer's **existing Studio Maven project**. They do not require
 our all-components regression fixture, its flow names or its local service harnesses.
 
-- `studio_upgrade.py` records before/after build, test, source and model evidence for **older application reactors** with a `user/` directory.
+- `studio_upgrade.py` runs Maven and compares build, test, source and model evidence before and after migration.
 - `studio-cli` validates models, renders a fresh output preview, and previews/applies supported version migrations using the **same engine and recovery transaction as the IntelliJ plugin**. IDE exports also include the saved project’s required custom pack.
 
 A passing report means the existing tests passed and preservation checks passed. It is
@@ -13,17 +13,17 @@ No tests, all skipped tests or missing fresh test reports produce **INCOMPLETE**
 
 ### Choose the verification steps for your layout
 
-For [new projects](ProjectLayout.md) with sibling `generated/` and `jar/`, use the Java
-`studio-cli` commands below. The separate Python verifier still expects `user/`.
-Skip the `studio_upgrade.py` commands for this layout. Run `mvn -B -V clean verify`
-from the workspace root before and after migration with the corresponding JDK. Save
-the test reports from `jar/target/` and any flow-test modules outside the build tree
-before cleaning. Compare the executed tests and review model, source and configuration
-changes against the migration diff and version control. These manual checks leave
-the Python comparison report unavailable.
+Use the same `verify .` and `compare` commands below for all three layouts. Run from the
+workspace root containing the parent `pom.xml`. Keep the existing directories in place.
 
-For older projects with `user/` or `jar/user/`, follow the Python verification and
-comparison steps below. Keep the existing directory structure.
+| Workspace | Saved model | Developer Java |
+| --- | --- | --- |
+| New or adopted, with `.ikasan-studio/layout.properties` and `jar/pom.xml` | `generated/src/main/model/model.json` | `jar/src/main/java` |
+| Older root reactor | `generated/src/main/model/model.json` | `user/src/main/java` |
+| Older nested reactor | `jar/generated/src/main/model/model.json` | `jar/user/src/main/java` |
+
+The layout marker identifies the first row. If an older export asks for `user/` in a
+marked workspace, use the verifier from a fresh export for both runs.
 
 ## Obtain the tools
 
@@ -69,7 +69,7 @@ Keep the complete tools folder together:
 ```text
 ikasan-studio-offline-tools/
   bin/
-  lib/                    # CLI, engine, dependencies and the two official packs
+  lib/                    # CLI, engine, dependencies and bundled packs
   meta-packs/             # the selected custom resource-only JAR, if any
   meta-packs.json         # required pack ID and ID/revision/file/SHA-256 inventory
 ```
@@ -92,9 +92,6 @@ Custom pack validation/rendering does not enable arbitrary pack-to-pack migratio
 Pack export includes descriptors/templates/artwork, not the application’s Maven dependencies or external services. Maven verification still needs those dependencies in a cache or accessible repository, and the application’s tests must establish real delivery, idle readiness and later delivery. Generic developer distributions built with `distZip` remain bundled-only until exported with a project selection; older generic distributions without a portable pack directory retain their existing CLI behaviour.
 
 ## Verify before and after an IDE upgrade
-
-This Python workflow applies to older reactors with `user/`. For new workspaces,
-follow the [Maven verification steps](#choose-the-verification-steps-for-your-layout).
 
 Save files, commit/back up the project and configure its test environment. These are
 **your project tests**, so they may contact the services selected by your Maven profiles
@@ -133,11 +130,17 @@ Do not pass secrets as command-line arguments: commands and model configuration 
 recorded in reports, and build logs can contain sensitive values. Keep evidence local
 or review it before sharing.
 
-Comparison checks that both runs passed, executed test identities and Maven arguments
-match, developer files/test sources are unchanged, and the model was preserved. It
-protects `user/` (excluding build output) and additional modules' `src/` trees. It does
-not inventory every external resource or arbitrary repository file. Symlinked project directories and source files are unsupported. Intentional source/API changes require human review and a new
-baseline; they are not silently accepted as preservation.
+Comparison checks both build results, executed test identities, Maven arguments,
+developer files, test sources and the saved model. For marked workspaces it protects
+`jar/src/` including test overrides, top-level `config/*.properties`, the layout marker
+and any `.ikasan-studio/flow-owners.json`. In older reactors it protects the developer
+`user/` tree. All layouts include generated verification tests and other modules'
+`src/` trees. Symlinked project directories and source files are unsupported.
+
+Review POMs, deployment files and generated main output against the preview and version
+control. The source inventory excludes these migrating files, build output, runtime
+data and private `config/local/` overrides. Use [an exact plan](#developer-import-updates)
+for reviewed Java import changes. Other intentional developer edits require a new baseline.
 
 Without an engine preview, model comparison conservatively permits only the root version
 and JMS/JAXB substitutions in recognised type fields. Other legitimate engine mappings,
@@ -163,9 +166,8 @@ Supported paths are **V3.3.9 ↔ V4.1.6**. Stop the module, save changes and **c
 in IntelliJ** before CLI apply. The standalone tool cannot coordinate with Studio's
 in-memory model, pending edits or IDE generation guards. Use a single CLI writer.
 
-Run the commands from the project root. Replace `/path/to/tools` with the extracted
-distribution. For new projects, substitute the [Maven verification steps](#choose-the-verification-steps-for-your-layout)
-for the three Python commands.
+Run the commands from the workspace root. Replace `/path/to/tools` with the extracted
+distribution. Use the source JDK for the first Maven build and Java 17 or newer for the CLI.
 
 ```sh
 python3 /path/to/tools/bin/studio_upgrade.py verify . --report migration-before

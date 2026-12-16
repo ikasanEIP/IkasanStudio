@@ -9,6 +9,10 @@ For a **new pack**, [build a current kit](#build-here-then-transfer-the-generate
 ZIP and checksum to the developer. On the VDI, start with the extracted README and `python verify.py`.
 Check `generatorApiVersion` in `build-receipt.json` before using a previously built kit.
 
+For an existing pack, use the [Copilot guide](../../docs/MetaPackCopilotGuide.md) and
+`.github/prompts/00-review-pack.prompt.md` from the extracted kit to compare the current
+implementation with the matching baseline before updating it.
+
 The [two-part V4 download](../../downloads/metapack-authoring-kit/README.md) contains API 1 and
 the [single V5 download](../../downloads/metapack-authoring-kit-v5/README.md) contains API 6.
 Both predate API 7 component documentation and API 8 distribution profiles. Normal kit builds

@@ -6,6 +6,9 @@ above the starter workspace; attach them explicitly in Chat when needed. No Stud
 checkout is required. Follow the organisation's approved Copilot, source-access and network policies;
 a local IDE and prompt instructions are not data-isolation controls.
 
+For an existing pack, use `reference/MetaPackCopilotGuide.md` from the kit root.
+The prompt `.github/prompts/00-review-pack.prompt.md` starts a read-only comparison.
+
 - The public starter targets Ikasan 4.1.6/JDK 17 and generator API 8. Preserve that baseline unless
   the user explicitly chooses a different runtime and its complete pack is supplied.
 - Preserve the manifest's `distribution` settings and version pins. Review deployment choices in

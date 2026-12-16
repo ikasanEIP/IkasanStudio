@@ -6,6 +6,9 @@ above the starter workspace; attach them explicitly in Chat when needed. No Stud
 checkout is required. Follow the organisation's approved Copilot, source-access and network policies;
 a local IDE and prompt instructions are not data-isolation controls.
 
+For an existing pack, use `reference/MetaPackCopilotGuide.md` from the kit root.
+The prompt `.github/prompts/00-review-pack.prompt.md` starts a read-only comparison.
+
 - The public starter targets Ikasan 5.1.0/JDK 25 and generator API 8. The authoring build runs on
   JDK 17. Preserve the complete released BOM and verified runtime contract. Use `paletteGroup` for
   deliberate component grouping (e.g. `Shared` for internal library components); untagged means Core.

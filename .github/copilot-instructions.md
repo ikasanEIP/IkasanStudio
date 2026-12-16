@@ -61,7 +61,8 @@ The codebase is split into two top-level packages under `org.ikasan.studio`:
 
 ### Meta-packs and generated projects
 Read [AGENTS.md](../AGENTS.md), the [authoring guide](../src/main/resources/studio/metapack/METAPACK.md)
-and the [project layout](../docs/ProjectLayout.md). V3.3.9 and V4.1.6 live under
+and the [project layout](../docs/ProjectLayout.md). Use the [pack review checklist](../docs/MetaPackCopilotGuide.md)
+when creating or updating a pack. V3.3.9 and V4.1.6 live under
 `src/main/resources/studio/metapack/`. V5.1.0 lives under
 `headless/studio-pack-v5-release/src/main/resources/studio/metapack/`.
 

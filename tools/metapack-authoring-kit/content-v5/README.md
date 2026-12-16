@@ -77,6 +77,9 @@ Studio commit. No change to corporate network/proxy settings is required for the
 
 ## Extend the example
 
+Already have a pack? Use the [Copilot guide](reference/MetaPackCopilotGuide.md) and
+[review prompt](.github/prompts/00-review-pack.prompt.md) to compare it with this kit.
+
 Links between the included manuals work offline. Paths marked “in the Studio checkout”
 refer to additional maintainer material outside the kit.
 

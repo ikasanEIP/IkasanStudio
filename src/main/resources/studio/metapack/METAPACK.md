@@ -1,5 +1,8 @@
 # Ikasan Studio Meta-Packs
 
+Use the [Copilot guide for pack authors](../../../../../docs/MetaPackCopilotGuide.md)
+to review an existing pack or test the first component in a new one.
+
 ## What is a meta-pack?
 
 A meta-pack is the version-specific compatibility layer between Ikasan Studio's version-neutral design model

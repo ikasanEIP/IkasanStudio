@@ -126,7 +126,7 @@ def copy_reference_docs(kit, v5):
     pack = ROOT / "src/main/resources/studio/metapack"
     example = ROOT / "ikasan-studio-ancillary" / ("ikasan5-metapack" if v5 else "example-metapack")
     manuals = {ROOT / "docs" / name: name for name in (
-        "CustomMetaPackHandover.md", "IndependentMetaPackArtifacts.md", "IkasanRuntimeJson.md",
+        "CustomMetaPackHandover.md", "MetaPackCopilotGuide.md", "IndependentMetaPackArtifacts.md", "IkasanRuntimeJson.md",
         "TestingEngineAndMetaPacks.md", "ComponentDocumentation.md", "ProjectLayout.md",
         "ExistingModuleAdoption.md", "SourceAssistedModuleImport.md", "ProjectFilesAndRecovery.md")}
     manuals.update({example / "README.md": "ExampleMetaPack.md", ROOT / "headless/README.md": "HeadlessEngine.md",

@@ -53,6 +53,9 @@ into this kit or send it back outside work.
 
 ## Add the real shared components
 
+Already have a pack? Use the [Copilot guide](reference/MetaPackCopilotGuide.md) and
+[review prompt](.github/prompts/00-review-pack.prompt.md) to compare it with this kit.
+
 Open `starter/` in your approved IDE. Its `.github/copilot-instructions.md` gives Copilot the pack
 contract. Read `docs/WORKFLOW.md` and use the numbered prompts under `.github/prompts/`; they can be
 copied into Chat if your Copilot client does not support prompt-file invocation. Start with one
