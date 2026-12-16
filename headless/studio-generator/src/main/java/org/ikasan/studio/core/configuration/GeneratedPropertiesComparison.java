@@ -19,7 +19,7 @@ public final class GeneratedPropertiesComparison {
         public boolean isNew() { return generatedValue == null; }
     }
 
-    private record SourceBlock(String text, String key) { }
+    record SourceBlock(String text, String key, int line) { }
 
     private final List<Property> properties;
     private final List<SourceBlock> blocks;
@@ -33,17 +33,32 @@ public final class GeneratedPropertiesComparison {
         Properties sourceValues = EnvironmentProperties.parse(source);
         Properties generatedValues = EnvironmentProperties.parse(generated);
         List<Property> properties = new ArrayList<>();
+        List<SourceBlock> blocks = declarations(source);
+        for (SourceBlock block : blocks) {
+            String key = block.key();
+            if (key != null) properties.add(new Property(key, sourceValues.getProperty(key), generatedValues.getProperty(key)));
+        }
+        if (properties.size() != sourceValues.size()) {
+            throw new IOException("Could not read every source property. Review its line continuations and try again.");
+        }
+        return new GeneratedPropertiesComparison(properties, blocks);
+    }
+
+    /** Split validated properties into logical declarations with their original physical line numbers. */
+    static List<SourceBlock> declarations(String source) throws IOException {
         List<SourceBlock> blocks = new ArrayList<>();
         Matcher lines = LINE.matcher(source);
         int start = 0;
+        int nextLine = 1;
         while (start < source.length() && lines.find()) {
+            int firstLine = nextLine++;
             String line = lines.group();
             int first = 0;
             while (first < line.length() && " \t\f".indexOf(line.charAt(first)) >= 0) first++;
             boolean declaration = first < line.length() && "#!\r\n".indexOf(line.charAt(first)) < 0;
             if (declaration) {
                 while (continues(lines.group()) && lines.end() < source.length() && lines.find()) {
-                    // A continued declaration consumes its next physical line, including any indentation.
+                    nextLine++;
                 }
             }
             String text = source.substring(start, lines.end());
@@ -53,14 +68,10 @@ public final class GeneratedPropertiesComparison {
                 Properties parsed = new Properties();
                 parsed.load(new StringReader(text));
                 key = parsed.stringPropertyNames().stream().findFirst().orElse(null);
-                if (key != null) properties.add(new Property(key, sourceValues.getProperty(key), generatedValues.getProperty(key)));
             }
-            blocks.add(new SourceBlock(text, key));
+            blocks.add(new SourceBlock(text, key, firstLine));
         }
-        if (properties.size() != sourceValues.size()) {
-            throw new IOException("Could not read every source property. Review its line continuations and try again.");
-        }
-        return new GeneratedPropertiesComparison(properties, blocks);
+        return blocks;
     }
 
     private static boolean continues(String line) {
@@ -91,14 +102,17 @@ public final class GeneratedPropertiesComparison {
     }
 
     private static String rewrite(SourceBlock block, String value) throws IOException {
+        String text = block.text();
+        return declaration(block.key(), value) + (text.endsWith("\r\n") ? "\r\n" : text.endsWith("\n") ? "\n" : text.endsWith("\r") ? "\r" : "");
+    }
+
+    static String declaration(String key, String value) throws IOException {
         Properties property = new Properties();
-        property.setProperty(block.key(), value);
+        property.setProperty(key, value);
         StringWriter writer = new StringWriter();
         property.store(writer, null);
         String encoded = writer.toString();
         String newline = System.lineSeparator();
-        String declaration = encoded.substring(encoded.indexOf(newline) + newline.length(), encoded.length() - newline.length());
-        String text = block.text();
-        return declaration + (text.endsWith("\r\n") ? "\r\n" : text.endsWith("\n") ? "\n" : text.endsWith("\r") ? "\r" : "");
+        return encoded.substring(encoded.indexOf(newline) + newline.length(), encoded.length() - newline.length());
     }
 }

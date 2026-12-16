@@ -275,7 +275,9 @@ child module. Studio preloads a single reactor configuration with a matching lit
 If multiple files match, choose one explicitly. Root-level properties can verify a
 single-application checkout when their module-name evidence is unambiguous.
 Select a different file in the discovered-files dropdown to load it, adapt its settings for
-local development, then use **Copy All** or open **Selective Copy** and choose **Save preview**. Import only the relevant settings. Refer to
+local development, then use **Copy All** or open **Selective Copy** and choose **Save preview**.
+Use **Review Placeholders…** to supply missing values, select matches from another properties
+file or leave references for the runtime environment. Refer to
 [local configuration import](ProjectFilesAndRecovery.md#import-local-configuration)
 for local storage, precedence and Run/Debug configurations.
 

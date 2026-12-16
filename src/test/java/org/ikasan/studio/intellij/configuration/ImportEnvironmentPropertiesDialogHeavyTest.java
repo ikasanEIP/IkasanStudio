@@ -19,14 +19,150 @@ import javax.swing.*;
 import javax.swing.JButton;
 import org.ikasan.studio.core.configuration.EnvironmentProperties;
 import org.ikasan.studio.core.configuration.GeneratedPropertiesComparison.Property;
+import org.ikasan.studio.core.configuration.PropertyPlaceholderReview;
 import org.ikasan.studio.core.importer.SourceModuleImport.PropertyFile;
 import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
 import org.ikasan.studio.ui.StudioBundle;
+import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 public class ImportEnvironmentPropertiesDialogHeavyTest extends HeavyPlatformTestCase {
+    public void testPlaceholderReviewUsesTheSelectedDestinationAndCancellingFinalReviewWritesNothing() throws Exception {
+        Path root = Files.createTempDirectory("studio-placeholder-import");
+        Path target = root.resolve(EnvironmentProperties.USER_CONFIGURATION);
+        Path generated = root.resolve(EnvironmentProperties.APPLICATION_CONFIGURATION);
+        Files.createDirectories(target.getParent());
+        Files.createDirectories(generated.getParent());
+        Files.writeString(target, "debug.flag=false\n");
+        Files.writeString(generated, "module.name=Orders\n");
+        ImportEnvironmentPropertiesDialog dialog = new ImportEnvironmentPropertiesDialog(getProject(), root);
+        try (MockedStatic<StudioProjectFiles> projectFiles = Mockito.mockStatic(StudioProjectFiles.class);
+             MockedConstruction<PropertyPlaceholderReviewDialog> reviews =
+                     Mockito.mockConstruction(PropertyPlaceholderReviewDialog.class)) {
+            String source = "producer.debug=${debug.flag}\nname=${module.name}\n";
+            contents(dialog).setText(source);
+            JButton review = (JButton) field(dialog, "placeholdersButton");
+            assertFalse(review.isVisible());
+            ((JButton) field(dialog, "copyAllButton")).doClick();
+            assertTrue(review.isVisible() && review.isEnabled());
+            assertTrue(dialog.needsPlaceholderReview());
+            assertEquals(1L, ((PropertyPlaceholderReview) field(dialog, "placeholders")).outstanding());
+            dialog.doOKAction();
+            assertEquals(1, reviews.constructed().size());
+            Mockito.verify(reviews.constructed().get(0)).showAndGet();
+            assertFalse(dialog.isDisposed());
+            assertEquals(source, field(dialog, "pending"));
+            assertEquals("debug.flag=false\n", Files.readString(target));
+            assertEquals("module.name=Orders\n", Files.readString(generated));
+            SimpleDiffRequest diff = Objects.requireNonNull(dialog.comparison());
+            Document right = ((DocumentContent) diff.getContents().get(1)).getDocument();
+            WriteAction.run(() -> right.setText(source + "debug.flag=false\n"));
+            dialog.acceptComparison();
+            assertFalse(dialog.needsPlaceholderReview());
+            assertTrue(review.isEnabled());
+            assertEquals(source, contents(dialog).getText());
+            ((JButton) field(dialog, "revertButton")).doClick();
+            assertNull(field(dialog, "placeholders"));
+            assertFalse(review.isVisible());
+            projectFiles.verify(() -> StudioProjectFiles.refreshConfigurationDirectory(getProject()), Mockito.never());
+        } finally {
+            dialog.close(DialogWrapper.CANCEL_EXIT_CODE);
+            FileUtil.delete(root.toFile());
+        }
+    }
+
+    public void testReviewChangesStayInPreviewAndDeferralIsSpecificToThatPreview() throws Exception {
+        Path root = Files.createTempDirectory("studio-placeholder-review");
+        ImportEnvironmentPropertiesDialog dialog = new ImportEnvironmentPropertiesDialog(getProject(), root);
+        String source = "debug=${debug.flag}\nurl=${endpoint}\n";
+        String updated = source + "debug.flag=false\n";
+        PropertyPlaceholderReview review = PropertyPlaceholderReview.inspect(updated, null);
+        try (MockedStatic<StudioProjectFiles> projectFiles = Mockito.mockStatic(StudioProjectFiles.class);
+             MockedConstruction<PropertyPlaceholderReviewDialog> reviews =
+                     Mockito.mockConstruction(PropertyPlaceholderReviewDialog.class, (child, context) -> {
+                         Mockito.when(child.showAndGet()).thenReturn(true);
+                         Mockito.when(child.text()).thenReturn(updated);
+                         Mockito.when(child.review()).thenReturn(review);
+                         Mockito.when(child.leaveForRuntime()).thenReturn(true);
+                     })) {
+            contents(dialog).setText(source);
+            ((JButton) field(dialog, "copyAllButton")).doClick();
+            ((JButton) field(dialog, "placeholdersButton")).doClick();
+            assertEquals(1, reviews.constructed().size());
+            assertFalse(dialog.needsPlaceholderReview());
+            assertEquals(source, contents(dialog).getText());
+            SimpleDiffRequest diff = Objects.requireNonNull(dialog.comparison());
+            Document right = ((DocumentContent) diff.getContents().get(1)).getDocument();
+            assertEquals(updated, right.getText());
+            WriteAction.run(() -> right.setText(updated + "name=${new.value}\n"));
+            dialog.acceptComparison();
+            assertTrue(dialog.needsPlaceholderReview());
+            assertEquals(2L, ((PropertyPlaceholderReview) field(dialog, "placeholders")).outstanding());
+            assertFalse(Files.exists(root.resolve(EnvironmentProperties.USER_CONFIGURATION)));
+            projectFiles.verify(() -> StudioProjectFiles.refreshConfigurationDirectory(getProject()), Mockito.never());
+        } finally {
+            dialog.close(DialogWrapper.CANCEL_EXIT_CODE);
+            FileUtil.delete(root.toFile());
+        }
+    }
+
+    public void testPlaceholderReviewAddsOnlySelectedFileMatchesAndTypedValues() throws Exception {
+        String source = "producer.debug=${debug.flag}\nservice=${host}:${port}\nname=${module.name}\n";
+        String generated = "module.name=Orders\n";
+        PropertyPlaceholderReviewDialog dialog = new PropertyPlaceholderReviewDialog(getProject(), null, source,
+                generated, PropertyPlaceholderReview.inspect(source, generated), false, false);
+        try {
+            JTable table = (JTable) field(dialog, "table");
+            assertEquals(3, table.getRowCount());
+            assertEquals("debug.flag", table.getValueAt(0, 0));
+            assertTrue(((JTextArea) field(dialog, "locations")).getText().contains("studio-local.properties:1   producer.debug"));
+            assertFalse(table.isCellEditable(0, 3));
+            table.setValueAt("localhost", 1, 2);
+            dialog.loadValues("defaults.properties", "host=other\ndebug.flag=false\nport=8000\nunrelated=private\n");
+            assertEquals("", table.getValueAt(0, 2));
+            assertTrue(table.isCellEditable(0, 3));
+            assertFalse(table.isCellEditable(1, 3));
+            table.setValueAt(Boolean.TRUE, 0, 3);
+            assertEquals("false", table.getValueAt(0, 2));
+            ((JCheckBox) field(dialog, "showAll")).doClick();
+            assertEquals(4, table.getRowCount());
+            assertFalse(table.isCellEditable(3, 2));
+            ((JCheckBox) field(dialog, "runtime")).setSelected(true);
+            dialog.doOKAction();
+            assertTrue(dialog.isOK());
+            assertEquals(source + "debug.flag=false\nhost=localhost\n", dialog.text());
+            assertEquals(1L, dialog.review().outstanding());
+            assertTrue(dialog.leaveForRuntime());
+        } finally {
+            if (!dialog.isDisposed()) dialog.close(DialogWrapper.CANCEL_EXIT_CODE);
+        }
+    }
+
+    public void testNewPlaceholderFromSupplementalFileRequiresFreshReviewBeforeImport() throws Exception {
+        String source = "service=${host}\n";
+        PropertyPlaceholderReviewDialog dialog = new PropertyPlaceholderReviewDialog(getProject(), null, source,
+                null, PropertyPlaceholderReview.inspect(source, null), true, false);
+        try {
+            JTable table = (JTable) field(dialog, "table");
+            dialog.loadValues("defaults.properties", "host=${service.host}\n");
+            table.setValueAt(Boolean.TRUE, 0, 3);
+            ((JCheckBox) field(dialog, "runtime")).setSelected(true);
+            dialog.doOKAction();
+            assertFalse(dialog.isDisposed());
+            assertFalse(dialog.leaveForRuntime());
+            assertEquals("service.host", table.getValueAt(0, 0));
+            table.setValueAt("localhost", 0, 2);
+            dialog.doOKAction();
+            assertTrue(dialog.isOK());
+            assertEquals(source + "host=${service.host}\nservice.host=localhost\n", dialog.text());
+            assertEquals(0L, dialog.review().outstanding());
+        } finally {
+            if (!dialog.isDisposed()) dialog.close(DialogWrapper.CANCEL_EXIT_CODE);
+        }
+    }
+
     public void testGeneratedComparisonIncludesNewKeysAndLetsDeveloperEditAnOverride() throws Exception {
         GeneratedPropertiesComparisonDialog dialog = new GeneratedPropertiesComparisonDialog(getProject(), null, List.of(
                 new Property("custom.key", "original", null),

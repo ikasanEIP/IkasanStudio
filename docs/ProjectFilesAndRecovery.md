@@ -85,8 +85,27 @@ you edit a loaded file. The destination is `user/src/main/resources/studio-local
 - **Selective Copy** opens the current source text on the left and an editable
   destination preview on the right. Copy selected differences or edit the preview, then choose
   **Save preview**. **Cancel** leaves the pending import unchanged.
+- **Review Placeholders…** checks the staged destination together with generated
+  `application.properties`. Each missing key appears once. Select a row to see the properties,
+  files and line numbers that use it. **Show defined properties and defaults** also lists
+  references covered by a declaration or a fallback.
 - **Import Configuration** writes the explicitly selected contents. Editing or loading new input
-  clears the previous selection. Cancelling the import writes nothing.
+  clears the previous selection. If any placeholders still need a decision, Studio opens the
+  review before writing. Cancelling that review takes you back to the import. Cancelling the
+  import writes nothing.
+
+For example, if `orders.producer.debug=${debug.flag}` needs a local value, enter the
+intended value for `debug.flag` under **Value to add**. Alternatively, choose **Load Values
+from File…** and tick **Use file** for each matching value you want. **Apply to Preview**
+adds the chosen declarations to the staged destination and preserves the original expressions.
+Studio checks the added values for further references. The lookup file stays separate and
+unselected values are omitted. Use **Selective Copy** to inspect the result or correct
+circular references and complex expressions in the preview.
+
+For values supplied externally, select **Leave remaining placeholders for a configuration set
+or the runtime environment**. Studio checks exact keys in the two project files. It does
+not read the IDE environment, consult external configuration sets or validate Spring type
+conversions. Select the appropriate configuration set before running if you rely on one.
 
 Existing destination contents are replaced only after **Copy All** or **Save preview** explicitly
 selects them. There is no implicit merge: properties omitted from the selected destination text
@@ -149,7 +168,7 @@ Only the selected destination text must pass properties validation. Duplicate ke
 escapes, multi-document input and `spring.profiles.*` / `spring.config.*` launch controls are
 rejected before writing. The original comparison may contain such controls: leave them out of
 the destination preview. Comments, placeholders and the destination's line-ending style are
-retained. Placeholders remain unresolved in Studio.
+retained. Spring resolves the expressions at runtime.
 
 Harness connection overrides are separate from this import. Use the **Harness overrides** cog
 to enable them per component for a launch while retaining imported and configured values.

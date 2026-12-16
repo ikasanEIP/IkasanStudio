@@ -5,6 +5,8 @@ version's notes, or the Unreleased notes while that version is being prepared.
 
 ## [Unreleased]
 
+- **Import Configuration** now flags missing and circular property references before saving. See where each key is used, enter a value, choose matches from another properties file or leave the reference for a configuration set or the runtime environment.
+
 - Source import can propose a named Spring bean for a component constructed directly in a legacy flow. It also resolves concatenated string constants in factory calls and checks inherited factory methods on copied Java classes.
 
 - Complete source import in one window. Review the POM and local Spring changes, then let Studio reload Maven and wait for indexing. Inspect proposed factory beans and remaining issues before finishing. You can pause or retry without replaying saved changes.

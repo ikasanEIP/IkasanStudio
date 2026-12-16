@@ -31,6 +31,7 @@ import javax.swing.event.DocumentListener;
 import org.ikasan.studio.core.configuration.EnvironmentProperties.Preview;
 import org.ikasan.studio.core.configuration.EnvironmentProperties;
 import org.ikasan.studio.core.configuration.GeneratedPropertiesComparison;
+import org.ikasan.studio.core.configuration.PropertyPlaceholderReview;
 import org.ikasan.studio.core.importer.SourceModuleImport.PropertyFile;
 import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService;
 import org.ikasan.studio.intellij.importer.SourceComparisonDialog;
@@ -53,6 +54,10 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
     private final JButton copyAllButton = new JButton(StudioBundle.message("environment.copyAll"));
     private final JButton selectiveCopyButton = new JButton(StudioBundle.message("environment.selectiveCopy"));
     private final JButton revertButton = new JButton(StudioBundle.message("sourceImport.revert"));
+    private final JButton placeholdersButton = new JButton(StudioBundle.message("environment.placeholders.review"));
+    private final JBLabel placeholderSummary = new JBLabel();
+    private PropertyPlaceholderReview placeholders;
+    private boolean deferred;
     private String sourceName;
     private boolean sourceEdited;
     private EnvironmentProperties.Preview snapshot;
@@ -99,6 +104,7 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
         copyAllButton.addActionListener(event -> copyAll());
         selectiveCopyButton.addActionListener(event -> compare());
         revertButton.addActionListener(event -> discardSelection());
+        placeholdersButton.addActionListener(event -> reviewPlaceholders(false));
         setTitle(StudioBundle.message("environment.title"));
         setOKButtonText(StudioBundle.message("environment.import"));
         init();
@@ -143,7 +149,9 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
         copyActions.add(copyAllButton);
         copyActions.add(selectiveCopyButton);
         copyActions.add(revertButton);
+        copyActions.add(placeholdersButton);
         destination.add(copyActions, BorderLayout.CENTER);
+        destination.add(placeholderSummary, BorderLayout.SOUTH);
         panel.add(destination, BorderLayout.SOUTH);
         panel.setPreferredSize(JBUI.size(800, 480));
         return panel;
@@ -182,6 +190,8 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
         destinationContent = null;
         snapshot = null;
         pending = null;
+        placeholders = null;
+        deferred = false;
         refreshControls();
     }
 
@@ -202,6 +212,15 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
         copyAllButton.setEnabled(hasSource);
         selectiveCopyButton.setEnabled(hasSource);
         revertButton.setVisible(pending != null);
+        placeholdersButton.setVisible(pending != null);
+        placeholdersButton.setEnabled(placeholders != null && !placeholders.references().isEmpty());
+        placeholderSummary.setVisible(placeholders != null);
+        if (placeholders != null) {
+            placeholderSummary.setText(placeholders.outstanding() == 0
+                    ? StudioBundle.message("environment.placeholders.clear")
+                    : StudioBundle.message(deferred ? "environment.placeholders.deferred" : "environment.placeholders.pending",
+                            placeholders.outstanding()));
+        }
         setOKActionEnabled(pending != null);
     }
 
@@ -226,12 +245,41 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
 
     private void copyAll() {
         if (destinationUnavailable()) return;
-        String problem = validationProblem(contents.getText());
-        if (problem != null) { error(problem); return; }
-        pending = EnvironmentProperties.Selection.developerOwned(contents.getText()).text();
+        stage(contents.getText());
+    }
+
+    record CheckedProperties(String text, PropertyPlaceholderReview review) { }
+
+    private void stage(String text) {
+        String generated = snapshot.applicationPrevious();
+        CheckedProperties checked = background(() -> {
+            EnvironmentProperties.Selection selection = EnvironmentProperties.Selection.developerOwned(text);
+            EnvironmentProperties.validateImport(selection);
+            return new CheckedProperties(selection.text(), PropertyPlaceholderReview.inspect(selection.text(), generated));
+        });
+        if (checked != null) setPending(checked.text(), checked.review(), false);
+    }
+
+    private void setPending(String text, PropertyPlaceholderReview checked, boolean leaveForRuntime) {
+        pending = text;
+        placeholders = checked;
+        deferred = leaveForRuntime && checked.outstanding() > 0;
         if (destinationContent != null) destinationContent.getDocument().setReadOnly(true);
         destinationContent = null;
         refreshControls();
+    }
+
+    boolean needsPlaceholderReview() {
+        return placeholders != null && placeholders.outstanding() > 0 && !deferred;
+    }
+
+    private boolean reviewPlaceholders(boolean importing) {
+        PropertyPlaceholderReview checked = placeholders;
+        PropertyPlaceholderReviewDialog dialog = new PropertyPlaceholderReviewDialog(project, getContentPane(),
+                pending, snapshot.applicationPrevious(), checked, importing, deferred);
+        if (!dialog.showAndGet() || checked != placeholders) return false;
+        setPending(dialog.text(), dialog.review(), dialog.leaveForRuntime());
+        return !needsPlaceholderReview();
     }
 
     /** Immutable original left; isolated pending destination right. Neither document is a project file. */
@@ -282,9 +330,7 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
     void acceptComparison() {
         String reference = snapshot.previous() == null ? contents.getText() : snapshot.previous();
         String separator = reference.contains("\r\n") ? "\r\n" : reference.contains("\r") && !reference.contains("\n") ? "\r" : "\n";
-        pending = EnvironmentProperties.Selection.developerOwned(destinationContent.getDocument().getText()
-                .replace("\n", separator)).text();
-        refreshControls();
+        stage(destinationContent.getDocument().getText().replace("\n", separator));
     }
 
     @Override protected @Nullable ValidationInfo doValidate() {
@@ -294,6 +340,7 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
     @Override protected void doOKAction() {
         ValidationInfo validation = doValidate();
         if (validation != null) { error(validation.message); return; }
+        if (needsPlaceholderReview() && !reviewPlaceholders(true)) return;
         StudioProjectFiles.saveConfigurationDocuments(project,
                 List.of(EnvironmentProperties.USER_CONFIGURATION, EnvironmentProperties.APPLICATION_CONFIGURATION));
         Preview selected = new EnvironmentProperties.Preview(EnvironmentProperties.Selection.developerOwned(pending),
@@ -316,8 +363,12 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
         }, ModalityState.nonModal());
     }
 
-    private interface Work<T> { T run() throws Exception; }
+    interface Work<T> { T run() throws Exception; }
     private <T> T background(Work<T> work) {
+        return background(project, getContentPane(), work);
+    }
+
+    static <T> T background(Project project, Component parent, Work<T> work) {
         AtomicReference<T> result = new AtomicReference<>();
         AtomicReference<Exception> failure = new AtomicReference<>();
         ProgressManager.getInstance().runProcessWithProgressSynchronously(() -> {
@@ -325,7 +376,8 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
             catch (ProcessCanceledException cancelled) { throw cancelled; }
             catch (Exception problem) { failure.set(problem); }
         }, StudioBundle.message("environment.title"), false, project);
-        if (failure.get() != null) error(failure.get().getMessage());
+        if (failure.get() != null)
+            Messages.showErrorDialog(parent, failure.get().getMessage(), StudioBundle.message("environment.title"));
         return result.get();
     }
 
