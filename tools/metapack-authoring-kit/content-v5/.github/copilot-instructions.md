@@ -10,6 +10,12 @@ Start each new pack, change or review with **Before starting work** in the start
 `AGENTS.md`. Use the current guides in a local IkasanStudio checkout when available.
 Otherwise read `reference/MetaPackCopilotGuide.md` and `reference/CustomMetaPackHandover.md`
 in this kit. Record the Studio revision and flag compatibility issues before editing.
+
+If the API 8 generator or test kit is missing, use the Studio checkout's
+`downloads/prepare_kit.py v5 <new-folder>` on JDK 17. With an extracted kit, use
+`python verify.py` at its root. Use the verified `work/maven-repository` with the existing
+private pack and its approved settings. Keep its source and ID. Report missing private
+dependencies separately from the public starter result.
 For an existing pack, `.github/prompts/00-review-pack.prompt.md` starts a read-only review.
 
 - The public starter targets Ikasan 5.1.0/JDK 25 and generator API 8. The authoring build runs on

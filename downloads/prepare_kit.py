@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Check the Git downloads and build a public Ikasan meta-pack starter offline in a new folder."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+try:
+    from ntpath import isreserved
+except ImportError:  # Python 3.10–3.12
+    from pathlib import PureWindowsPath
+
+    def isreserved(part):
+        return PureWindowsPath(part).is_reserved()
+
+
+def checked_archives(downloads, target):
+    if target == "v4":
+        directory = downloads / "metapack-authoring-kit"
+        root = "ikasan-metapack-authoring-kit"
+        names = [f"{root}-part{number}.zip" for number in (1, 2)]
+        sums = directory / "SHA256SUMS.txt"
+    else:
+        directory = downloads / "metapack-authoring-kit-v5"
+        root = "ikasan5-metapack-authoring-kit"
+        names = [root + ".zip"]
+        sums = directory / (root + ".zip.sha256")
+
+    # Derive paths from the selected target, never from a checksum file.
+    expected = sums.read_text(encoding="utf-8").splitlines()
+    if len(expected) != len(names):
+        raise ValueError(f"Expected {len(names)} checksums in {sums}. Restore it from the same revision as the ZIPs.")
+    archives = [directory / name for name in names]
+    for path in archives:
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        if digest.hexdigest() + "  " + path.name not in expected:
+            raise ValueError(f"SHA-256 mismatch for {path}. Restore the ZIPs and checksums from the same revision.")
+    return root, archives
+
+
+def unpack(downloads, target, destination):
+    if destination.exists():
+        raise ValueError(f"{destination} already exists. Choose a new folder to preserve existing work.")
+    root, archives = checked_archives(downloads, target)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destination.parent) as temporary:
+        seen = set()
+        for path in archives:
+            with zipfile.ZipFile(path) as archive:
+                for name in archive.namelist():
+                    if (not name.startswith(root + "/") or "\\" in name or ":" in name
+                            or any(not part or part.endswith((" ", ".")) or isreserved(part)
+                                   for part in name.split("/"))):
+                        raise ValueError(f"Unexpected path in {path.name}: {name}")
+                    if name.casefold() in seen:
+                        raise ValueError(f"Duplicate file in {path.name}: {name}")
+                    seen.add(name.casefold())
+                archive.extractall(temporary)
+        kit = Path(temporary) / root
+        receipt = json.loads((kit / "build-receipt.json").read_text(encoding="utf-8"))
+        version = "4.1.6" if target == "v4" else "5.1.0"
+        if (receipt.get("ikasanVersion") != version or receipt.get("generatorApiVersion") != 8
+                or not receipt.get("pluginIncluded") or not receipt.get("validation", "").startswith("PASS:")):
+            raise ValueError(f"Expected a verified Ikasan {version} API 8 kit with its matching plugin.")
+        kit.rename(destination)
+    return receipt
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("target", choices=("v4", "v5"))
+    parser.add_argument("destination", type=Path, help="New, short path outside the checkout, e.g. C:\\ik5")
+    parser.add_argument("--maven", help="Path to Maven 3.x (3.8.6 or newer) running on JDK 17.")
+    parser.add_argument("--inventory-only", action="store_true", help="Check the files without running Maven.")
+    args = parser.parse_args()
+    destination = args.destination.absolute()
+    receipt = unpack(Path(__file__).resolve().parent, args.target, destination)
+    print(f"Verified download for Ikasan {receipt['ikasanVersion']}, generator API 8. "
+          f"Studio base {receipt.get('studioCommit') or 'unavailable'}", flush=True)
+    command = [sys.executable, "-B", "verify.py"]
+    if args.maven:
+        command.extend(["--maven", args.maven])
+    if args.inventory_only:
+        command.append("--inventory-only")
+    result = subprocess.run(command, cwd=destination)
+    if result.returncode:
+        sys.exit(f"Verification failed. Correct the error and retry with python verify.py in {destination}.")
+    print("Kit folder:", destination)
+    if not args.inventory_only:
+        repository = destination / "work" / "maven-repository"
+        print("Maven local repository for the pack:", repository)
+        print("Once private dependencies are available, run this in the existing pack on JDK 17:")
+        print(f'mvn -o -nsu "-Dmaven.repo.local={repository}" clean verify')
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, zipfile.BadZipFile) as error:
+        sys.exit("Kit preparation failed: " + str(error))

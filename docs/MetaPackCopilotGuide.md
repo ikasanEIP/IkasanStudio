@@ -51,8 +51,11 @@ Make the local Studio checkout visible to Copilot or attach the two manuals when
 - Use matching `studio-generator`, `studio-test-kit` and Studio plugin builds. A reused
   `0.1.0-SNAPSHOT` version alone cannot identify the build. Check the kit's
   `build-receipt.json` and refresh stale local artifacts from the matching build.
-  The current V4 and V5 kits use generator API 8. Earlier archived kits predate distribution
-  profiles. Changing the API number alone cannot upgrade an older pack.
+  If the API 8 artifacts are missing or stale, [prepare the offline kit](CustomMetaPackHandover.md#restricted-network--vdi-authoring-kit)
+  from the Studio checkout with `python downloads/prepare_kit.py v4 <new-folder>` or
+  `v5` for Ikasan 5. Use its printed Maven repository with the existing pack's own
+  `clean verify` and approved settings. Report missing private coordinates separately.
+  Changing the API number alone cannot upgrade an older pack.
 - Keep the pack JAR resource-only. Use Java for generated code and tests. Check the
   [authoring guide](../src/main/resources/studio/metapack/METAPACK.md), schemas and
   [compliance requirements](../src/main/resources/studio/metapack/METAPACK_COMPLIANCE.md).

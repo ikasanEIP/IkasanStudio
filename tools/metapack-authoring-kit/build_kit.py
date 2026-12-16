@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import urllib.error
 import urllib.parse
@@ -285,6 +286,39 @@ def archive_kit(root, archive):
             output.writestr(entry, path.read_bytes())
 
 
+def refresh_downloads(archive, directory, v5):
+    """Stage complete, ordinary ZIPs before replacing the tracked files and their checksums."""
+    directory.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=directory) as temporary:
+        stage = Path(temporary)
+        if v5:
+            files = [stage / archive.name]
+            shutil.copyfile(archive, files[0])
+            checksums = stage / (archive.name + ".sha256")
+        else:
+            # Balance by compressed size without ever splitting a file between parts.
+            files = [stage / f"{archive.stem}-part{number}.zip" for number in (1, 2)]
+            checksums = stage / "SHA256SUMS.txt"
+            with (zipfile.ZipFile(archive) as source, zipfile.ZipFile(files[0], "w") as first,
+                  zipfile.ZipFile(files[1], "w") as second):
+                sizes = {first: 0, second: 0}
+                for entry in sorted(source.infolist(), key=lambda item: -item.compress_size):
+                    part = min(sizes, key=sizes.get)
+                    sizes[part] += entry.compress_size
+                    part.writestr(entry, source.read(entry))
+        lines = []
+        for path in files:
+            if path.stat().st_size >= 100 * 1024 * 1024:
+                raise ValueError(f"{path.name} is too large for GitHub. Review the download layout.")
+            with zipfile.ZipFile(path) as output:
+                if not output.namelist() or output.testzip() is not None:
+                    raise ValueError("Invalid download archive " + path.name)
+            lines.append(hashlib.sha256(path.read_bytes()).hexdigest() + "  " + path.name + "\n")
+        checksums.write_text("".join(lines), encoding="utf-8")
+        for path in [*files, checksums]:
+            path.replace(directory / path.name)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", choices=("v4", "v5"), default="v4", help="Build the V4 or V5 public authoring kit.")
@@ -295,7 +329,11 @@ def main():
     parser.add_argument("--artifact-cache", type=Path, default=Path.home() / ".m2/repository",
                         help="Read-through artifact cache only; user settings are never read or copied.")
     parser.add_argument("--without-plugin", action="store_true", help="Explicitly omit the matching development plugin ZIP.")
+    parser.add_argument("--refresh-downloads", action="store_true",
+                        help="After verification, replace this target's tracked GitHub downloads and checksums.")
     args = parser.parse_args()
+    if args.refresh_downloads and args.without_plugin:
+        parser.error("Tracked downloads require the matching Studio plugin. Omit --without-plugin.")
     maven = shutil.which(args.maven)
     if maven is None:
         parser.error("Maven is required; pass --maven /path/to/mvn")
@@ -341,17 +379,15 @@ def main():
         run([maven, "-B", "-nsu", "-s", settings, "-gs", settings, "-Dmaven.repo.local=" + str(repository),
              "-Djava.awt.headless=true", "clean", "install"], cwd=kit / "starter", log=build / "bootstrap.log")
         requested = sorted(mirror.requests)
-    if v5:
-        mark_repository_portable(repository)
-        # A different approved Maven settings/mirror ID must still resolve the
-        # shipped artifacts offline. Use a fresh copy, never the maintainer cache.
-        portable_repo = build / "portable-repository-test"
-        shutil.copytree(repository, portable_repo)
-        alternate_settings = build / "portable-settings.xml"
-        alternate_settings.write_text((kit / "settings.xml").read_text(encoding="utf-8").replace("vdi-kit", "alternative-approved-mirror"), encoding="utf-8")
-        run([maven, "-B", "-o", "-nsu", "-s", alternate_settings, "-gs", alternate_settings,
-             "-Dmaven.repo.local=" + str(portable_repo), "-Djava.awt.headless=true", "clean", "verify"],
-            cwd=kit / "starter", log=build / "portable-repository.log")
+    mark_repository_portable(repository)
+    # Also check offline use under the VDI's own mirror ID on a fresh repository copy.
+    portable_repo = build / "portable-repository-test"
+    shutil.copytree(repository, portable_repo)
+    alternate_settings = build / "portable-settings.xml"
+    alternate_settings.write_text((kit / "settings.xml").read_text(encoding="utf-8").replace("vdi-kit", "alternative-approved-mirror"), encoding="utf-8")
+    run([maven, "-B", "-o", "-nsu", "-s", alternate_settings, "-gs", alternate_settings,
+         "-Dmaven.repo.local=" + str(portable_repo), "-Djava.awt.headless=true", "clean", "verify"],
+        cwd=kit / "starter", log=build / "portable-repository.log")
     samples = kit / "samples"
     samples.mkdir()
     if v5:
@@ -412,13 +448,17 @@ def main():
         shutil.rmtree(kit / "work")
     clean_repository(repository)
     receipt["validation"] = ("PASS: isolated-repository bootstrap, offline clean install, offline verification with a different Maven mirror ID, pack contracts, deterministic rendering, separate-JVM installation/restart discovery, palette group and bundled documentation validation; generated JDK 25 application compilation/runtime not verified" if v5 else
-                             "PASS: isolated-repository bootstrap and offline clean install, generated-factory compilation, pack contracts and packaged-JAR installer validation")
+                             "PASS: isolated-repository bootstrap, offline clean install, offline verification with a different Maven mirror ID, generated-factory compilation, pack contracts and packaged-JAR installer validation")
     (kit / "build-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     (kit / "inventory.json").write_text(json.dumps({"files": inventory(kit)}, indent=2) + "\n", encoding="utf-8")
     archive = build / (kit_name + ".zip")
     archive_kit(kit, archive)
     (archive.with_suffix(".zip.sha256")).write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + "  " + archive.name + "\n", encoding="utf-8")
     print("Created", archive, flush=True)
+    if args.refresh_downloads:
+        directory = ROOT / "downloads" / build.name
+        refresh_downloads(archive, directory, v5)
+        print("Updated", directory, flush=True)
 
 
 if __name__ == "__main__":

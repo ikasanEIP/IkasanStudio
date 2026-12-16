@@ -5,18 +5,15 @@ the maintained Maven example and the Studio changes it depends on. Generated ZIP
 repositories, logs and reports live under ignored target-specific `build/metapack-authoring-kit*/` directories.
 Do not add private shared-component sources, JARs, descriptors, configuration or credentials here.
 
-For a **new pack**, [build a current kit](#build-here-then-transfer-the-generated-zip) and send the
-ZIP and checksum to the developer. On the VDI, start with the extracted README and `python verify.py`.
-Check `generatorApiVersion` in `build-receipt.json` before using a previously built kit.
+**On the VDI** use the [two-part V4 download](../../downloads/metapack-authoring-kit/README.md)
+or the [single V5 download](../../downloads/metapack-authoring-kit-v5/README.md) from your Git checkout.
+Both include API 8. See the [one-command setup](../../docs/CustomMetaPackHandover.md#restricted-network--vdi-authoring-kit).
+For a new pack, start with the extracted README and the verified `starter/` directory.
+Check `generatorApiVersion` in `build-receipt.json` before using a previously extracted kit.
 
 For an existing pack, use the [Copilot guide](../../docs/MetaPackCopilotGuide.md) and
 `.github/prompts/00-review-pack.prompt.md` from the extracted kit to compare the current
 implementation with the matching baseline before updating it.
-
-The [two-part V4 download](../../downloads/metapack-authoring-kit/README.md) contains API 1 and
-the [single V5 download](../../downloads/metapack-authoring-kit-v5/README.md) contains API 6.
-Both predate API 7 component documentation and API 8 distribution profiles. Normal kit builds
-write only to `build/` and leave those archived downloads unchanged.
 
 Two independent targets are supported:
 
@@ -77,8 +74,8 @@ applicable; included JAR notices are retained. Check organisational approval for
 
 The builder then runs the consumer verifier **offline**, including pack contracts and packaged-JAR
 installer validation. V4 also compiles generated Java; V5 verifies model/flow/scaffold rendering,
-API 6 grouping, API 7 bundled documentation and separate-JVM install/restart discovery. V5 also proves the public repository
-works offline with an alternate Maven settings mirror ID. JDK 25 application compilation and runtime
+API 6 grouping, API 7 bundled documentation and separate-JVM install/restart discovery. Both builds
+verify offline use with an alternate Maven mirror ID. JDK 25 application compilation and runtime
 acceptance are separate checks. The V5 kit includes the authoring dependencies. A failed build
 leaves diagnostics under the target-specific build directory. `--without-plugin` explicitly omits
 the plugin, requiring a compatible Studio
@@ -99,6 +96,27 @@ Transfer the ZIP and SHA-256 by your approved route. The VDI needs Python, JDK 1
 executables are not bundled. Git, the Studio checkout, Ikasan source and Dashboard source are not
 needed on the VDI. The repository source ZIP contains the builder and its inputs. The builder
 assembles the target-specific starter and offline Maven repository.
+
+## Refresh the Git downloads
+
+Maintainers can add `--refresh-downloads` to either build command above. Use it when publishing
+a new generator, test kit, baseline, starter or matching plugin. Normal builds leave `downloads/`
+alone. Preserve previous build directories first, as for a standalone build.
+
+```sh
+python3 tools/metapack-authoring-kit/build_kit.py --target v4 --refresh-downloads
+python3 tools/metapack-authoring-kit/build_kit.py --target v5 --refresh-downloads
+```
+
+After successful validation the builder stages two complementary V4 ZIPs or one V5 ZIP, checks
+each archive against the 100 MiB limit and replaces that target's files and SHA-256 list.
+Tracked downloads always include the matching development plugin. Check the receipt, inventory
+and licenses, then test each refreshed target with `python3 downloads/prepare_kit.py` using
+the target and a fresh destination. Commit the ZIPs and their checksums together. The receipt
+identifies the Studio base used to build the kit. The commit delivering it will be later.
+Keep work repositories, credentials and private artifacts out of Git.
+
+## Private adaptations
 
 Read the bundled README on the VDI. Keep all private adaptations there. Treat the adapted pack as
 internal too: class names, property names and templates can disclose internal implementation details.

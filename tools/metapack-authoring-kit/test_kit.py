@@ -22,6 +22,7 @@ def module(name):
 
 builder = module("build_kit")
 verifier = module("verify")
+preparer = module("../../downloads/prepare_kit")
 
 
 class KitTests(unittest.TestCase):
@@ -230,6 +231,84 @@ class KitTests(unittest.TestCase):
             for plugin, version in builder.PLUGINS.items():
                 self.assertIn(plugin, xml)
                 self.assertIn(version, xml)
+
+
+class GitDownloadTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.downloads = self.root / "downloads"
+        self.destination = self.root / "work folder"
+
+    def publish(self, target, api=8):
+        v5 = target == "v5"
+        kit = self.root / ("ikasan5-metapack-authoring-kit" if v5 else "ikasan-metapack-authoring-kit")
+        kit.mkdir()
+        (kit / "build-receipt.json").write_text(json.dumps({
+            "generatorApiVersion": api, "ikasanVersion": "5.1.0" if v5 else "4.1.6",
+            "pluginIncluded": True, "validation": "PASS: offline build"
+        }))
+        (kit / "starter").mkdir()
+        (kit / "starter/pom.xml").write_text("<project/>")
+        (kit / "inventory.json").write_text(json.dumps({"files": builder.inventory(kit)}))
+        archive = kit.with_suffix(".zip")
+        builder.archive_kit(kit, archive)
+        directory = self.downloads / ("metapack-authoring-kit-v5" if v5 else "metapack-authoring-kit")
+        builder.refresh_downloads(archive, directory, v5)
+        return archive, directory
+
+    def test_v4_ordinary_zips_are_disjoint_and_restore_all_original_files(self):
+        archive, directory = self.publish("v4")
+        parts = sorted(directory.glob("*.zip"))
+        self.assertEqual(2, len(parts))
+        with zipfile.ZipFile(archive) as original, zipfile.ZipFile(parts[0]) as a, zipfile.ZipFile(parts[1]) as b:
+            self.assertTrue(a.namelist() and b.namelist())
+            self.assertCountEqual(original.namelist(), a.namelist() + b.namelist())
+        sums = directory / "SHA256SUMS.txt"
+        sums.write_bytes(sums.read_text().replace("\n", "\r\n").encode())
+        preparer.unpack(self.downloads, "v4", self.destination)
+        verifier.verify_inventory(self.destination)
+
+    def test_v5_single_zip_is_unchanged_and_existing_work_is_preserved(self):
+        archive, directory = self.publish("v5")
+        self.assertEqual(archive.read_bytes(), (directory / archive.name).read_bytes())
+        preparer.unpack(self.downloads, "v5", self.destination)
+        verifier.verify_inventory(self.destination)
+        pom = self.destination / "starter/pom.xml"
+        pom.write_text("private changes")
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            preparer.unpack(self.downloads, "v5", self.destination)
+        self.assertEqual("private changes", pom.read_text())
+
+    def test_v4_missing_or_corrupt_second_zip_fails_before_extraction(self):
+        _, directory = self.publish("v4")
+        second = next(directory.glob("*-part2.zip"))
+        second.unlink()
+        with self.assertRaises(FileNotFoundError):
+            preparer.unpack(self.downloads, "v4", self.destination)
+        second.write_bytes(b"wrong revision")
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            preparer.unpack(self.downloads, "v4", self.destination)
+        self.assertFalse(self.destination.exists())
+
+    def test_stale_api_is_rejected_even_with_matching_checksums(self):
+        self.publish("v5", api=6)
+        with self.assertRaisesRegex(ValueError, "API 8"):
+            preparer.unpack(self.downloads, "v5", self.destination)
+        self.assertFalse(self.destination.exists())
+
+    def test_invalid_archive_paths_and_windows_collisions_are_rejected(self):
+        archive, directory = self.publish("v5")
+        for name in ("../other", "starter/POM.xml", "C:/other", "starter\\other"):
+            with self.subTest(name=name):
+                with zipfile.ZipFile(archive, "w") as output:
+                    output.writestr(archive.stem + "/starter/pom.xml", "original")
+                    output.writestr(archive.stem + "/" + name, "unexpected")
+                builder.refresh_downloads(archive, directory, True)
+                with self.assertRaisesRegex(ValueError, "Unexpected path|Duplicate file"):
+                    preparer.unpack(self.downloads, "v5", self.destination)
+                self.assertFalse(self.destination.exists())
 
 
 if __name__ == "__main__":

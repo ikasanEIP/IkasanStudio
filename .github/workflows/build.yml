@@ -140,6 +140,12 @@ jobs:
       - name: Test Project Upgrade Verifier
         run: python3 -m unittest discover -s tools/migration -v
 
+      - name: Test Meta-Pack Kit Builder and Verify Git Downloads
+        run: |
+          python3 -m unittest discover -s tools/metapack-authoring-kit -v
+          python3 downloads/prepare_kit.py v4 "$RUNNER_TEMP/ik4" --inventory-only
+          python3 downloads/prepare_kit.py v5 "$RUNNER_TEMP/ik5" --inventory-only
+
       # Run tests
       - name: Run Tests
         run: ./gradlew check

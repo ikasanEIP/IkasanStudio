@@ -177,6 +177,7 @@ Studio validates proposals and applies them according to its approval settings. 
 | [Meta-pack authoring](src/main/resources/studio/metapack/METAPACK.md)             | Manifests, descriptors, templates and pack lifecycle               |
 | [Meta-pack compliance](src/main/resources/studio/metapack/METAPACK_COMPLIANCE.md) | Required metadata, dependencies and verification                   |
 | [Custom meta-pack handover](docs/CustomMetaPackHandover.md) | Starting a separate pack project, acceptance and Studio delivery |
+| Offline API 8 kits for [Ikasan 4](downloads/metapack-authoring-kit/README.md) and [Ikasan 5](downloads/metapack-authoring-kit-v5/README.md) | Prepare a verified Maven repository on a restricted workstation |
 | [Independent pack artifacts](docs/IndependentMetaPackArtifacts.md)                | Pack versioning, compatibility and publication commands            |
 | [Engine and meta-pack testing](docs/TestingEngineAndMetaPacks.md)                 | Test ownership, focused suites and expected outputs                |
 | [Architecture boundary tests](docs/ArchitectureBoundaryTests.md)                  | Dependency rules and how to address violations                     |

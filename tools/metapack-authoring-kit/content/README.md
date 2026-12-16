@@ -5,7 +5,10 @@ and **generator API 8**. You do not need to clone or build Studio, Ikasan or Das
 
 ## First use
 
-1. Extract the ZIP into an approved writable work folder (use a short path, such as C:\ikasan-kit on Windows). Keep a pristine copy of the original ZIP.
+If you ran `downloads/prepare_kit.py` successfully, steps 1–4 are complete. For an existing pack
+go straight to [the private project instructions](#continue-an-existing-private-pack).
+
+1. Extract the standalone ZIP or both Git download ZIPs into the same new writable folder. Use a short path such as `C:\ikasan-kit` on Windows. Keep the original archives.
 2. Install/use approved Python 3.10+, JDK 17 and Maven 3.8.6 or newer Maven 3.x. Set JAVA_HOME and PATH.
 3. From the extracted kit root run:
 
@@ -50,6 +53,15 @@ Use an absolute repository path if your IDE changes the working directory. Do no
 the neutral-settings command to contact internal repositories: configure an approved separate Maven
 profile/settings file on the VDI for intentional dependency provisioning. Never put its credentials
 into this kit or send it back outside work.
+
+## Continue an existing private pack
+
+Keep the private source, pack ID and project settings. Use the full path of this kit's
+`work/maven-repository` in IntelliJ and Maven. An older generator or test kit can share the
+same `0.1.0-SNAPSHOT` version. With the kit prepared in `C:\ik4`, run
+`mvn -o -nsu "-Dmaven.repo.local=C:\ik4\work\maven-repository" clean verify` in the private
+project on JDK 17. Provision extra artifacts through your approved internal Maven settings.
+Use the matching plugin and check the generated application and deployment ZIP separately.
 
 ## Add the real shared components
 

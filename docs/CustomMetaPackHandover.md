@@ -10,18 +10,16 @@ Choose the Ikasan release your components run against. Both Maven starters use *
 | Target | Starting point for a new pack | Application JDK |
 | --- | --- | --- |
 | Ikasan 4.1.6 | [ExampleIkasan4](../ikasan-studio-ancillary/example-metapack/README.md) includes a runtime library, three components and a scheduled sample flow. The [Maven archetype](../ikasan-studio-ancillary/README.md#build-the-meta-pack-starter) creates the same project. | 17 |
-| Ikasan 5.1.0 | Use the [current V5 kit](../tools/metapack-authoring-kit/README.md) with `--target v5`. Its `VdiExampleIkasan5` starter uses the bundled V5 baseline. The separate [ExampleIkasan5](../ikasan-studio-ancillary/ikasan5-metapack/README.md) demonstrates installation using an older API 3 baseline. | 25 |
+| Ikasan 5.1.0 | Use the [V5 kit](../downloads/metapack-authoring-kit-v5/README.md). Its `VdiExampleIkasan5` starter uses the bundled V5 baseline. The separate [ExampleIkasan5](../ikasan-studio-ancillary/ikasan5-metapack/README.md) demonstrates installation using an older API 3 baseline. | 25 |
 
 ### Start your pack repository
 
 - **Ikasan 4.1.6** — Copy the whole `ikasan-studio-ancillary/example-metapack/` directory
   into a new repository, excluding Maven `target/` directories, or use the meta-pack
   archetype above. Keep both `example-runtime/` and `example-pack/` for the first build.
-- **Ikasan 5.1.0 or offline development on either release** — [Build or obtain a current kit](../tools/metapack-authoring-kit/README.md#build-here-then-transfer-the-generated-zip)
-  for your target. Verify it first, then use its `starter/` project. Keep the extracted kit
-  available for offline builds. Check `generatorApiVersion` in `build-receipt.json`.
-  Both current starters use API 8 for [distribution profiles](ProjectLayout.md#distribution-profiles).
-  The archived downloads contain earlier versions.
+- **Ikasan 5.1.0 or offline development on either release** — [Prepare the kit from your Studio checkout](#restricted-network--vdi-authoring-kit).
+  Use its verified `starter/` project and keep the extracted kit available for offline builds.
+  Both starters use API 8 for [distribution profiles](ProjectLayout.md#distribution-profiles).
 
 Keep `AGENTS.md` and the hidden `.github/copilot-instructions.md` in the pack repository.
 Point Copilot at your local IkasanStudio checkout if you have one. After pulling updates,
@@ -31,7 +29,7 @@ into your own instructions once and keep your private rules.
 
 ### First milestone
 
-1. Build the unmodified example. With a Studio checkout, follow the [V4 Maven build](../ikasan-studio-ancillary/example-metapack/README.md#build). With an offline kit, read its root README, run `python verify.py` from the extracted directory and open `starter/` in IntelliJ.
+1. Build the unmodified example. Follow the [V4 Maven build](../ikasan-studio-ancillary/example-metapack/README.md#build) or prepare the offline kit. The preparation command runs `verify.py` for you. Read the extracted README and open `starter/` in IntelliJ.
 2. [Install the pack JAR](#install-into-studio), restart IntelliJ and select the example in a scratch project. Try the sample model. Choose **Studio Standalone** for a local demo without a configuration server.
 3. Give a new pack its own ID and Maven coordinates. Keep the resource directory, manifest and tests aligned. Reuse the original ID when updating an existing pack.
 4. Add one representative component and verify its generated Java, Spring wiring and configuration against the actual runtime library. The kit includes `docs/WORKFLOW.md`, `docs/GENERATION_RULES.md` and numbered Copilot prompts under `.github/prompts/`. After editing the starter, run `python verify.py --build-only`.
@@ -88,25 +86,33 @@ Use additive component identities. Verify builders, setters, payload types and d
 
 ## Restricted-network / VDI authoring kit
 
-The tracked [kit source and build instructions](../tools/metapack-authoring-kit/README.md) assemble a
-transferable ZIP for Ikasan 4.1.6/JDK 17 without requiring a Studio/Ikasan/Dashboard checkout on the VDI.
-It includes the maintained Maven starter, complete pinned baseline pack, generator/test-kit artifacts and
-public API sources, schemas, Copilot instructions/prompts, inventory worksheets and a curated offline
-Maven repository. The builder validates an isolated-repository bootstrap and offline rebuild, including
-generated-factory compilation and packaged-JAR installer validation. A matching development plugin ZIP
-is included by default. Generated ZIPs/logs stay under ignored `build/metapack-authoring-kit/`; the
-instructions and reproducible builder are committed under `tools/metapack-authoring-kit/`.
+After pulling IkasanStudio on the VDI, run **one** command from the checkout root. Choose a new,
+short destination outside both repositories. Use Python 3.10+, Maven 3.8.6 or newer Maven 3.x
+and JDK 17 for both authoring builds. No Gradle build or Maven Central access is needed.
 
-The [two-part V4 download](../downloads/metapack-authoring-kit/README.md) contains generator API 1. Use the maintained builder with `--target v4` for API 8, including [component documentation](ComponentDocumentation.md) introduced in API 7.
+| Target | Windows command | Generated application |
+| --- | --- | --- |
+| [Ikasan 4.1.6](../downloads/metapack-authoring-kit/README.md) | `python downloads/prepare_kit.py v4 C:\ik4` | JDK 17 |
+| [Ikasan 5.1.0](../downloads/metapack-authoring-kit-v5/README.md) | `python downloads/prepare_kit.py v5 C:\ik5` | JDK 25 |
 
-A separate [Ikasan 5.1.0/API 6 authoring kit](../downloads/metapack-authoring-kit-v5/README.md)
-is available as a captured download. The maintained `build_kit.py --target v5` now builds an API 8 kit using the current V5 baseline, public example
-`VdiExampleIkasan5`, JDK 17 authoring dependencies, engine and test-kit binaries/sources, schemas,
-palette grouping example and a matching development plugin. Its verifier proves offline authoring,
-model/flow rendering and separate-JVM install/restart discovery, including a separately tested
-portable Maven repository for alternative approved mirror IDs. Generated applications target JDK 25;
-full generated-application compile/runtime acceptance remains separate. Existing private packs can
-use the kit's isolated Maven repository without replacing their source, ID or private libraries.
+The command checks the ZIP checksums, API 8 receipt and file inventory, then builds the public
+starter offline. Each kit includes the matching development plugin in `plugin/`, generator,
+test kit, official baseline, public dependencies, sources, schemas and Copilot guidance.
+For a standalone transfer see the download pages or the [kit builder](../tools/metapack-authoring-kit/README.md).
+
+**Existing pack** — Keep your repository, ID, configuration and tests. Set IntelliJ's Maven local
+repository for this project to the printed `work/maven-repository` path. Use your normal approved
+Maven settings to provision any additional private dependencies and plugins there. From your
+pack directory, run the printed command, for example
+`mvn -o -nsu "-Dmaven.repo.local=C:\ik5\work\maven-repository" clean verify`.
+Keep `dependency-repository/` pristine. Older snapshots with the same version can contain a
+different generator API. For an update, prepare a new directory and switch after verification.
+Record the kit's `build-receipt.json` Studio base and ZIP checksums alongside the checkout
+revision. A Git pull alone leaves previously extracted kits unchanged.
+
+**Deployment** — Build a representative generated application separately using its application
+JDK. For Configuration Service, verify the service-profile ZIP name, contents and the artifact
+selector used by your pipeline against [the distribution contract](ProjectLayout.md#distribution-profiles).
 
 The kit contains no private shared components and does not provision future private dependencies or
 certify runtime delivery. Private adaptations and packs stay inside work; use Copilot on private code

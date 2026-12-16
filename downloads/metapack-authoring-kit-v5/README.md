@@ -1,36 +1,53 @@
-# Ikasan 5.1.0 / API 6 offline meta-pack authoring kit
+# Ikasan 5.1.0 offline meta-pack authoring kit · API 8
 
-This archived ZIP predates component documentation and distribution profiles. For a new pack,
-start with the [developer handover](../../docs/CustomMetaPackHandover.md#start-here) and
-[build the current API 8 kit](../../tools/metapack-authoring-kit/README.md) using `--target v5`.
-For the sibling `generated/` and `jar/` [application layout](../../docs/ProjectLayout.md),
-use the freshly built kit and its matching plugin. Check `generatorApiVersion` in
-`build-receipt.json` before transferring it. The steps below describe the archived API 6 kit.
+## Set up from a Git checkout
 
-Download `ikasan5-metapack-authoring-kit.zip` and its `.sha256` file using GitHub's **Download raw file** button.
-This is one ordinary ZIP; the earlier [V4 kit](../metapack-authoring-kit/README.md) remains separate.
-Verify its SHA-256, extract to a writable directory, then read the extracted README:
+On the VDI, pull IkasanStudio and run this from its root. Use Python 3.10+, JDK 17 and
+Maven 3.8.6 or newer Maven 3.x. Choose a short **new** path outside both repositories.
 
-```text
+```powershell
+python downloads/prepare_kit.py v5 C:\ik5
+```
+
+Use `py -3` or `python3` if needed. On Linux use a destination such as `~/ik5`.
+Append `--maven "C:\path\to\mvn.cmd"` if Maven is outside PATH. The command checks the
+ZIP against SHA-256, verifies the kit inventory and builds the public starter offline.
+It leaves existing folders and your normal Maven cache untouched. If Maven fails, fix the
+reported problem and retry with `python C:\ik5\verify.py`. To check files alone use
+`--inventory-only`, then run `verify.py` before building a pack.
+
+## Use the prepared kit
+
+- **Existing pack** — Keep its source, ID and settings. Point IntelliJ's project Maven
+  local repository at `C:\ik5\work\maven-repository`. Use your approved Maven settings to
+  provision any additional private dependencies there. Run the following in the pack repository.
+
+  ```powershell
+  mvn -o -nsu "-Dmaven.repo.local=C:\ik5\work\maven-repository" clean verify
+  ```
+
+- **New pack** — Read the extracted README and start with `starter/` (`VdiExampleIkasan5`).
+  See the [developer handover](../../docs/CustomMetaPackHandover.md#start-here).
+- **Testing** — Use the matching development plugin in `plugin/`. The starter defaults to
+  **Ikasan Shell with Configuration Service**. Verify the generated application on JDK 25 LTS
+  and check the actual deployment ZIP and CI selector separately.
+
+Check `build-receipt.json` for the Studio base, generator API and baseline revision.
+An older `0.1.0-SNAPSHOT` may contain incompatible binaries. For updates, prepare a fresh
+folder and switch the Maven path. Keep `dependency-repository/` unchanged.
+
+## Manual download
+
+Download `ikasan5-metapack-authoring-kit.zip` and its `.sha256` file from this directory
+using **Download raw file**. Compare the SHA-256 before extracting into an empty directory.
+
+```powershell
+Get-FileHash -Algorithm SHA256 ikasan5-metapack-authoring-kit.zip
 python -m zipfile -e ikasan5-metapack-authoring-kit.zip .
 cd ikasan5-metapack-authoring-kit
 python verify.py
 ```
 
-Use `python3` or `py -3` if that is your approved Python launcher. Set JAVA_HOME/PATH to JDK 17 and
-use Maven 3.8.6 or newer Maven 3.x. This public authoring build is fully offline and requires no Gradle
-or Studio/Ikasan/Dashboard checkout. Generated applications target Ikasan 5.1.0 and JDK 25 LTS.
-The kit contains the matched API 6 generator/test-kit artifacts, public transitive authoring
-dependencies (including RE2/J 1.9), complete V5 baseline example, sources, schemas and development
-plugin ZIP. The `VdiExampleIkasan5` starter intentionally has a distinct ID and demonstrates palette
-filtering with a public component. No private shared components, credentials, or private dependencies
-are included, and the kit does not certify generated application runtime delivery.
-
-For an existing `SharedIkasan5` pack, retain its ID and source. Use the kit's newly prepared
-`work/maven-repository` with approved private dependency provisioning instead of republishing
-Studio's Gradle modules on the VDI. See the extracted README for exact steps and limits.
-
-The build receipt and inventory inside the kit identify the exact Studio source commit, pack
-baseline, artifact checksums and tested scope. The plugin is a captured development build, not a
-Marketplace release. The maintained [kit builder](../../tools/metapack-authoring-kit/README.md)
-produces a fresh V5 distribution with `--target v5`; normal builds write only to ignored `build/`.
+Use the extracted directory in place of `C:\ik5` above. The kit contains public authoring
+dependencies only. [Other target (Ikasan 4)](../metapack-authoring-kit/README.md) ·
+[Refresh the downloads](../../tools/metapack-authoring-kit/README.md#refresh-the-git-downloads)

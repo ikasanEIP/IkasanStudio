@@ -12,6 +12,9 @@ components are included. The example ID is deliberately different from both V5.1
 
 ## Verify the public kit on the VDI
 
+If you ran `downloads/prepare_kit.py` successfully, the starter has already passed these checks.
+For an existing private project, continue with the private pack instructions below.
+
 Extract the ZIP into a writable folder (e.g. `C:\ikasan5-kit`), preserving the original archive.
 Set JAVA_HOME and PATH to an approved JDK 17; install/use approved Python and Maven. From the
 extracted kit root run:

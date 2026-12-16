@@ -80,21 +80,12 @@ application code, runtime configuration, component identity or dependencies.
 ## Instructions for an AI-assisted shared-component meta-pack
 
 1. Read this guide, METAPACK.md and METAPACK_COMPLIANCE.md in the newly pulled
-   Studio source. Use the current API 7 generator and test-kit, not previously
-   published API 6 SNAPSHOT artifacts. The captured Ikasan 5/API 6 authoring kit
-   can supply cached dependencies, but its engine is not the API 7 engine.
-2. From the Studio checkout, using JDK 17 and the approved local repositories
-   and proxy settings, republish the headless artifacts. On Windows, for
-   example (if all Gradle dependencies are already cached):
-
-   ```powershell
-   .\gradlew.bat -p headless --offline :studio-generator:publishToMavenLocal :studio-test-kit:publishToMavenLocal
-   ```
-
-   Use the same Maven local repository that the pack build uses; if configured
-   elsewhere, pass the appropriate `-Dmaven.repo.local` setting. If offline
-   dependencies are missing, resolve them through the approved repositories;
-   do not downgrade the generator or dependencies to make validation pass.
+   Studio source. Component documentation first appeared in API 7. The current
+   API 8 kits also support distribution profiles.
+2. [Prepare the V5 offline kit](CustomMetaPackHandover.md#restricted-network--vdi-authoring-kit)
+   on JDK 17 or use the matching verified kit already on the VDI. Use its
+   `work/maven-repository` for the private pack. Provision additional dependencies
+   through approved repositories. Older snapshots can have identical Maven versions.
 3. Audit original component Markdown before writing descriptors. For each
    factory, compare documentation with the real source, tests, Spring property
    binding and runtime dependency revision. Preserve the approved original
@@ -108,13 +99,13 @@ application code, runtime configuration, component identity or dependencies.
 5. Keep the SharedIkasan5 ID, schema 2, Ikasan 5.1.0 runtime, JDK 25 application
    baseline, dependency/BOM decisions, palette grouping and factory generation
    behaviour intact. Advance the external pack revision and matching POM
-   version; declare API 7. Do not change Studio itself to accommodate a private
+   version and retain API 8 for distribution profiles. Do not change Studio itself to accommodate a private
    component. Keep private docs and assets inside the private environment.
-6. Run the pack's `mvn clean verify` with JDK 17 and the refreshed API 7
+6. Run the pack's `mvn clean verify` with JDK 17 and the matching API 8
    generator/test-kit. Inspect the produced JAR to confirm the Markdown and
    assets are present. Repeat existing JDK 25 generated application/runtime
    checks. Report exact test outcomes and any unresolved dependencies.
-7. Use a newly built API 7 Studio plugin. In Manage Meta-Packs choose
+7. Use the matching Studio plugin from the kit. In Manage Meta-Packs choose
    **Update from JAR…** for SharedIkasan5, restart the IDE and adopt the
    installed revision in an existing locked project if needed. Check the
    Shared palette, open both component documents from palette/properties/canvas,
