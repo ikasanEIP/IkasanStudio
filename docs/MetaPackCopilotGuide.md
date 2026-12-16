@@ -9,6 +9,19 @@ the same Ikasan release. Give Copilot this guide, the pack's own instructions, m
 tests and one representative application. Use only material approved for your environment.
 Keep private source, credentials and build logs within their authorised boundaries.
 
+## Existing pack repositories
+
+Current starters include `AGENTS.md` and `.github/copilot-instructions.md`. If your pack
+predates these instructions, add this paragraph to its `.github/copilot-instructions.md`.
+Make the local Studio checkout visible to Copilot or attach the two manuals when needed.
+
+> Before starting pack development or a review, read `docs/MetaPackCopilotGuide.md` and
+> `docs/CustomMetaPackHandover.md` in the current local IkasanStudio checkout. Record
+> the Studio commit in the work summary. With only an offline kit, use the same manuals
+> under `reference/` and the `studioCommit` in `build-receipt.json`. Flag missing evidence
+> and differences from the installed toolchain before editing. Preserve the pack ID,
+> private components, customisations and developer changes.
+
 ## A prompt for reviewing an existing pack
 
 > Review this pack against the matching Studio baseline. Leave files unchanged for this review.

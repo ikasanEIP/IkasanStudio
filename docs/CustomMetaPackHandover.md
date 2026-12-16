@@ -12,7 +12,22 @@ Choose the Ikasan release your components run against. Both Maven starters use *
 | Ikasan 4.1.6 | [ExampleIkasan4](../ikasan-studio-ancillary/example-metapack/README.md) includes a runtime library, three components and a scheduled sample flow. The [Maven archetype](../ikasan-studio-ancillary/README.md#build-the-meta-pack-starter) creates the same project. | 17 |
 | Ikasan 5.1.0 | Use the [current V5 kit](../tools/metapack-authoring-kit/README.md) with `--target v5`. Its `VdiExampleIkasan5` starter uses the bundled V5 baseline. The separate [ExampleIkasan5](../ikasan-studio-ancillary/ikasan5-metapack/README.md) demonstrates installation using an older API 3 baseline. | 25 |
 
-**Working on a VDI?** Ask the maintainer for a [freshly built kit](../tools/metapack-authoring-kit/README.md#build-here-then-transfer-the-generated-zip) for your target. Check `generatorApiVersion` in `build-receipt.json`. The current starters use API 8, which adds [distribution profiles](ProjectLayout.md#distribution-profiles). The archived V4 and V5 downloads contain earlier versions.
+### Start your pack repository
+
+- **Ikasan 4.1.6** — Copy the whole `ikasan-studio-ancillary/example-metapack/` directory
+  into a new repository, excluding Maven `target/` directories, or use the meta-pack
+  archetype above. Keep both `example-runtime/` and `example-pack/` for the first build.
+- **Ikasan 5.1.0 or offline development on either release** — [Build or obtain a current kit](../tools/metapack-authoring-kit/README.md#build-here-then-transfer-the-generated-zip)
+  for your target. Verify it first, then use its `starter/` project. Keep the extracted kit
+  available for offline builds. Check `generatorApiVersion` in `build-receipt.json`.
+  Both current starters use API 8 for [distribution profiles](ProjectLayout.md#distribution-profiles).
+  The archived downloads contain earlier versions.
+
+Keep `AGENTS.md` and the hidden `.github/copilot-instructions.md` in the pack repository.
+Point Copilot at your local IkasanStudio checkout if you have one. After pulling updates,
+Copilot can consult the current manuals there. A pull leaves instructions in a separate
+pack repository unchanged. For an existing pack, merge the [standing guidance](MetaPackCopilotGuide.md#existing-pack-repositories)
+into your own instructions once and keep your private rules.
 
 ### First milestone
 

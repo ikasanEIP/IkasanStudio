@@ -1,8 +1,20 @@
 # External Ikasan 4 pack authoring
 
-For an existing pack, compare it with the matching release and preserve intentional
-customisations. Use `docs/MetaPackCopilotGuide.md` in the Studio checkout or
-`reference/MetaPackCopilotGuide.md` in the offline kit when available.
+## Before starting work
+
+Follow these steps when creating, changing or reviewing a pack.
+
+1. If a local IkasanStudio checkout is available, read its current
+   `docs/MetaPackCopilotGuide.md` and `docs/CustomMetaPackHandover.md`. Follow the
+   linked guidance for your runtime. Record the Studio commit in the work summary
+   using `git -C "<IkasanStudio checkout>" rev-parse HEAD`.
+2. Without a checkout, use the same manuals under `reference/` in the offline kit
+   and record `studioCommit` from `build-receipt.json` if available. If you have
+   only this project, follow its README and flag any baseline you cannot verify.
+3. Compare the target runtime, JDK, generator API and installed Studio build with
+   the guidance. Flag mismatches before applying changes. Give a new pack its own
+   ID and Maven coordinates. Preserve an existing pack's ID, private components,
+   intentional customisations and developer edits.
 
 ## Authoring rules
 

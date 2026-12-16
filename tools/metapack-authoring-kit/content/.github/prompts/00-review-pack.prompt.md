@@ -1,6 +1,8 @@
-Review the existing pack without editing it. Use the kit's `reference/MetaPackCopilotGuide.md`,
-`build-receipt.json` and the pack's own instructions. The kit root may be one level above
-`starter/`. Identify missing evidence if you cannot read those files.
+Review the existing pack without editing it. Follow the pack's own instructions and read
+`docs/MetaPackCopilotGuide.md` and `docs/CustomMetaPackHandover.md` in the local IkasanStudio
+checkout. Record the Studio commit. If only the kit is available, use the manuals under
+`reference/` and `build-receipt.json` in the kit root, one level above `starter/`.
+Identify any missing evidence or differences between the checkout and the kit.
 
 Compare the exact runtime, JDK, generator API and tool versions. Trace one component through
 its generated Java, Spring wiring, settings, regeneration and deployment. For each gap, give

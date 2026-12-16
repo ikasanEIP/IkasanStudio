@@ -125,6 +125,7 @@ class KitTests(unittest.TestCase):
                 self.assertIn("](MetaPackCopilotGuide.md)", guide)
                 handover = (manuals / "CustomMetaPackHandover.md").read_text(encoding="utf-8")
                 self.assertIn("](MetaPackCopilotGuide.md)", handover)
+                self.assertIn("](MetaPackCopilotGuide.md#existing-pack-repositories)", handover)
                 copilot = (manuals / "MetaPackCopilotGuide.md").read_text(encoding="utf-8")
                 self.assertIn("](METAPACK.md#distribution-profiles-generator-api-8)", copilot)
                 self.assertIn("](METAPACK_COMPLIANCE.md)", copilot)
@@ -143,6 +144,22 @@ class KitTests(unittest.TestCase):
                 # Literal component help examples are instructions for authors, not kit links.
                 help_text = (manuals / "ComponentDocumentation.md").read_text(encoding="utf-8")
                 self.assertIn("`[More details](Details.md)`", help_text)
+
+    def test_both_starters_direct_copilot_to_the_checkout_and_offline_manuals(self):
+        for content, prepare in (("content", builder.prepare_starter), ("content-v5", builder.prepare_v5_starter)):
+            with self.subTest(content=content), tempfile.TemporaryDirectory() as directory:
+                starter = Path(directory) / "starter"
+                prepare(starter)
+                instructions = (starter / "AGENTS.md").read_text(encoding="utf-8")
+                copilot = Path(".github/copilot-instructions.md")
+                self.assertIn("../AGENTS.md", (starter / copilot).read_text(encoding="utf-8"))
+                # The offline kit replaces the Maven example's Copilot instructions.
+                offline = (HERE / content / copilot).read_text(encoding="utf-8")
+                self.assertIn("AGENTS.md", offline)
+                for manual in ("MetaPackCopilotGuide.md", "CustomMetaPackHandover.md"):
+                    self.assertIn("docs/" + manual, instructions)
+                    self.assertIn("reference/" + manual, offline)
+                self.assertIn("studioCommit", instructions)
 
     def test_v5_starter_uses_current_baseline_and_distinct_id(self):
         with tempfile.TemporaryDirectory() as directory:
