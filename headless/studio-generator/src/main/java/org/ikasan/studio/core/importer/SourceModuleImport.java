@@ -847,7 +847,7 @@ public final class SourceModuleImport {
         inputs.put(source.relative(), source.bytes());
         List<String> arguments = create.getArguments().stream()
                 .map(argument -> inlineStringArgument(argument, owner, method)).toList();
-        if (create.getScope().orElse(null) instanceof NameExpr receiver && !shadows(method, receiver.getNameAsString())) {
+        if (create.getScope().orElse(null) instanceof NameExpr receiver && isUnshadowed(method, receiver.getNameAsString())) {
             for (FieldDeclaration field : owner.getFields()) {
                 if (field.isStatic() || field.getAnnotations().stream().noneMatch(annotation ->
                         Set.of("Resource", "Autowired").contains(annotation.getName().getIdentifier()))) continue;
@@ -886,7 +886,7 @@ public final class SourceModuleImport {
             } else if (part instanceof BinaryExpr binary && binary.getOperator() == BinaryExpr.Operator.PLUS) {
                 pending.push(binary.getRight());
                 pending.push(binary.getLeft());
-            } else if (part instanceof NameExpr name && !shadows(method, name.getNameAsString())) {
+            } else if (part instanceof NameExpr name && isUnshadowed(method, name.getNameAsString())) {
                 List<VariableDeclarator> fields = owner.getFields().stream().filter(field -> field.isStatic() && field.isFinal())
                         .flatMap(field -> field.getVariables().stream())
                         .filter(variable -> variable.getNameAsString().equals(name.getNameAsString())
@@ -898,10 +898,10 @@ public final class SourceModuleImport {
         return value.toString();
     }
 
-    private static boolean shadows(MethodDeclaration method, String name) {
-        return method.findAll(VariableDeclarator.class).stream().anyMatch(variable -> variable.getNameAsString().equals(name))
-                || method.findAll(Parameter.class).stream()
-                        .anyMatch(parameter -> parameter.getNameAsString().equals(name));
+    private static boolean isUnshadowed(MethodDeclaration method, String name) {
+        return method.findAll(VariableDeclarator.class).stream().noneMatch(variable -> variable.getNameAsString().equals(name))
+                && method.findAll(Parameter.class).stream()
+                        .noneMatch(parameter -> parameter.getNameAsString().equals(name));
     }
 
     private record GeneratedProvider(String name, String type, boolean directImport, boolean explicitName,
@@ -1201,8 +1201,7 @@ public final class SourceModuleImport {
         List<GeneratedProvider> userProviders = reviewedProviders(analysis, files, reviewedJava);
         List<GeneratedProvider> availableProviders = reviewedProviders(analysis, files, reviewedJava, false);
         Set<String> scanWarnings = new HashSet<>();
-        List<ReviewAction> actions = new ArrayList<>();
-        actions.addAll(lostBeanWiring(analysis, files, userProviders));
+        List<ReviewAction> actions = new ArrayList<>(lostBeanWiring(analysis, files, userProviders));
         for (BeanRequirement bean : analysis.beans()) if (!bean.generatedProvider() && !provided(userProviders, bean)) {
             List<String> evidence = new ArrayList<>();
             evidence.add(bean.generatedFile() + ":" + bean.line()); evidence.addAll(bean.sourceDefinitions());

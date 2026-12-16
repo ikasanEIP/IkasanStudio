@@ -35,9 +35,17 @@ class PropertyPlaceholderReviewTest {
     }
 
     @Test void checksOnlyActiveFallbacksAndDoesNotConsultTheProcessEnvironment() throws Exception {
-        String pending = "a=${provided:${inactive}}\nprovided=\nb=${url:http://localhost:8080}\n"
-                + "c=${optional:${required}}\nd=${empty:}\ne=${PATH}\nf=${required:fallback}\n"
-                + "g=${nested:${sub:${provided}}}\nh=\\\\${literal}\n";
+        String pending = """
+                a=${provided:${inactive}}
+                provided=
+                b=${url:http://localhost:8080}
+                c=${optional:${required}}
+                d=${empty:}
+                e=${PATH}
+                f=${required:fallback}
+                g=${nested:${sub:${provided}}}
+                h=\\\\${literal}
+                """;
         PropertyPlaceholderReview review = PropertyPlaceholderReview.inspect(pending, null);
         assertThat(review.references().stream().filter(Reference::needsReview).map(Reference::key))
                 .containsExactly("PATH", "required");

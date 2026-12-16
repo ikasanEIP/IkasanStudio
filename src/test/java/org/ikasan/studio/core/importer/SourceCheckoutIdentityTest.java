@@ -14,6 +14,7 @@ import org.ikasan.studio.core.configuration.LocalConfigurationImport.Candidate;
 import org.ikasan.studio.core.importer.SourceCheckoutIdentity.Check;
 import org.ikasan.studio.core.importer.SourceCheckoutIdentity.Inspection;
 import org.ikasan.studio.core.importer.SourceModuleImport.Analysis;
+import org.ikasan.studio.core.importer.SourceModuleImport.PropertyFile;
 
 class SourceCheckoutIdentityTest {
     @TempDir Path root;
@@ -74,7 +75,7 @@ class SourceCheckoutIdentityTest {
         write(source(), test, "module.name=TestOnly\n");
         write(source(), "src/test/resources/Orders-override.properties", "host=local\n");
         Analysis analysis = analyse();
-        assertThat(analysis.suggestedProperties().source()).isEqualTo(main);
+        assertThat(analysis.suggestedProperties()).isNotNull().extracting(PropertyFile::source).isEqualTo(main);
         assertThat(analysis.identity().status()).isEqualTo(SourceCheckoutIdentity.Status.MATCH);
         assertThat(SourceConfigurationDiscovery.overrides(analysis)).containsOnlyKeys(main);
         assertThat(SourceConfigurationDiscovery.overrides(analysis).get(main)).extracting(Candidate::source)
@@ -163,7 +164,7 @@ class SourceCheckoutIdentityTest {
         Analysis analysis = analyse();
         assertThat(analysis.identity().status()).isEqualTo(SourceCheckoutIdentity.Status.MATCH);
         assertThat(analysis.identity().candidate().directory()).isEqualTo("jar");
-        assertThat(analysis.suggestedProperties().source()).isEqualTo(config);
+        assertThat(analysis.suggestedProperties()).isNotNull().extracting(PropertyFile::source).isEqualTo(config);
         assertThat(analysis.files()).allMatch(file -> file.source().startsWith("jar/"));
         assertThat(target().resolve("user")).doesNotExist();
 
@@ -179,7 +180,7 @@ class SourceCheckoutIdentityTest {
         write(source(), config, "module.name=${MODULE_NAME}\n");
         Analysis filenameOnly = analyse();
         assertThat(filenameOnly.identity().status()).isEqualTo(SourceCheckoutIdentity.Status.UNVERIFIED);
-        assertThat(filenameOnly.suggestedProperties().source()).isEqualTo(config);
+        assertThat(filenameOnly.suggestedProperties()).isNotNull().extracting(PropertyFile::source).isEqualTo(config);
     }
 
     @Test void reactorConfigurationDoesNotVerifyAnUnidentifiedSibling() throws Exception {
@@ -193,7 +194,7 @@ class SourceCheckoutIdentityTest {
         Analysis selected = SourceModuleImport.analyse(source(), target(), "second", () -> { });
         assertThat(selected.identity().status()).isEqualTo(SourceCheckoutIdentity.Status.UNVERIFIED);
         assertThat(selected.files()).allMatch(file -> file.source().startsWith("second/"));
-        assertThat(selected.suggestedProperties().source()).isEqualTo("config/orders.properties");
+        assertThat(selected.suggestedProperties()).isNotNull().extracting(PropertyFile::source).isEqualTo("config/orders.properties");
     }
 
     @Test void multiplePlausibleModulesRequireSelectionAndDoNotMergeSiblings() throws Exception {

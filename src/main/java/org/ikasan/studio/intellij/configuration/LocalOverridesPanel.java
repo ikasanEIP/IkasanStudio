@@ -29,6 +29,7 @@ import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService;
 import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService.ConfigurationSet;
 import org.ikasan.studio.intellij.project.ImportDialogWrapper;
 import org.ikasan.studio.ui.StudioBundle;
+import org.jetbrains.annotations.NotNull;
 
 /** Only shown for a staged module file with a matching test resource. No test values are rendered. */
 final class LocalOverridesPanel extends JPanel {
@@ -46,7 +47,7 @@ final class LocalOverridesPanel extends JPanel {
     private final ComboBox<String> files = new ComboBox<>();
     private final JBLabel summary = new JBLabel();
     private final JBLabel order = new JBLabel();
-    private final JButton keys = new JButton(message("keys"));
+    private final JButton keys = new JButton(StudioBundle.message("environment.local.keys"));
     private final Runnable changed;
     private List<Option> options = List.of();
     private boolean updating;
@@ -56,7 +57,7 @@ final class LocalOverridesPanel extends JPanel {
         super(new BorderLayout(0, JBUI.scale(3)));
         this.project = project;
         this.changed = changed;
-        files.getAccessibleContext().setAccessibleName(message("source"));
+        files.getAccessibleContext().setAccessibleName(StudioBundle.message("environment.local.source"));
         JPanel choice = new JPanel(new BorderLayout(JBUI.scale(6), 0));
         choice.add(use, BorderLayout.WEST);
         choice.add(files, BorderLayout.SOUTH);
@@ -118,7 +119,7 @@ final class LocalOverridesPanel extends JPanel {
                         .map(ConfigurationSet::name).collect(Collectors.toSet());
                 setName = "Local";
                 for (int n = 2; names.contains(setName); n++) setName = "Local " + n;
-                use.setText(message("create", setName));
+                use.setText(StudioBundle.message("environment.local.create", setName));
                 // A test application.properties can be a completely different test fixture.
                 List<Option> matches = choices.stream().filter(o -> o.usable() && o.supplied() > 0).toList();
                 selected = matches.size() == 1 ? choices.indexOf(matches.get(0)) : 0;
@@ -157,11 +158,13 @@ final class LocalOverridesPanel extends JPanel {
         if (!option.usable()) use.setSelected(false);
         keys.setEnabled(option.usable() && !option.review().overrides().isEmpty());
         files.setToolTipText(option.file().source());
-        summary.setText(option.changesModule() ? message("identity") : option.usable() ? message("summary", option.supplied(),
+        summary.setText(option.changesModule() ? StudioBundle.message("environment.local.identity")
+                : option.usable() ? StudioBundle.message("environment.local.summary", option.supplied(),
                 option.review().overrides().stream().filter(key -> key.replaces() != null).count())
-                : message("invalid", option.error()));
+                : StudioBundle.message("environment.local.invalid", option.error()));
         summary.setToolTipText(summary.getText());
-        order.setText(selected() == null ? message("off") : message(option.local().hasExecutionOverrides() ? "last" : "copy"));
+        order.setText(selected() == null ? StudioBundle.message("environment.local.off") :
+                StudioBundle.message(option.local().hasExecutionOverrides() ? "environment.local.last" : "environment.local.copy"));
         order.setToolTipText(order.getText());
     }
 
@@ -173,7 +176,7 @@ final class LocalOverridesPanel extends JPanel {
         List<OverrideKey> rows = current().review().overrides();
         return new ImportDialogWrapper(project, this) {
             {
-                setTitle(message("keys"));
+                setTitle(StudioBundle.message("environment.local.keys"));
                 setOKButtonText(StudioBundle.message("environment.local.close"));
                 init();
             }
@@ -181,7 +184,7 @@ final class LocalOverridesPanel extends JPanel {
             @Override protected JComponent createStudioContent() {
                 JBTable table = new JBTable(new AbstractTableModel() {
                     private final String[] columns = {StudioBundle.message("environment.placeholders.key"),
-                            message("location"), message("replaces")};
+                            StudioBundle.message("environment.local.location"), StudioBundle.message("environment.local.replaces")};
 
                     @Override public int getRowCount() { return rows.size(); }
                     @Override public int getColumnCount() { return columns.length; }
@@ -196,7 +199,7 @@ final class LocalOverridesPanel extends JPanel {
                     }
                 });
                 table.setAutoCreateRowSorter(true);
-                table.getAccessibleContext().setAccessibleName(message("keys"));
+                table.getAccessibleContext().setAccessibleName(StudioBundle.message("environment.local.keys"));
                 table.getColumnModel().getColumn(0).setPreferredWidth(JBUI.scale(270));
                 table.getColumnModel().getColumn(1).setPreferredWidth(JBUI.scale(340));
                 table.getColumnModel().getColumn(2).setPreferredWidth(JBUI.scale(220));
@@ -205,13 +208,9 @@ final class LocalOverridesPanel extends JPanel {
                 return scroll;
             }
 
-            @Override protected Action[] createActions() {
+            @Override protected Action @NotNull [] createActions() {
                 return new Action[]{ getOKAction() };
             }
         };
-    }
-
-    private static String message(String key, Object... arguments) {
-        return StudioBundle.message("environment.local." + key, arguments);
     }
 }

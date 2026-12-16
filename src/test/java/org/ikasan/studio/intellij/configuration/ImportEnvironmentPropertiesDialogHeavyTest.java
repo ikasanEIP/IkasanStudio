@@ -72,7 +72,9 @@ public class ImportEnvironmentPropertiesDialogHeavyTest extends HeavyPlatformTes
         ModuleRootModificationUtil.addContentRoot(myModule, generated);
         Analysis source = SourceModuleImport.analyse(checkout, root, () -> { });
         assertEquals("orders", source.identity().expected());
-        assertEquals("config/orders.properties", source.suggestedProperties().source());
+        PropertyFile suggested = source.suggestedProperties();
+        assertNotNull(suggested);
+        assertEquals("config/orders.properties", suggested.source());
         assertTrue(SourceConfigurationDiscovery.overrides(source).containsKey("config/orders.properties"));
         IkasanRunConfigurationService service = getProject().getService(IkasanRunConfigurationService.class);
         RunManager manager = RunManager.getInstance(getProject());
@@ -81,18 +83,21 @@ public class ImportEnvironmentPropertiesDialogHeavyTest extends HeavyPlatformTes
         List<String> notices = new ArrayList<>();
         TestDialog messages = TestDialogManager.setTestDialog(message -> { notices.add(message); return Messages.OK; });
         ImportEnvironmentPropertiesDialog dialog = new ImportEnvironmentPropertiesDialog(getProject(), root,
-                source.properties(), source.suggestedProperties(), SourceConfigurationDiscovery.overrides(source));
+                source.properties(), suggested, SourceConfigurationDiscovery.overrides(source));
         try {
             service.saveConfigurationSet(myModule, previous);
             ((JButton) field(dialog, "copyAllButton")).doClick();
             LocalOverridesPanel local = (LocalOverridesPanel) field(dialog, "local");
             assertTrue(notices.toString(), local.isVisible());
             assertEquals("Local 2", local.setName());
-            assertEquals(2L, local.selected().supplied());
-            assertEquals(fixture, local.selected().local().source());
+            LocalOverridesPanel.Option selected = local.selected();
+            assertNotNull(selected);
+            assertEquals(2L, selected.supplied());
+            assertEquals(fixture, selected.local().source());
             ImportDialogWrapper keys = local.keysDialog();
             try {
                 JScrollPane pane = (JScrollPane) keys.createCenterPanel();
+                assertNotNull(pane);
                 JTable table = (JTable) pane.getViewport().getView();
                 assertEquals(3, table.getRowCount());
                 assertEquals("server.host", table.getValueAt(1, 0));
@@ -149,10 +154,12 @@ public class ImportEnvironmentPropertiesDialogHeavyTest extends HeavyPlatformTes
             ((JComboBox<?>) field(local, "files")).setSelectedIndex(1);
             ((JCheckBox) field(local, "use")).doClick();
             assertTrue(dialog.needsPlaceholderReview());
-            LocalConfigurationImport override = local.selected().local();
+            LocalOverridesPanel.Option selected = local.selected();
+            assertNotNull(selected);
+            LocalConfigurationImport override = selected.local();
             assertEquals(second.source(), override.source());
             PropertyPlaceholderReviewDialog review = new PropertyPlaceholderReviewDialog(getProject(), null,
-                    source.text(), null, local.selected().review(), true, false, override);
+                    source.text(), null, selected.review(), true, false, override);
             try {
                 JTable table = (JTable) field(review, "table");
                 assertEquals(1, table.getRowCount());

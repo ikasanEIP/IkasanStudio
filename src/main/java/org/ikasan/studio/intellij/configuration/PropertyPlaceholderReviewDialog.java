@@ -218,13 +218,30 @@ final class PropertyPlaceholderReviewDialog extends ImportDialogWrapper {
         super.doOKAction();
     }
 
+    private static String statusLabel(Status status) {
+        return switch (status) {
+            case MISSING -> StudioBundle.message("environment.placeholders.MISSING");
+            case CYCLE -> StudioBundle.message("environment.placeholders.CYCLE");
+            case CHECK -> StudioBundle.message("environment.placeholders.CHECK");
+            case DEFAULT -> StudioBundle.message("environment.placeholders.DEFAULT");
+            case LOCAL -> StudioBundle.message("environment.placeholders.LOCAL");
+            case GENERATED -> StudioBundle.message("environment.placeholders.GENERATED");
+            case OVERRIDE -> StudioBundle.message("environment.placeholders.OVERRIDE");
+        };
+    }
+
     private final class References extends AbstractTableModel {
-        private final String[] columns = {"key", "status", "value", "useFile"};
+        private final String[] columns = {
+                StudioBundle.message("environment.placeholders.key"),
+                StudioBundle.message("environment.placeholders.status"),
+                StudioBundle.message("environment.placeholders.value"),
+                StudioBundle.message("environment.placeholders.useFile")
+        };
 
         @Override public int getRowCount() { return rows.size(); }
         @Override public int getColumnCount() { return columns.length; }
         @Override public String getColumnName(int column) {
-            return StudioBundle.message("environment.placeholders." + columns[column]);
+            return columns[column];
         }
         @Override public Class<?> getColumnClass(int column) { return column == 3 ? Boolean.class : String.class; }
 
@@ -243,7 +260,7 @@ final class PropertyPlaceholderReviewDialog extends ImportDialogWrapper {
                 case 1 -> {
                     if (missing && additions.containsKey(ref.key())) yield StudioBundle.message("environment.placeholders.added");
                     if (missing && matches.containsKey(ref.key())) yield StudioBundle.message("environment.placeholders.available");
-                    yield StudioBundle.message("environment.placeholders." + ref.status());
+                    yield statusLabel(ref.status());
                 }
                 case 2 -> missing ? additions.getOrDefault(ref.key(), "") : "";
                 default -> missing && fromFile.contains(ref.key());
