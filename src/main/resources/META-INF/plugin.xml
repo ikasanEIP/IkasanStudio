@@ -59,6 +59,7 @@
             <action id="IkasanStudio.SetupProject" class="org.ikasan.studio.intellij.onboarding.SetupStudioProjectAction"/>
             <action id="IkasanStudio.ManageConfigurationSets"
                     class="org.ikasan.studio.intellij.configuration.ManageConfigurationSetsAction"/>
+            <action id="IkasanStudio.Distribution" class="org.ikasan.studio.intellij.project.DistributionAction"/>
             <separator/>
             <group id="IkasanStudio.Tools.ImportExport" popup="true">
                 <action id="IkasanStudio.ImportModuleWizard"

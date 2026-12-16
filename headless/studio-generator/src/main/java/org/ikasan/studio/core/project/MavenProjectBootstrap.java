@@ -55,7 +55,9 @@ public final class MavenProjectBootstrap {
             """;
     private MavenProjectBootstrap() { }
     public record Eligibility(boolean eligible, String detail, String artifactId, String packageName) { }
-    public record Options(String pack, String packageName, int port) { }
+    public record Options(String pack, String packageName, int port, DistributionSettings distribution) {
+        public Options(String pack, String packageName, int port) { this(pack, packageName, port, null); }
+    }
     public record Change(String path, String before, String after) {
         public String action() { return before == null ? "CREATE" : after == null ? "MOVE SOURCE" : "UPDATE"; }
     }
@@ -174,7 +176,8 @@ public final class MavenProjectBootstrap {
             for (Map.Entry<String,String> entry : output.entrySet()) {
                 Path target = staging.resolve(entry.getKey()); Files.createDirectories(target.getParent()); Files.writeString(target, entry.getValue());
             }
-            for (DistributionScaffolding.FileChange change : DistributionScaffolding.prepare(staging, pack)) output.put(change.path(), change.content());
+            for (DistributionScaffolding.FileChange change : DistributionScaffolding.prepare(staging, pack, options.distribution()))
+                output.put(change.path(), change.content());
         } finally { removeTree(staging); }
         Map<String,String> existingSources = sourceInventory(root);
         List<Change> changes = new ArrayList<>();

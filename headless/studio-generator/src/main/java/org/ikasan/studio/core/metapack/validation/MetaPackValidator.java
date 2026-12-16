@@ -3,6 +3,7 @@ package org.ikasan.studio.core.metapack.validation;
 import org.apache.maven.model.Dependency;
 import org.ikasan.studio.core.StudioBuildException;
 import org.ikasan.studio.core.metapack.model.ComponentMeta;
+import org.ikasan.studio.core.metapack.model.DistributionProfile;
 import org.ikasan.studio.core.metapack.model.MetaPackManifest;
 
 import java.util.HashMap;
@@ -14,7 +15,7 @@ import org.ikasan.studio.core.metapack.model.MetaPackManifest.MavenPlugin;
 /** Enforces the version contract before a meta-pack can be exposed to Studio. */
 public final class MetaPackValidator {
     /** Increment only when the pack-facing generator contract changes incompatibly. */
-    public static final int GENERATOR_API_VERSION = 7;
+    public static final int GENERATOR_API_VERSION = 8;
     private MetaPackValidator() { }
 
     public static void validate(String directoryName, MetaPackManifest manifest,
@@ -58,6 +59,29 @@ public final class MetaPackValidator {
         if (!manifest.mavenPlugins().isEmpty()
                 && (manifest.generatorApiVersion() == null || manifest.generatorApiVersion() < 5)) {
             fail(directoryName, "mavenPlugins requires generatorApiVersion 5");
+        }
+        if (manifest.distribution() != null) {
+            if (manifest.generatorApiVersion() == null || manifest.generatorApiVersion() < 8)
+                fail(directoryName, "distribution requires generatorApiVersion 8");
+            MetaPackManifest.Distribution distribution = manifest.distribution();
+            if (distribution.defaultProfile() == null || !distribution.supportedProfiles().contains(distribution.defaultProfile())
+                    || new HashSet<>(distribution.supportedProfiles()).size() != distribution.supportedProfiles().size())
+                fail(directoryName, "distribution needs distinct supportedProfiles including defaultProfile");
+            if (distribution.supportedProfiles().stream().anyMatch(DistributionProfile::shell))
+                fixedVersion(directoryName, "springBootVersion", distribution.springBootVersion());
+            if (distribution.supportedProfiles().contains(DistributionProfile.IKASAN_SHELL_CONFIG_SERVICE))
+                fixedVersion(directoryName, "configClientVersion", distribution.configClientVersion());
+            if (distribution.shellNeedsCrypto() && !distribution.supportedProfiles().contains(DistributionProfile.IKASAN_SHELL_CONFIG_SERVICE))
+                fail(directoryName, "shellNeedsCrypto requires the configuration-service profile");
+            if (distribution.mavenParent() != null) validateCoordinate(directoryName, distribution.mavenParent());
+            Set<String> dependencies = new HashSet<>();
+            for (MetaPackManifest.Coordinate dependency : distribution.runtimeDependencies()) {
+                validateCoordinate(directoryName, dependency);
+                String key = dependency.groupId() + ":" + dependency.artifactId();
+                if (!dependencies.add(key) || Set.of("org.ikasan:ikasan-shell-distribution", "com.h2database:h2",
+                        "org.springframework.cloud:spring-cloud-config-client").contains(key))
+                    fail(directoryName, "duplicate or reserved deployment dependency " + key);
+            }
         }
         Set<String> pluginKeys = new HashSet<>();
         for (MavenPlugin plugin : manifest.mavenPlugins()) {
@@ -121,6 +145,20 @@ public final class MetaPackValidator {
             }
         }
         MetaPackDataValidator.validate(directoryName, manifest.ikasanVersion(), components, manifest.generatorApiVersion() == null ? 1 : manifest.generatorApiVersion());
+    }
+
+    private static void validateCoordinate(String id, MetaPackManifest.Coordinate coordinate) throws StudioBuildException {
+        require(id, "groupId", coordinate.groupId());
+        require(id, "artifactId", coordinate.artifactId());
+        if (!coordinate.groupId().matches("[A-Za-z0-9_.-]+") || !coordinate.artifactId().matches("[A-Za-z0-9_.-]+"))
+            fail(id, "invalid distribution Maven coordinate");
+        fixedVersion(id, coordinate.artifactId(), coordinate.version());
+    }
+
+    private static void fixedVersion(String id, String field, String version) throws StudioBuildException {
+        require(id, field, version);
+        if (!version.matches("[0-9]+(?:[.][0-9]+)+(?:-[A-Za-z0-9.-]+)?"))
+            fail(id, "distribution needs a fixed " + field);
     }
 
     private static void require(String pack, String field, String value) throws StudioBuildException {

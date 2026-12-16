@@ -111,6 +111,8 @@ Reopen Studio with the squid icon on the far-right stripe, **Tools → Ikasan St
 
 New projects configured directly in Studio (and new optional-archetype projects) use `jar/`, `bin/` and `distribution/`. Paths below are relative to the application reactor (`jar/` for new projects; the workspace root for legacy projects). See [Application project layout](docs/ProjectLayout.md).
 
+For deployment, choose **Tools → Ikasan Studio → Distribution Profile…** and review the Maven and assembly changes. [Distribution profiles](docs/ProjectLayout.md#distribution-profiles) cover the standard Studio launchers and Ikasan Shell with files or a configuration service.
+
 | Location in an Ikasan application                     | Purpose                                                                                                 |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `generated/src/main/model/model.json`                 | The source-of-truth visual model; commit it to version control                                          |

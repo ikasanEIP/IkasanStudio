@@ -10,9 +10,11 @@ import org.ikasan.studio.core.StudioBuildException;
 import org.ikasan.studio.core.metapack.model.ComponentMeta;
 import org.ikasan.studio.core.metapack.model.ComponentPropertyMeta;
 import org.ikasan.studio.core.metapack.model.ComponentTypeMeta;
+import org.ikasan.studio.core.metapack.model.DistributionProfile;
 import org.ikasan.studio.core.metapack.model.ExceptionActionMeta;
 import org.ikasan.studio.core.metapack.model.ExceptionResolverMeta;
 import org.ikasan.studio.core.metapack.model.MetaPackManifest.MavenPlugin;
+import org.ikasan.studio.core.metapack.model.MetaPackManifest.Distribution;
 import org.ikasan.studio.core.metapack.model.MetaPackManifest;
 import org.ikasan.studio.core.metapack.validation.MetaPackValidator;
 import org.junit.jupiter.api.Assertions;
@@ -28,6 +30,31 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 @Tag("engine")
 class MetaPackValidatorTest {
+    private static MetaPackManifest deployment(int api, Distribution distribution) {
+        MetaPackManifest base = manifest();
+        return new MetaPackManifest(2, base.id(), base.ikasanVersion(), base.javaVersion(),
+                base.dependencyManagement(), base.compatibilityOverrides(), "1.0.0", api, List.of(), distribution);
+    }
+
+    @Test void validatesDistributionContractAndPreservesStandaloneForExistingPacks() throws Exception {
+        List<DistributionProfile> profiles = List.of(DistributionProfile.values());
+        DistributionProfile standalone = DistributionProfile.STUDIO_STANDALONE;
+        Assertions.assertEquals(List.of(standalone), manifest().deployment().supportedProfiles());
+        Distribution valid = new Distribution(standalone, profiles, "3.5.15", "4.3.4", true, true, null, List.of());
+        MetaPackValidator.validate("SyntheticValidator", deployment(8, valid), validComponents());
+        assertThatThrownBy(() -> MetaPackValidator.validate("SyntheticValidator", deployment(7, valid), validComponents()))
+                .hasMessageContaining("distribution requires generatorApiVersion 8");
+        for (Distribution invalid : List.of(
+                new Distribution(standalone, List.of(DistributionProfile.IKASAN_SHELL), "3.5.15", null, true, false, null, List.of()),
+                new Distribution(standalone, profiles, "LATEST", "4.3.4", true, true, null, List.of()),
+                new Distribution(standalone, profiles, "3.5.15", null, true, true, null, List.of()),
+                new Distribution(standalone, profiles, "3.5.15", "4.3.4", true, true, null,
+                        List.of(new MetaPackManifest.Coordinate("com.h2database", "h2", "2.2.1"))))) {
+            assertThatThrownBy(() -> MetaPackValidator.validate("SyntheticValidator", deployment(8, invalid), validComponents()))
+                    .isInstanceOf(StudioBuildException.class);
+        }
+    }
+
     private static MetaPackManifest withPlugins(int api, List<MetaPackManifest.MavenPlugin> plugins) {
         MetaPackManifest base = manifest();
         return new MetaPackManifest(2, base.id(), base.ikasanVersion(), base.javaVersion(),
@@ -174,7 +201,7 @@ class MetaPackValidatorTest {
 
     @ParameterizedTest
     @NullSource
-    @ValueSource(ints = {0, 8})
+    @ValueSource(ints = {0, MetaPackValidator.GENERATOR_API_VERSION + 1})
     void rejectsMissingOrIncompatibleGeneratorApi(Integer api) {
         assertThatThrownBy(() -> MetaPackValidator.validate("SyntheticValidator", revisionManifest("1.0.0", api), Map.of()))
                 .hasMessageContaining("generatorApiVersion");

@@ -62,11 +62,12 @@ setters and configuration types. A subclass does not imply the base builder cons
 Runtime libraries belong in generated project dependencies; the pack JAR remains resource-only.
 Keep confidential code and metadata inside your organisation's approved environment.
 See the [authoring guide](https://github.com/ikasanEIP/IkasanStudio/blob/main/src/main/resources/studio/metapack/METAPACK.md) and the
-[restricted-workstation kit](https://github.com/ikasanEIP/IkasanStudio/blob/main/tools/metapack-authoring-kit/README.md). The kit supports a separate Ikasan 5.1.0/API 6 target using the current official baseline, with
-JDK 17 authoring and JDK 25 generated applications; this directory is the independent released example.
+[restricted-workstation kit](https://github.com/ikasanEIP/IkasanStudio/blob/main/tools/metapack-authoring-kit/README.md).
+For a new Ikasan 5.1.0 pack, build the kit with `--target v5`. Its `VdiExampleIkasan5` starter uses
+the current API 8 baseline with JDK 17 authoring and JDK 25 generated applications.
 
 The unmodified 5.1.0 runtime has reproduced transaction rollback failures under injected
 JMS/FTP/SFTP errors. The pack does not patch those libraries. See the
 [release verification and limitations](https://github.com/ikasanEIP/IkasanStudio/blob/main/docs/Ikasan510Verification-2026-10-29.md).
 
-Property validation uses the current generator API 3 and [RE2/J validation policy](../../src/main/resources/studio/metapack/METAPACK.md#property-validation-safety-generator-api-2).
+This independent installation example retains generator API 3 and the [RE2/J validation policy](../../src/main/resources/studio/metapack/METAPACK.md#property-validation-safety-generator-api-2).

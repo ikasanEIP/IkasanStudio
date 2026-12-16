@@ -5,20 +5,21 @@ the maintained Maven example and the Studio changes it depends on. Generated ZIP
 repositories, logs and reports live under ignored target-specific `build/metapack-authoring-kit*/` directories.
 Do not add private shared-component sources, JARs, descriptors, configuration or credentials here.
 
-For GitHub-only transfer to a restricted VDI, use the captured API 6 V5 download in
-[`downloads/metapack-authoring-kit-v5/`](../../downloads/metapack-authoring-kit-v5/README.md), or the
-legacy V4 two-ZIP bundle in
-[`downloads/metapack-authoring-kit/`](../../downloads/metapack-authoring-kit/README.md).
-The V5 kit is a single ZIP. For V4, download both parts and extract into the same directory; the
-combined V4 kit exceeds GitHub's 100 MiB regular Git file limit. These are intentional versioned
-distribution copies; normal kit builds still write only to `build/`.
+For a **new pack**, [build a current kit](#build-here-then-transfer-the-generated-zip) and send the
+ZIP and checksum to the developer. On the VDI, start with the extracted README and `python verify.py`.
+Check `generatorApiVersion` in `build-receipt.json` before using a previously built kit.
+
+The [two-part V4 download](../../downloads/metapack-authoring-kit/README.md) contains API 1 and
+the [single V5 download](../../downloads/metapack-authoring-kit-v5/README.md) contains API 6.
+Both predate API 7 component documentation and API 8 distribution profiles. Normal kit builds
+write only to `build/` and leave those archived downloads unchanged.
 
 Two independent targets are supported:
 
 | Target | Runtime / generated application JDK | Authoring JDK | Starter |
 | --- | --- | --- | --- |
-| `--target v4` (default) | Ikasan 4.1.6 / JDK 17 | 17 | `SharedIkasan4`, maintained Maven example |
-| `--target v5` | Ikasan 5.1.0 / JDK 25 LTS | 17 | `VdiExampleIkasan5`, API 7; current official V5 baseline and independent Maven test host |
+| `--target v4` (default) | Ikasan 4.1.6 / JDK 17 | 17 | `SharedIkasan4`, API 8, maintained Maven example |
+| `--target v5` | Ikasan 5.1.0 / JDK 25 LTS | 17 | `VdiExampleIkasan5`, API 8, current official V5 baseline and independent Maven test host |
 
 Both are complete resource packs. The examples are public teaching components, **not** implementations
 of any organisation's shared library. V5 demonstrates `paletteGroup` by tagging the standard Dev Null
@@ -35,8 +36,9 @@ Prerequisites: Python 3.10+, an approved JDK 17, Maven 3.8.6 or newer Maven 3.x 
 Gradle cache. Set JAVA_HOME/PATH normally. No corporate Maven settings or credentials are copied.
 
 ```sh
-python3 tools/metapack-authoring-kit/build_kit.py --target v5 --maven /path/to/mvn
-# For the existing V4 target, omit --target or select --target v4.
+# Run the command for your target with Maven on PATH, or append --maven /path/to/mvn.
+python3 tools/metapack-authoring-kit/build_kit.py --target v4
+python3 tools/metapack-authoring-kit/build_kit.py --target v5
 python3 -m unittest discover -s tools/metapack-authoring-kit -p 'test_*.py'
 ```
 
@@ -71,8 +73,8 @@ build/metapack-authoring-kit-v5/
 V4 continues to use `build/metapack-authoring-kit/` and `ikasan-metapack-authoring-kit.zip`.
 Transfer the ZIP and SHA-256 by your approved route. The VDI needs Python, JDK 17 and Maven; these
 executables are not bundled. Git, the Studio checkout, Ikasan source and Dashboard source are not
-needed on the VDI. The generated starter and this directory can be downloaded in GitHub's repository
-source ZIP: a Git clone is optional. The maintained prebuilt distribution is separate from normal generated output.
+needed on the VDI. The repository source ZIP contains the builder and its inputs. The builder
+assembles the target-specific starter and offline Maven repository.
 
 Read the bundled README on the VDI. Keep all private adaptations there. Treat the adapted pack as
 internal too: class names, property names and templates can disclose internal implementation details.

@@ -83,9 +83,13 @@ import org.ikasan.studio.core.importer.SourceModuleImport.SpringRegistration;
 import org.ikasan.studio.intellij.importer.SourceImportFollowUp.Checkpoint;
 import org.ikasan.studio.core.importer.SourceModuleImport;
 import org.ikasan.studio.core.io.ComponentIO;
+import org.ikasan.studio.core.metapack.model.DistributionProfile;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
+import org.ikasan.studio.core.project.DistributionDetection;
+import org.ikasan.studio.core.project.StudioProjectLayout;
 import org.ikasan.studio.intellij.configuration.ImportEnvironmentPropertiesDialog;
 import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService;
+import org.ikasan.studio.intellij.project.DistributionAction;
 import org.ikasan.studio.intellij.project.ImportDialogWrapper;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
 import org.ikasan.studio.ui.StudioBundle;
@@ -997,6 +1001,11 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
         List<PropertyFile> discovered = review.saved().properties();
         PropertyFile suggested = review.saved().suggestedProperties();
         Path checkout = review.saved().sourceRoot().toAbsolutePath().normalize();
+        String workspace = project.getBasePath();
+        String directory = review.saved().identity().candidate() == null ? "" : review.saved().identity().candidate().directory();
+        DistributionProfile suggestedProfile = work(() ->
+                workspace != null && StudioProjectLayout.isNested(Path.of(workspace))
+                        ? DistributionDetection.suggest(checkout, directory).orElse(null) : null, false);
         List<Path> candidates = discovered.stream().map(file -> checkout.resolve(file.source()).normalize())
                 .filter(path -> path.startsWith(checkout)).distinct().toList();
         Path preferred = suggested == null ? null : checkout.resolve(suggested.source()).normalize();
@@ -1008,6 +1017,8 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
         ApplicationManager.getApplication().invokeLater(() -> {
             if (project.isDisposed()) return;
             StudioUIUtils.displayIdeaInfoMessage(project, StudioBundle.message("sourceImport.complete", savedReport.toString()));
+            if (suggestedProfile != null) DistributionAction.open(project, suggestedProfile);
+            if (project.isDisposed()) return;
             if (importProperties) new ImportEnvironmentPropertiesDialog(project, discovered, suggested, review.overrides()).show();
         }, ModalityState.nonModal());
     }

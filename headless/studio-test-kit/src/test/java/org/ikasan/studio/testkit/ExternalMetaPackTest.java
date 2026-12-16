@@ -346,6 +346,7 @@ class ExternalMetaPackTest {
                     ObjectMapper mapper = new ObjectMapper();
                     ObjectNode manifest = (ObjectNode) mapper.readTree(bytes);
                     manifest.put("packVersion", revision);
+                    if ("V5.1.0".equals(baseline)) manifest.remove("distribution");
                     if ("V5.1.0".equals(baseline)) manifest.put("generatorApiVersion",
                             variant == Variant.DOCUMENTED || variant == Variant.MISSING_DOCUMENT || variant == Variant.INVALID_DOCUMENT_PATH ? 7 : 6);
                     bytes = mapper.writeValueAsBytes(manifest);

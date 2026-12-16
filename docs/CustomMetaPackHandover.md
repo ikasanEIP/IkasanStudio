@@ -1,6 +1,23 @@
 # Custom meta-pack developer handover
 
-Reviewed against the source on 19 October 2026. This is a development handover, not release certification.
+## Start here
+
+Choose the Ikasan release your components run against. Both Maven starters use **JDK 17** for pack development. The generated application uses the JDK in the table.
+
+| Target | Starting point for a new pack | Application JDK |
+| --- | --- | --- |
+| Ikasan 4.1.6 | [ExampleIkasan4](../ikasan-studio-ancillary/example-metapack/README.md) includes a runtime library, three components and a scheduled sample flow. The [Maven archetype](../ikasan-studio-ancillary/README.md#build-the-meta-pack-starter) creates the same project. | 17 |
+| Ikasan 5.1.0 | Use the [current V5 kit](../tools/metapack-authoring-kit/README.md) with `--target v5`. Its `VdiExampleIkasan5` starter uses the bundled V5 baseline. The separate [ExampleIkasan5](../ikasan-studio-ancillary/ikasan5-metapack/README.md) demonstrates installation using an older API 3 baseline. | 25 |
+
+**Working on a VDI?** Ask the maintainer for a [freshly built kit](../tools/metapack-authoring-kit/README.md#build-here-then-transfer-the-generated-zip) for your target. Check `generatorApiVersion` in `build-receipt.json`. The current starters use API 8, which adds [distribution profiles](ProjectLayout.md#distribution-profiles). The archived V4 and V5 downloads contain earlier versions.
+
+### First milestone
+
+1. Build the unmodified example. With a Studio checkout, follow the [V4 Maven build](../ikasan-studio-ancillary/example-metapack/README.md#build). With an offline kit, read its root README, run `python verify.py` from the extracted directory and open `starter/` in IntelliJ.
+2. [Install the pack JAR](#install-into-studio), restart IntelliJ and select the example in a scratch project. Try the sample model. Choose **Studio Standalone** for a local demo without a configuration server.
+3. Give a new pack its own ID and Maven coordinates. Keep the resource directory, manifest and tests aligned. Reuse the original ID when updating an existing pack.
+4. Add one representative component and verify its generated Java, Spring wiring and configuration against the actual runtime library. The kit includes `docs/WORKFLOW.md`, `docs/GENERATION_RULES.md` and numbered Copilot prompts under `.github/prompts/`. After editing the starter, run `python verify.py --build-only`.
+5. Build and run a generated application. Check first delivery, idle readiness and a second delivery in the same process before expanding the catalogue.
 
 ## Current position
 
@@ -41,10 +58,10 @@ generated-factory compilation and packaged-JAR installer validation. A matching 
 is included by default. Generated ZIPs/logs stay under ignored `build/metapack-authoring-kit/`; the
 instructions and reproducible builder are committed under `tools/metapack-authoring-kit/`.
 
-The current generator supports API 7 for [component documentation](ComponentDocumentation.md). The following captured kit remains an API 6 baseline; republish the current headless generator and test-kit for API 7 pack authoring.
+The [two-part V4 download](../downloads/metapack-authoring-kit/README.md) contains generator API 1. Use the maintained builder with `--target v4` for API 8, including [component documentation](ComponentDocumentation.md) introduced in API 7.
 
 A separate [Ikasan 5.1.0/API 6 authoring kit](../downloads/metapack-authoring-kit-v5/README.md)
-is available as a captured download. The maintained `build_kit.py --target v5` now builds an API 7 kit using the current V5 baseline, public example
+is available as a captured download. The maintained `build_kit.py --target v5` now builds an API 8 kit using the current V5 baseline, public example
 `VdiExampleIkasan5`, JDK 17 authoring dependencies, engine and test-kit binaries/sources, schemas,
 palette grouping example and a matching development plugin. Its verifier proves offline authoring,
 model/flow rendering and separate-JVM install/restart discovery, including a separately tested

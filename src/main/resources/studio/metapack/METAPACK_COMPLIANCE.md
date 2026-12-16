@@ -5,15 +5,16 @@ one tested Ikasan dependency platform; it is not a collection of independently s
 
 ## Required manifest
 
-Every immediate child of `studio/metapack/` must contain `metapack.json` alongside its `library/` and
-`templates/` directories:
+Each pack directory under `studio/metapack/` must contain `metapack.json` alongside its `library/` and
+`templates/` directories. This example shows the minimum structure. For a new pack, keep the full
+manifest from the matching starter, including its compatibility overrides and deployment settings.
 
 ```json
 {
   "schemaVersion": 2,
   "packVersion": "0.1.0-SNAPSHOT",
-  "generatorApiVersion": 1,
-  "id": "V4.1.6",
+  "generatorApiVersion": 8,
+  "id": "AcmeIkasan4",
   "ikasanVersion": "4.1.6",
   "javaVersion": "17",
   "dependencyManagement": [
@@ -28,7 +29,8 @@ Every immediate child of `studio/metapack/` must contain `metapack.json` alongsi
 ```
 
 - New packs use schema 2. `packVersion` is the independent artifact revision;
-  `generatorApiVersion` must be supported by the target generator (currently 1–7).
+  `generatorApiVersion` must be supported by the target generator (currently 1–8).
+  Optional [distribution profiles](METAPACK.md#distribution-profiles-generator-api-8) require API 8. Verify the built archive against the target Shell and configuration service before rollout.
   Templates using per-component harness adapters require API 4; optional `mavenPlugins` defaults require API 5. Optional component `paletteGroup` labels require API 6. Optional component `documentation` requires API 7 and must resolve to a non-empty UTF-8 Markdown resource within its component directory (see [documentation contract](../../../../../docs/ComponentDocumentation.md)).
   Schema 1 remains a legacy loading format.
 - `id` must exactly match the meta-pack directory name.

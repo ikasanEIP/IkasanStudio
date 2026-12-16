@@ -6,8 +6,10 @@ above the starter workspace; attach them explicitly in Chat when needed. No Stud
 checkout is required. Follow the organisation's approved Copilot, source-access and network policies;
 a local IDE and prompt instructions are not data-isolation controls.
 
-- The public starter targets Ikasan 4.1.6/JDK 17 and generator API 7. Preserve that baseline unless
+- The public starter targets Ikasan 4.1.6/JDK 17 and generator API 8. Preserve that baseline unless
   the user explicitly chooses a different runtime and its complete pack is supplied.
+- Preserve the manifest's `distribution` settings and version pins. Review deployment choices in
+  `reference/METAPACK.md` and `reference/ProjectLayout.md` before changing the default profile.
 - Keep private library source, internal configuration, coordinates, generated private packs and
   reports inside the approved work environment. Never publish or upload them for external review.
 - Never invent metadata keys, methods, constructors, default values, payload types or dependency versions.

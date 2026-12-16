@@ -62,7 +62,19 @@ The existing `core.TestFixtures` remains shared by older model/UI integration te
 
 ## What passing means
 
-Pack tests currently verify metadata and rendered output. They do not certify compilation or startup against the target Ikasan BOM. Generated-project compilation and startup remain separate acceptance checks. Independently versioned pack JARs and local publication are implemented; remote publication is not configured. The split preserves existing assertions and makes that next extraction possible without treating template snapshots as engine correctness.
+Default pack tests cover metadata and rendered output. Generated-project compilation and startup remain separate acceptance checks. Independently versioned pack JARs and local publication are implemented. Remote publication is not configured.
+
+### Maven distribution fixtures
+
+The optional archive test creates a fresh project for each [distribution profile](ProjectLayout.md#distribution-profiles) and runs Maven `clean verify` in it. Use Maven on `PATH` and pass the matching application JDK. The Gradle test host still uses Java 17. The Maven builds require their own dependency cache or access to the configured repositories.
+
+```bash
+./gradlew test --tests '*DistributionProfileTest' -PstudioDistributionMaven=V3.3.9 -PstudioDistributionJdk=/path/to/jdk11
+./gradlew test --tests '*DistributionProfileTest' -PstudioDistributionMaven=V4.1.6 -PstudioDistributionJdk=/path/to/jdk17
+./gradlew test --tests '*DistributionProfileTest' -PstudioDistributionMaven=V5.1.0 -PstudioDistributionJdk=/path/to/jdk25
+```
+
+Each report names the pack and profile. The checks inspect the ZIP root, launchers, H2 and migration files, application entry point, nested JARs, service configuration and excluded local files. The service fixture runs the extracted Shell's `help` command against a temporary loopback configuration server and checks for the expected deployment lookup. Also launch an extracted distribution in the intended environment and verify application behaviour before release.
 
 ## Focused tests and reports
 

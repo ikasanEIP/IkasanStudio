@@ -425,6 +425,9 @@ tasks {
         useJUnitPlatform {
             if (suite != "all") includeTags(suite)
         }
+        // Track the opt-in Maven fixture and its JDK across cached test invocations.
+        systemProperty("studioDistributionMaven", providers.gradleProperty("studioDistributionMaven").orElse("").get())
+        systemProperty("studioDistributionJdk", providers.gradleProperty("studioDistributionJdk").orElse("").get())
         testLogging {
             exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
         }

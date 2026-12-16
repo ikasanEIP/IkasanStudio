@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
 import org.ikasan.studio.core.metapack.ComponentLibrary;
+import org.ikasan.studio.core.metapack.model.MetaPackManifest;
 import org.ikasan.studio.core.project.MavenProjectBootstrap;
 import org.ikasan.studio.core.project.MavenProjectBootstrap.Eligibility;
 import org.ikasan.studio.core.project.MavenProjectBootstrap.Plan;
@@ -50,10 +51,10 @@ public final class SetupStudioProjectAction extends DumbAwareAction {
             Path root = Path.of(base);
             Eligibility eligibility = background(project, title, () -> MavenProjectBootstrap.inspect(root));
             if (!eligibility.eligible()) { Messages.showInfoMessage(project, eligibility.detail(), title); return; }
-            Map<String, Integer> packs = background(project, title, () -> {
-                Map<String, Integer> versions = new LinkedHashMap<>();
+            Map<String, MetaPackManifest> packs = background(project, title, () -> {
+                Map<String, MetaPackManifest> versions = new LinkedHashMap<>();
                 for (String pack : ComponentLibrary.getMetapackList(false))
-                    versions.put(pack, Integer.parseInt(ComponentLibrary.getMetaPackManifest(pack).javaVersion()));
+                    versions.put(pack, ComponentLibrary.getMetaPackManifest(pack));
                 return versions;
             });
             if (packs.isEmpty()) throw new IllegalStateException(StudioBundle.message("setup.NoPacks"));

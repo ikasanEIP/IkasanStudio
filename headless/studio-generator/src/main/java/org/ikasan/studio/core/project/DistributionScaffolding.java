@@ -3,6 +3,7 @@ package org.ikasan.studio.core.project;
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,12 +26,39 @@ public final class DistributionScaffolding {
     private record PomInput(String source, String canonical, Model model) { }
 
     public static List<FileChange> prepare(Path workspace, MetaPackManifest pack) throws Exception {
+        return prepare(workspace, pack, null);
+    }
+
+    public static DistributionSettings current(Path workspace, MetaPackManifest pack) throws Exception {
+        if (!StudioProjectLayout.isNested(workspace))
+            throw new IllegalArgumentException("Distribution profiles require a Studio project with jar/ and distribution/.");
+        Model root = read(workspace.resolve("pom.xml")).model();
+        return DistributionSettings.read(root.getProperties(), root.getArtifactId(), pack,
+                Files.exists(workspace.resolve("distribution/distribution.xml"), LinkOption.NOFOLLOW_LINKS));
+    }
+
+    /** An explicit selection is used only during initial setup or a reviewed profile change. */
+    public static List<FileChange> prepare(Path workspace, MetaPackManifest pack, DistributionSettings selection) throws Exception {
         if (!StudioProjectLayout.isNested(workspace)) return List.of();
-        if (Files.isSymbolicLink(workspace.resolve("jar")))
-            throw new IllegalArgumentException("The Studio application reactor jar/ must not be a symbolic link.");
+        for (String directory : List.of("jar", "jar/generated", "distribution", "bin"))
+            if (Files.isSymbolicLink(workspace.resolve(directory)))
+                throw new IllegalArgumentException("Scaffolding does not follow symbolic links: " + directory);
         Map<String, FileChange> changes = new LinkedHashMap<>();
         PomInput rootInput = read(workspace.resolve("pom.xml"));
         Model root = rootInput.model();
+        String descriptorPath = "distribution/distribution.xml";
+        Path descriptorFile = workspace.resolve(descriptorPath);
+        if (Files.isSymbolicLink(descriptorFile)) throw new IllegalArgumentException("Assembly must not be a symbolic link.");
+        boolean existing = Files.exists(descriptorFile);
+        DistributionSettings previous = DistributionSettings.read(root.getProperties(), root.getArtifactId(), pack, true);
+        DistributionSettings settings = selection != null ? selection
+                : DistributionSettings.read(root.getProperties(), root.getArtifactId(), pack, existing);
+        String shellCrypto = DistributionSettings.PREFIX + "shellNeedsCrypto";
+        boolean previousCrypto = Boolean.parseBoolean(root.getProperties().getProperty(shellCrypto));
+        boolean needsCrypto = settings.profile().configService() && pack.deployment().shellNeedsCrypto();
+        if (needsCrypto) root.getProperties().setProperty(shellCrypto, "true");
+        else root.getProperties().remove(shellCrypto);
+        settings.write(root.getProperties(), pack);
         new IkasanPomModel(root).applyBuildContract(pack);
         if (!root.getModules().contains("jar")) root.addModule("jar");
         if (!root.getModules().contains("distribution")) root.addModule("distribution");
@@ -44,10 +72,11 @@ public final class DistributionScaffolding {
         root.getProperties().setProperty("studio.application.artifactId", application.getArtifactId());
         root.getProperties().setProperty("studio.application.version", application.getVersion() != null
                 ? application.getVersion() : version);
-        putPom(changes, workspace, "pom.xml", rootInput);
-
         PomInput distributionInput = read(workspace.resolve("distribution/pom.xml"));
         Model distribution = distributionInput.model();
+        if (selection != null || !existing) DistributionBuild.seedCoordinates(root, distribution, pack);
+        DistributionBuild.configure(root, distribution, pack, previous, settings);
+        putPom(changes, workspace, "pom.xml", rootInput);
         if (distribution.getDependencies().stream().noneMatch(d -> "${studio.application.artifactId}".equals(d.getArtifactId()))) {
             Dependency dependency = new Dependency();
             dependency.setGroupId("${studio.application.groupId}");
@@ -81,8 +110,22 @@ public final class DistributionScaffolding {
             execution.setConfiguration(configuration);
             assembly.addExecution(execution);
         }
+        DistributionBuild.checkAssembly(distribution, assembly, settings);
         putPom(changes, workspace, "distribution/pom.xml", distributionInput);
-        seed(changes, workspace, "distribution/distribution.xml", assembly());
+        String proposed = assembly(settings, needsCrypto);
+        String previousStock = assembly(previous, previousCrypto);
+        if (!existing) seed(changes, workspace, descriptorPath, proposed);
+        else if (!proposed.equals(previousStock)) {
+            String current = Files.readString(descriptorFile);
+            String normalized = current.replace("\r\n", "\n");
+            if (!normalized.equals(previousStock) && (previous.profile().shell() || !normalized.equals(standaloneAssembly(true))))
+                throw new IllegalArgumentException("Custom distribution/distribution.xml detected. Move it aside and merge your changes after switching profiles.");
+            put(changes, workspace, descriptorPath, current, proposed);
+        }
+        if (settings.profile().shell()) {
+            ShellDistribution.seeds(settings, pack).forEach((path, content) -> seed(changes, workspace, path, content));
+            return List.copyOf(changes.values());
+        }
         seed(changes, workspace, "bin/ikasan.sh", launcher());
         seed(changes, workspace, "bin/simple-env.sh", "#!/bin/sh\n# Developer-owned JVM options. Use JAVA_HOME to select the module JDK.\n# JAVA_OPTS=\"-Xms256m -Xmx1g\"\n");
         seed(changes, workspace, "bin/ikasan.bat", windowsLauncher());
@@ -91,6 +134,8 @@ public final class DistributionScaffolding {
     }
 
     private static void seed(Map<String, FileChange> changes, Path root, String path, String content) {
+        for (Path part = root.resolve(path); part != null && part.startsWith(root); part = part.getParent())
+            if (Files.isSymbolicLink(part)) throw new IllegalArgumentException("Scaffolding does not follow symbolic links: " + part);
         if (!Files.exists(root.resolve(path))) put(changes, root, path, null, content);
     }
     private static void putPom(Map<String, FileChange> changes, Path root, String path, PomInput input) throws Exception {
@@ -114,7 +159,14 @@ public final class DistributionScaffolding {
         new MavenXpp3Writer().write(text, model);
         return text.toString();
     }
-    private static String assembly() {
+    private static String assembly(DistributionSettings settings, boolean needsCrypto) {
+        return settings.profile().shell() ? ShellDistribution.assembly(settings, needsCrypto) : standaloneAssembly(false);
+    }
+
+    private static String standaloneAssembly(boolean legacy) {
+        // Recognise older stock descriptors during review. Never ship another profile's environment scripts.
+        String scripts = legacy ? "" : "<includes><include>ikasan.sh</include><include>ikasan.bat</include>"
+                + "<include>simple-env.sh</include><include>simple-env.bat</include></includes>";
         return """
                 <?xml version="1.0" encoding="UTF-8"?>
                 <assembly xmlns="http://maven.apache.org/ASSEMBLY/2.2.0">
@@ -122,7 +174,7 @@ public final class DistributionScaffolding {
                   <formats><format>zip</format></formats>
                   <baseDirectory>${project.parent.artifactId}-${project.version}</baseDirectory>
                   <fileSets>
-                    <fileSet><directory>../bin</directory><outputDirectory>bin</outputDirectory><fileMode>0755</fileMode></fileSet>
+                    <fileSet><directory>../bin</directory><outputDirectory>bin</outputDirectory>%s<fileMode>0755</fileMode></fileSet>
                     <fileSet><directory>../jar/generated/src/main/resources</directory><outputDirectory>config</outputDirectory>
                       <includes><include>application.properties</include><include>logback-spring.xml</include></includes>
                     </fileSet>
@@ -133,7 +185,7 @@ public final class DistributionScaffolding {
                     </dependencySet>
                   </dependencySets>
                 </assembly>
-                """;
+                """.formatted(scripts);
     }
     private static String launcher() {
         return """

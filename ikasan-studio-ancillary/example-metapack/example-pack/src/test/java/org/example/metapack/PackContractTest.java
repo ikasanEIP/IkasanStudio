@@ -10,6 +10,8 @@ import java.util.List;
 import javax.tools.ToolProvider;
 import org.ikasan.studio.core.generator.ModelTemplate;
 import org.ikasan.studio.core.metapack.ComponentLibrary;
+import org.ikasan.studio.core.metapack.model.DistributionProfile;
+import org.ikasan.studio.core.metapack.model.MetaPackManifest;
 import org.ikasan.studio.core.model.ikasan.instance.*;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
 import org.ikasan.studio.testkit.MetaPackContract;
@@ -45,6 +47,14 @@ class PackContractTest extends MetaPackContract {
             assertTrue(example.path("generatorApiVersion").asInt(1) >= required,
                 "The example copies the baseline's descriptors and templates and must declare at least generator API " + required);
         }
+    }
+    @Test void offersServicePackagingWithTheRuntimeVersionsFromItsBaseline() throws Exception {
+        MetaPackManifest.Distribution distribution = ComponentLibrary.getMetaPackManifest(packId()).deployment();
+        JsonNode baseline = new ObjectMapper().readTree(Path.of("target/baseline/studio/metapack/V4.1.6/metapack.json").toFile())
+                .path("distribution");
+        assertEquals(DistributionProfile.IKASAN_SHELL_CONFIG_SERVICE, distribution.defaultProfile());
+        assertEquals(baseline.path("springBootVersion").asText(), distribution.springBootVersion());
+        assertEquals(baseline.path("configClientVersion").asText(), distribution.configClientVersion());
     }
     @Test void writesSampleAndChecksCustomComponentRendering() throws Exception {
         Module sample = sampleModule();

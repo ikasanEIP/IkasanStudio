@@ -30,8 +30,15 @@
       "reason": "Security override including CVE-2026-40466, CVE-2026-41044, CVE-2026-42588, CVE-2026-45505 and CVE-2026-74761; retain the javax.jms / Java 11 contract. Remove when the matching Ikasan BOM manages this patched release or a newer compatible version."
     }
   ],
-  "packVersion": "0.1.4-SNAPSHOT",
-  "generatorApiVersion": 7,
+  "packVersion": "0.1.5-SNAPSHOT",
+  "generatorApiVersion": 8,
+  "distribution": {
+    "defaultProfile": "STUDIO_STANDALONE",
+    "supportedProfiles": ["STUDIO_STANDALONE", "IKASAN_SHELL", "IKASAN_SHELL_CONFIG_SERVICE"],
+    "springBootVersion": "2.5.12",
+    "configClientVersion": "3.0.6",
+    "migrationTools": false
+  },
   "mavenPlugins": [
     {
       "groupId": "org.apache.maven.plugins",

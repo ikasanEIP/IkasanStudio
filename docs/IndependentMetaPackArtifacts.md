@@ -8,11 +8,11 @@ The IntelliJ plugin, generator, test kit and official packs remain in this repos
 
 | Gradle project | Maven artifact (group `org.ikasan.studio`) | Resource ID | Target Ikasan | Current pack revision |
 | --- | --- | --- | --- | --- |
-| `studio-pack-v3` | `studio-pack-v3` | `V3.3.9` | `3.3.9` | `0.1.4-SNAPSHOT` |
-| `studio-pack-v4` | `studio-pack-v4` | `V4.1.6` | `4.1.6` | `0.1.4-SNAPSHOT` |
-| `studio-pack-v5-release` | `studio-pack-v5-release` | `V5.1.0` | `5.1.0` | `1.0.13` |
+| `studio-pack-v3` | `studio-pack-v3` | `V3.3.9` | `3.3.9` | `0.1.5-SNAPSHOT` |
+| `studio-pack-v4` | `studio-pack-v4` | `V4.1.6` | `4.1.6` | `0.1.5-SNAPSHOT` |
+| `studio-pack-v5-release` | `studio-pack-v5-release` | `V5.1.0` | `5.1.0` | `1.0.14` |
 
-`studio-pack-v5-release:1.0.13` is the normally bundled released adapter for `V5.1.0`.
+`studio-pack-v5-release:1.0.14` is the normally bundled released adapter for `V5.1.0`.
 The unused `studio-pack-v5` snapshot module and optional activation payload have been removed.
 The standalone Maven [Ikasan 5 authoring example](../ikasan-studio-ancillary/ikasan5-metapack/README.md)
 targets runtime 5.1.0 with the distinct ID `ExampleIkasan5`.
@@ -46,7 +46,7 @@ The pack's `src/main/resources/studio/metapack/<id>/metapack.json` is the source
 | `packVersion` | Independent artifact revision, such as `0.1.0-SNAPSHOT` or `1.0.3` |
 | `ikasanVersion` | Target runtime release and corresponding Ikasan BOM version |
 | `schemaVersion` | Manifest format; new official manifests use version 2 |
-| `generatorApiVersion` | Required pack-facing generator contract; 1–7; semantic validation requires 2+, independent H2 without the legacy template requires 3+, per-component harness factory adapters require 4, Maven plugin defaults require 5, palette group metadata requires 6, [component documentation](ComponentDocumentation.md) requires 7 |
+| `generatorApiVersion` | Required pack-facing generator contract; 1–8; semantic validation requires 2+, independent H2 without the legacy template requires 3+, per-component harness factory adapters require 4, Maven plugin defaults require 5, palette group metadata requires 6, [component documentation](ComponentDocumentation.md) requires 7, [distribution profiles](ProjectLayout.md#distribution-profiles) require 8 |
 | `javaVersion` | Java requirement of the generated application |
 | `mavenPlugins` | Optional fixed plugin-management defaults (API 5); existing explicit root-POM customisations are preserved |
 

@@ -37,11 +37,12 @@ class PackContractTest extends MetaPackContract {
                 document.getElementsByTagName("version").item(0).getTextContent());
     }
 
-    @Test void loadsIndependentlyWithApiSevenAndReleasedRuntime() throws Exception {
+    @Test void loadsIndependentlyWithApiEightAndReleasedRuntime() throws Exception {
         assertEquals(List.of(packId()), ComponentLibrary.getMetapackList(false));
         MetaPackManifest manifest = ComponentLibrary.getMetaPackManifest(packId());
         assertEquals(2, manifest.schemaVersion());
-        assertEquals(7, manifest.generatorApiVersion());
+        assertEquals(8, manifest.generatorApiVersion());
+        assertTrue(manifest.deployment().supportedProfiles().contains(manifest.deployment().defaultProfile()));
         assertEquals("5.1.0", manifest.ikasanVersion());
         assertEquals("25", manifest.javaVersion());
         assertThrows(ClassNotFoundException.class,

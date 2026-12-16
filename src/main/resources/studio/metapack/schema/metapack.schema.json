@@ -41,23 +41,15 @@
     "compatibilityOverrides": {
       "type": "array",
       "items": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/coordinate"
-          },
-          {
-            "type": "object",
-            "required": [
-              "reason"
-            ],
-            "properties": {
-              "reason": {
-                "type": "string",
-                "minLength": 1
-              }
-            }
-          }
-        ]
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["groupId", "artifactId", "version", "reason"],
+        "properties": {
+          "groupId": { "$ref": "#/$defs/coordinate/properties/groupId" },
+          "artifactId": { "$ref": "#/$defs/coordinate/properties/artifactId" },
+          "version": { "$ref": "#/$defs/coordinate/properties/version" },
+          "reason": { "type": "string", "minLength": 1 }
+        }
       }
     },
     "packVersion": {
@@ -68,6 +60,34 @@
       "type": "integer",
       "minimum": 1
     },
+    "distribution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["defaultProfile", "supportedProfiles"],
+      "properties": {
+        "defaultProfile": { "$ref": "#/$defs/profile" },
+        "supportedProfiles": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": { "$ref": "#/$defs/profile" }
+        },
+        "springBootVersion": { "$ref": "#/$defs/deploymentVersion" },
+        "configClientVersion": { "$ref": "#/$defs/deploymentVersion" },
+        "migrationTools": { "type": "boolean" },
+        "shellNeedsCrypto": { "type": "boolean" },
+        "mavenParent": { "$ref": "#/$defs/coordinate" },
+        "runtimeDependencies": { "type": "array", "items": { "$ref": "#/$defs/coordinate" } }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "supportedProfiles": { "contains": { "enum": ["IKASAN_SHELL", "IKASAN_SHELL_CONFIG_SERVICE"] } } } },
+          "then": { "required": ["springBootVersion"] }
+        },
+        {
+          "if": { "properties": { "supportedProfiles": { "contains": { "const": "IKASAN_SHELL_CONFIG_SERVICE" } } } },
+          "then": { "required": ["configClientVersion"] }
+        }
+      ]
+    },
     "mavenPlugins": {
       "type": "array",
       "description": "Generator API 5: plugin-management defaults; existing explicit project versions and configuration are preserved.",
@@ -77,6 +97,8 @@
     }
   },
   "$defs": {
+    "deploymentVersion": { "type": "string", "pattern": "^[0-9]+([.][0-9]+)+(-[A-Za-z0-9.-]+)?$" },
+    "profile": { "enum": ["STUDIO_STANDALONE", "IKASAN_SHELL", "IKASAN_SHELL_CONFIG_SERVICE"] },
     "coordinate": {
       "type": "object",
       "additionalProperties": false,
@@ -102,6 +124,13 @@
     }
   },
   "allOf": [
+    {
+      "if": { "required": ["distribution"] },
+      "then": {
+        "required": ["generatorApiVersion"],
+        "properties": { "generatorApiVersion": { "minimum": 8 } }
+      }
+    },
     {
       "if": {
         "properties": {

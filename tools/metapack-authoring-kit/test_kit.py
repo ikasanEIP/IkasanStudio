@@ -111,7 +111,8 @@ class KitTests(unittest.TestCase):
             manifest = json.loads((pack / "metapack.json").read_text())
             self.assertEqual(revision, baseline["packVersion"])
             self.assertEqual(builder.V5_ID, manifest["id"])
-            self.assertEqual(7, manifest["generatorApiVersion"])
+            self.assertEqual(8, manifest["generatorApiVersion"])
+            self.assertIn("IKASAN_SHELL_CONFIG_SERVICE", manifest["distribution"]["supportedProfiles"])
             self.assertEqual("5.1.0", manifest["ikasanVersion"])
             self.assertEqual("25", manifest["javaVersion"])
             for key in ("compatibilityOverrides", "dependencyManagement", "mavenPlugins"):

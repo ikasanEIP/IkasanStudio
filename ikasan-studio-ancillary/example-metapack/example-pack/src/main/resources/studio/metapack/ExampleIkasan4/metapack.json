@@ -30,6 +30,14 @@
       "reason": "Example component implementation artifact; release alongside this pack."
     }
   ],
-  "packVersion": "0.1.1-SNAPSHOT",
-  "generatorApiVersion": 7
+  "packVersion": "0.1.2-SNAPSHOT",
+  "generatorApiVersion": 8,
+  "distribution": {
+    "defaultProfile": "IKASAN_SHELL_CONFIG_SERVICE",
+    "supportedProfiles": ["STUDIO_STANDALONE", "IKASAN_SHELL", "IKASAN_SHELL_CONFIG_SERVICE"],
+    "springBootVersion": "3.5.15",
+    "configClientVersion": "4.3.4",
+    "migrationTools": true,
+    "shellNeedsCrypto": true
+  }
 }

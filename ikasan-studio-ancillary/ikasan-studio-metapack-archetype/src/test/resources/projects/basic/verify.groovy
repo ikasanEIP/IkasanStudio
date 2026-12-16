@@ -5,4 +5,6 @@ assert new File(project, 'AGENTS.md').text.contains('Use Java for generated appl
 assert new File(project, '.github/copilot-instructions.md').text.contains('../AGENTS.md')
 assert !new File(project, 'example-pack/target/classes/studio/metapack/V4.1.6').exists()
 assert new File(project, 'example-pack/target/samples/model.json').text.contains('ExampleIkasan4')
-assert new File(project, 'example-pack/target/example-pack-0.1.1-SNAPSHOT.jar').isFile()
+File manifest = new File(project, 'example-pack/target/classes/studio/metapack/ExampleIkasan4/metapack.json')
+String packVersion = new groovy.json.JsonSlurper().parse(manifest).packVersion
+assert new File(project, "example-pack/target/example-pack-${packVersion}.jar").isFile()

@@ -17,7 +17,8 @@ class PackContractTest extends MetaPackContract {
     @Test void loadsIndependentlyWithoutOtherOfficialPacks() throws Exception {
         assertEquals(List.of(packId()), ComponentLibrary.getMetapackList());
         assertEquals(2, ComponentLibrary.getMetaPackManifest(packId()).schemaVersion());
-        assertEquals(7, ComponentLibrary.getMetaPackManifest(packId()).generatorApiVersion());
+        assertEquals(8, ComponentLibrary.getMetaPackManifest(packId()).generatorApiVersion());
+        assertEquals(3, ComponentLibrary.getMetaPackManifest(packId()).deployment().supportedProfiles().size());
         assertThrows(ClassNotFoundException.class,
                 () -> Class.forName("com.intellij.openapi.application.ApplicationManager"));
     }

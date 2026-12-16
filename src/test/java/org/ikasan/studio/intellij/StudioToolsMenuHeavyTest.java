@@ -15,7 +15,7 @@ public class StudioToolsMenuHeavyTest extends HeavyPlatformTestCase {
     private static final String TOOLS = PREFIX + "Tools";
 
     public void testToolsMenuKeepsPrimaryActionsAndGroupsRelatedActionsInOrder() {
-        assertChildren(TOOLS, "OpenEditor", "SetupProject", "ManageConfigurationSets", "Tools.ImportExport", "Tools.Testing",
+        assertChildren(TOOLS, "OpenEditor", "SetupProject", "ManageConfigurationSets", "Distribution", "Tools.ImportExport", "Tools.Testing",
                 "Tools.VersionsMetaPacks", "Tools.AIAssistance", "Tools.ModelTools", "Tools.Diagnostics");
         assertChildren(TOOLS + ".ImportExport", "ImportModuleWizard", "ImportSourceModule", "ImportEnvironmentProperties", "ExportModule", "ExportModelDocuments");
         assertChildren(TOOLS + ".Testing", "GenerateVerification", "GenerateFlowTest");

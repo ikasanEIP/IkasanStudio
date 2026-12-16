@@ -155,7 +155,10 @@ public final class MigrationWorkspace {
         boolean nested = StudioProjectLayout.isNested(root);
         String application = nested && relative.startsWith("jar/") ? relative.substring(4) : relative;
         boolean scaffolding = nested && Set.of("pom.xml", "distribution/pom.xml", "distribution/distribution.xml",
-                "bin/ikasan.sh", "bin/simple-env.sh", "bin/ikasan.bat", "bin/simple-env.bat").contains(relative);
+                "bin/ikasan.sh", "bin/simple-env.sh", "bin/ikasan.bat", "bin/simple-env.bat",
+                "bin/config-service-env.sh", "bin/config-service-env.bat", "distribution/shell/application.properties",
+                "distribution/config-service/ikasan-config-service.sh", "distribution/config-service/ikasan-config-service.bat",
+                "distribution/config-service/config/application.properties").contains(relative);
         boolean applicationFile = (!nested || relative.startsWith("jar/")) && (application.equals("pom.xml")
                 || application.equals("AGENTS.md") || application.startsWith("generated/") || UserImportMigration.permittedPath(application));
         boolean importedUserFile = moduleImport && (!nested || relative.startsWith("jar/"))

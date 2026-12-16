@@ -77,14 +77,16 @@ manifest separately records the exact tested Ikasan release, such as `4.1.6`.
 
 ## Manifest and dependency management
 
-The manifest declares the pack's exact build platform:
+The manifest declares the pack's exact build platform. This abbreviated example shows the Maven
+plugin defaults. When creating a pack, start from the complete manifest for your runtime and
+retain its reviewed overrides and distribution settings. See the [developer handover](../../../../../docs/CustomMetaPackHandover.md#start-here).
 
 ```json
 {
   "schemaVersion": 2,
-  "packVersion": "0.1.3-SNAPSHOT",
-  "generatorApiVersion": 5,
-  "id": "V4.1.6",
+  "packVersion": "0.1.0-SNAPSHOT",
+  "generatorApiVersion": 8,
+  "id": "AcmeIkasan4",
   "ikasanVersion": "4.1.6",
   "javaVersion": "17",
   "dependencyManagement": [
@@ -134,6 +136,33 @@ declared and explained in the manifest.
 
 This avoids accidental dependency selection through Maven's nearest-definition rules and prevents different
 components from silently assembling an untested mixture of library versions.
+
+## Distribution profiles (generator API 8)
+
+Studio owns Maven assembly, repackaging and file protection. The pack declares which layouts its runtime supports and the default for a new project. Existing projects keep their choice. A pack without `distribution` supports Studio Standalone only. To offer the profiles, advance `packVersion`, set `generatorApiVersion` to 8 and add a `distribution` object in `metapack.json`.
+
+The public Ikasan 4.1.6 example selects a configuration service by default. Use the versions from the matching runtime's pack when adapting this example.
+
+```json
+{
+  "distribution": {
+    "defaultProfile": "IKASAN_SHELL_CONFIG_SERVICE",
+    "supportedProfiles": ["STUDIO_STANDALONE", "IKASAN_SHELL", "IKASAN_SHELL_CONFIG_SERVICE"],
+    "springBootVersion": "3.5.15",
+    "configClientVersion": "4.3.4",
+    "migrationTools": true,
+    "shellNeedsCrypto": true
+  }
+}
+```
+
+- Include the default once in the list of distinct supported profiles. Both Shell profiles require a fixed Spring Boot Maven plugin version and the matching `org.ikasan:ikasan-shell-distribution` ZIP. The service profile also needs a fixed Spring Cloud Config Client version compatible with that Boot line. Enable migration tools only where the Shell ZIP supplies them.
+- `shellNeedsCrypto` is a compatibility setting for the published 4.1.6 and 5.1.0 Shell archives. Their configuration-service client requires `TextEncryptor` and the Shell JAR omits it. Enable it only for an affected release with Spring Boot's `org.springframework.boot.loader.launch.PropertiesLauncher`. The assembly copies the resolved Spring Security Crypto JAR into `lib/shell/` and supplies the two configuration-service launchers. Recheck the published archive and service lookup before upgrading.
+- If an organisation requires a parent, add `"mavenParent": {"groupId":"org.example","artifactId":"build","version":"1.2.3"}` inside `distribution`. Studio seeds it only when the root has no parent. Review the resulting effective POM for inherited plugin executions. Keep private coordinates in your own pack.
+- Optional `runtimeDependencies` is an array of the same fixed coordinates. It adds deployment dependencies to `distribution/pom.xml`. Use the normal component dependency contract for libraries needed during Java compilation. Studio manages the Shell ZIP, H2 and configuration client separately. Pack-supplied coordinates are seeded on setup or explicit review and stay in the project across profile changes.
+- A pack can supply UTF-8 environment files up to 64 KiB each under `studio/metapack/<id>/distribution/bin/`. Use `simple-env.sh` and `simple-env.bat` for the file-based Shell or `config-service-env.sh` and `config-service-env.bat` for the service profile. Keep the service's `MODULE_NAME` in sync with `@studio.distribution.name@` and preserve externally supplied configuration. Maven filters the files at package time. Verify the resulting scripts for both target platforms. Never include credentials or local machine paths. Existing project files take precedence.
+
+Build each offered profile with the target JDK and inspect the final ZIP, nested libraries, scripts and service lookup. Test with a deployment name different from the Maven artifact ID. Check the actual release process, including how CI identifies the ZIP, the configuration service and the external database. See [application layout](../../../../../docs/ProjectLayout.md#distribution-profiles).
 
 ## Component metadata
 

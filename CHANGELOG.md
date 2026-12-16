@@ -5,6 +5,8 @@ version's notes, or the Unreleased notes while that version is being prepared.
 
 ## [Unreleased]
 
+- Choose **Distribution Profile…** during setup or from **Tools → Ikasan Studio**. Preview an Ikasan Shell distribution with a single executable application JAR and either file-based settings or a configuration service. Source import can suggest a profile from the original assembly. The bundled packs retain Studio Standalone as the default. Generator API 8 advances V3 and V4 to 0.1.5-SNAPSHOT and V5 to 1.0.14.
+
 - The **Harness** cog now shows available component tests before the first launch. Create a JMS reader from the cog, even for an imported producer with its own configuration ID.
 
 - Source-assisted configuration import pairs module settings with matching Maven test overrides. Review which keys they supply, then create and select a local Run and Debug configuration set. Test values stay in a separate Git-ignored copy.

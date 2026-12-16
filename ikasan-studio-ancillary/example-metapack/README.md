@@ -25,7 +25,7 @@ to both repositories is required for the first build.
 
 `example-runtime` contains SampleTextConverter, UppercaseConverter and LoggingProducer.
 `example-pack` contains descriptors, icons, manifest and contract tests. Its build unpacks
-the pinned `studio-pack-v4:0.1.4-SNAPSHOT` baseline, then adds the example resources under
+the pinned `studio-pack-v4:0.1.5-SNAPSHOT` baseline, then adds the example resources under
 its own ID. This is build-time composition: the output JAR contains the complete pack;
 Studio has no runtime inheritance or overlay mechanism. Templates are copied without
 filtering, preserving FreeMarker syntax. No Java classes or runtime dependencies are
@@ -52,10 +52,11 @@ later delivery in the same application, then explicitly stop the flow.
 
 1. Run `mvn install` so generated applications can resolve `example-runtime` locally.
 2. Use **Tools → Ikasan Studio → Versions & Meta-Packs → Manage Meta-Packs… → Install from JAR…** and select
-   `example-pack/target/example-pack-0.1.1-SNAPSHOT.jar`. Restart the IDE.
-3. Create a Studio application with the separate Studio project archetype and select
-   `ExampleIkasan4`. Recreate the sample flow above or use the generated sample model
-   as its `generated/src/main/model/model.json` before opening Studio.
+   `example-pack/target/example-pack-0.1.2-SNAPSHOT.jar`. Restart the IDE.
+3. Create a scratch Java/Maven project. Choose **Tools → Ikasan Studio → Set up Ikasan Studio Project…**
+   and select `ExampleIkasan4` with JDK 17. Choose **Studio Standalone** for a local demo.
+   Use **Tools → Ikasan Studio → Import & Export → Import Module…** to import
+   `example-pack/target/samples/model.json` as a Studio model. Import replaces the scratch project's design.
 4. Generate code, build the application with Maven and use **Run module**. Check the
    repeated uppercase greeting in application logs; use **Console** for flow state.
 
@@ -77,7 +78,11 @@ are development bootstrap versions, not immutable releases. Record the Studio co
 and exact baseline revision when releasing your pack; publish your runtime library
 alongside it. Keep developer implementation classes out of the resource-only pack.
 
-The example manifest declares generator API **7**, matching the copied V4 baseline.
+The example manifest declares generator API **8**, matching the copied V4 baseline.
+Its [distribution settings](../../src/main/resources/studio/metapack/METAPACK.md#distribution-profiles-generator-api-8)
+default to Ikasan Shell with Configuration Service. Select Studio Standalone for a
+demo without a configuration server. Keep private Maven parents and environment
+templates in your own pack.
 When adopting a newer baseline, review its generator API requirement as well as its
 templates and descriptors. The contract tests reject an example declaration below
 the copied baseline, even if a particular sample flow does not use every new feature.

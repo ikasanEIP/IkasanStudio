@@ -12,7 +12,7 @@ The Maven reactor retains these public example coordinates until you choose your
 
 - `org.example.metapack:example-metapack:0.1.0-SNAPSHOT` — reactor.
 - `org.example.metapack:example-runtime:0.1.0-SNAPSHOT` — public teaching implementations.
-- `org.example.metapack:example-pack:0.1.1-SNAPSHOT` — complete resource-only SharedIkasan4 pack.
+- `org.example.metapack:example-pack:0.1.2-SNAPSHOT` — complete resource-only SharedIkasan4 pack.
 
 The scheduled sample flow is Every five seconds → Example Sample Text Converter → Example Uppercase
 Converter → Example Logging Producer. Its model is generated at `example-pack/target/samples/model.json`.
@@ -26,6 +26,11 @@ Before private/production adoption, choose internal Maven coordinates, a stable 
 revision. Update POMs, resource paths, descriptors, manifests and Java/archive tests consistently.
 Replace the public example runtime dependencies with the actual shared library and adapt one component
 at a time using the kit's numbered prompts. Keep private source and the resulting pack inside work.
+
+The API 8 manifest defaults to Ikasan Shell with Configuration Service. For local demos without
+a configuration server, choose Studio Standalone. See `reference/METAPACK.md` in the kit for
+deployment defaults, the optional Maven parent and environment files. Verify the deployed ZIP
+against `reference/ProjectLayout.md` and your CI requirements.
 
 Application delivery must be verified separately; a passing authoring build does not prove all runtime
 transports or additional generated-application dependencies are available offline.
