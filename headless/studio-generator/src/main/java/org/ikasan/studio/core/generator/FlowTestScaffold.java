@@ -22,6 +22,7 @@ import org.ikasan.studio.core.model.ikasan.instance.ComponentProperty;
 import org.ikasan.studio.core.model.ikasan.instance.Flow;
 import org.ikasan.studio.core.model.ikasan.instance.FlowElement;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
+import org.ikasan.studio.core.project.ApplicationLayout;
 
 /** Renders developer-owned tests once; normal generation never owns these files. */
 public final class FlowTestScaffold {
@@ -292,7 +293,15 @@ public final class FlowTestScaffold {
                 FreemarkerUtils.generateFromTemplate(module.getMetaVersion(), "flowTestBatchTemplate_en.ftl", values));
         files.put(SUPPORT_PATH, FreemarkerUtils.generateFromTemplate(module.getMetaVersion(), "moduleFlowTestSupportTemplate_en.ftl", values));
         files.put(path, FreemarkerUtils.generateFromTemplate(module.getMetaVersion(), observationOnly ? "flowObservationTestTemplate_en.ftl" : "flowTestTemplate_en.ftl", values));
-        files.put("user-flow-tests/pom.xml", FreemarkerUtils.generateFromTemplate(module.getMetaVersion(), "flowTestPomTemplate_en.ftl", values));
+        String testPom = FreemarkerUtils.generateFromTemplate(module.getMetaVersion(), "flowTestPomTemplate_en.ftl", values);
+        if (parent.getModules().contains("jar")) {
+            Model tests = new MavenXpp3Reader().read(new StringReader(testPom));
+            ApplicationLayout.configureFlowTests(tests);
+            StringWriter writer = new StringWriter();
+            new MavenXpp3Writer().write(writer, tests);
+            testPom = writer.toString();
+        }
+        files.put("user-flow-tests/pom.xml", testPom);
         files.put("user-flow-tests/README.md", """
                 # Flow tests
 

@@ -4,6 +4,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.ikasan.studio.core.metapack.ComponentLibrary;
+import org.ikasan.studio.core.metapack.model.DistributionProfile;
+import org.ikasan.studio.core.project.ApplicationLayout;
+import org.ikasan.studio.core.project.DistributionSettings;
 import org.ikasan.studio.core.project.DistributionScaffolding;
 import org.ikasan.studio.core.project.DistributionScaffolding.FileChange;
 import org.ikasan.studio.core.project.StudioProjectLayout;
@@ -28,13 +31,19 @@ class ProjectDistributionLayoutTest {
     @TempDir Path root;
     private static final Path ARCHETYPE = Path.of("ikasan-studio-ancillary/ikasan-studio-project-archetype/src/main/resources/archetype-resources");
 
+    @Test void archetypeUsesTheSameLocalPersistenceSettingsAsStudioSetup() throws Exception {
+        Path overrides = ARCHETYPE.resolve("jar/src/test/resources/__rootArtifactId__-override.properties");
+        assertThat(Files.readString(overrides)).isEqualToIgnoringNewLines(ApplicationLayout.INITIAL_TEST_OVERRIDES);
+        assertThat(Files.readAllLines(ARCHETYPE.resolve(".gitignore"))).contains("/jar/persistence/");
+    }
+
     private void createProject() throws Exception {
-        for (String path : List.of("pom.xml", "jar/pom.xml", "jar/generated/pom.xml", "jar/user/pom.xml", "jar/.ikasan-studio-application", "distribution/pom.xml")) {
+        for (String path : List.of("pom.xml", "jar/pom.xml", StudioProjectLayout.COMMON, "distribution/pom.xml")) {
             Path target = root.resolve(path);
             Files.createDirectories(target.getParent());
             Files.writeString(target, Files.readString(ARCHETYPE.resolve(path))
                     .replace("${groupId}", "org.example").replace("${rootArtifactId}", "orders")
-                    .replace("${artifactId}", "orders").replace("${version}", "1.0-SNAPSHOT"));
+                    .replace("${artifactId}", "orders").replace("${version}", "1.0-SNAPSHOT").replace("$rootArtifactId", "orders"));
         }
     }
     private void apply(List<FileChange> changes) throws Exception {
@@ -48,18 +57,19 @@ class ProjectDistributionLayoutTest {
     @ParameterizedTest @ValueSource(strings={"V3.3.9", "V4.1.6", "V5.1.0"})
     void distributionTracksSelectedPackWithoutReplacingDeveloperCustomisations(String pack) throws Exception {
         createProject();
-        assertThat(StudioProjectLayout.applicationRoot(root)).isEqualTo(root.resolve("jar"));
+        assertThat(StudioProjectLayout.applicationRoot(root)).isEqualTo(root);
         assertThat(StudioProjectLayout.applicationRoot(root.resolve("jar"))).isEqualTo(root.resolve("jar"));
         String original = Files.readString(root.resolve("pom.xml"));
         Files.writeString(root.resolve("pom.xml"), original.replace("</properties>", "<company.setting>keep</company.setting></properties>"));
-        List<FileChange> changes = DistributionScaffolding.prepare(root, ComponentLibrary.getMetaPackManifest(pack));
+        DistributionSettings standalone = new DistributionSettings(DistributionProfile.STUDIO_STANDALONE, "orders", false, false);
+        List<FileChange> changes = DistributionScaffolding.prepare(root, ComponentLibrary.getMetaPackManifest(pack), standalone);
         assertThat(Files.exists(root.resolve("bin/ikasan.sh"))).isFalse();
         apply(changes);
         String parent = Files.readString(root.resolve("pom.xml"));
         assertThat(parent).contains("<company.setting>keep</company.setting>", "<module>jar</module>", "<module>distribution</module>");
         assertThat(parent).contains("<version.ikasan>" + ComponentLibrary.getMetaPackManifest(pack).ikasanVersion());
         assertThat(Files.readString(root.resolve("distribution/pom.xml"))).contains("maven-assembly-plugin", "${studio.application.artifactId}");
-        assertThat(Files.readString(root.resolve("distribution/distribution.xml"))).contains("<scope>runtime</scope>", "../bin", "../jar/generated/src/main/resources");
+        assertThat(Files.readString(root.resolve("distribution/distribution.xml"))).contains("<scope>runtime</scope>", "../bin", "../generated/src/main/resources");
         assertThat(DistributionScaffolding.prepare(root, ComponentLibrary.getMetaPackManifest(pack))).isEmpty();
         Path parentPom = root.resolve("pom.xml");
         String customisedFormatting = Files.readString(parentPom).replace("<properties>", "<!-- Team notes -->\n    <properties>");
@@ -72,12 +82,38 @@ class ProjectDistributionLayoutTest {
         assertThat(Files.readString(root.resolve("bin/ikasan.sh"))).isEqualTo("custom launcher\n");
     }
 
+    @ParameterizedTest @ValueSource(strings = {"V4.1.6", "V5.1.0"})
+    void newProjectsUseTheFileBasedShellWithH2AndMigrationTools(String pack) throws Exception {
+        createProject();
+        apply(DistributionScaffolding.prepare(root, ComponentLibrary.getMetaPackManifest(pack)));
+        assertThat(DistributionScaffolding.current(root, ComponentLibrary.getMetaPackManifest(pack)))
+                .isEqualTo(new DistributionSettings(DistributionProfile.IKASAN_SHELL, "orders", true, true));
+        assertThat(Files.readString(root.resolve("distribution/pom.xml"))).contains("studio-shell-repackage",
+                "<appendAssemblyId>false</appendAssemblyId>").doesNotContain("spring-cloud-config-client");
+        assertThat(Files.readString(root.resolve("distribution/distribution.xml")))
+                .contains("ikasan-shell-distribution", "../config/orders.properties", "../bin/simple-env.sh")
+                .doesNotContain("<scope>runtime</scope>", "lib/migration/**");
+        assertThat(DistributionScaffolding.prepare(root, ComponentLibrary.getMetaPackManifest(pack))).isEmpty();
+    }
+
+    @Test void legacyStandaloneAssemblyWithoutProfileKeepsItsLayoutOnRegeneration() throws Exception {
+        createProject();
+        Path descriptor = root.resolve("distribution/distribution.xml");
+        String custom = "<assembly><!-- Existing CI layout --></assembly>";
+        Files.writeString(descriptor, custom);
+        apply(DistributionScaffolding.prepare(root, ComponentLibrary.getMetaPackManifest("V4.1.6")));
+        assertThat(Files.readString(descriptor)).isEqualTo(custom);
+        assertThat(Files.readString(root.resolve("pom.xml"))).contains("<studio.distribution.profile>STUDIO_STANDALONE");
+        assertThat(Files.readString(root.resolve("distribution/pom.xml")))
+                .doesNotContain("appendAssemblyId", "studio-shell-repackage", "ikasan-shell-distribution");
+    }
+
     @Test void reviewedMigrationAndRestoreCoverBothApplicationAndDeploymentContracts() throws Exception {
         createProject();
         apply(DistributionScaffolding.prepare(root, ComponentLibrary.getMetaPackManifest("V3.3.9")));
         Module module = TestFixtures.getMyFirstModuleIkasanModule("V3.3.9", List.of());
         String source = ModelTemplate.create(module);
-        Path model = root.resolve("jar/generated/src/main/model/model.json");
+        Path model = root.resolve("generated/src/main/model/model.json");
         Files.createDirectories(model.getParent());
         Files.writeString(model, source);
         byte[] originalParent = Files.readAllBytes(root.resolve("pom.xml"));
@@ -86,7 +122,7 @@ class ProjectDistributionLayoutTest {
         assertThat(plan.canApply()).isTrue();
         Map<String, String> artifacts = MigrationArtifacts.render(root, plan,
                 Files.readString(root.resolve("jar/pom.xml")));
-        assertThat(artifacts).containsKeys("pom.xml", "jar/pom.xml", "jar/generated/src/main/model/model.json");
+        assertThat(artifacts).containsKeys("pom.xml", "jar/pom.xml", "generated/src/main/model/model.json");
         List<Change> changes = MigrationWorkspace.prepare(root, artifacts);
         MigrationWorkspace.commit(root, changes, plan.report());
         assertThat(Files.readString(root.resolve("pom.xml"))).contains("<version.ikasan>4.1.6</version.ikasan>");

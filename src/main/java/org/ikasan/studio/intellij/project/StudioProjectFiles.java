@@ -1,5 +1,8 @@
 package org.ikasan.studio.intellij.project;
 
+import org.ikasan.studio.core.configuration.EnvironmentProperties;
+import org.ikasan.studio.core.project.ApplicationLayout;
+import org.ikasan.studio.core.project.FlowOwnership;
 import com.intellij.ide.highlighter.JavaFileType;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.ModalityState;
@@ -253,7 +256,7 @@ public class StudioProjectFiles {
             Thread thread = Thread.currentThread();
             LOG.warn("STUDIO: Serious: createSourceFile cant find basePath for project " + project + " trace:" + Arrays.toString(thread.getStackTrace()));
         } else {
-            VirtualFile virtualFile = VirtualFileManager.getInstance().findFileByUrl("file://" + virtualProjectRoot.getPath() + "/" + POM_XML);
+            VirtualFile virtualFile = VirtualFileManager.getInstance().findFileByUrl("file://" + virtualProjectRoot.getPath() + "/" + StudioProjectLayout.resolveApplicationFile(POM_XML, common(virtualProjectRoot)));
             if (virtualFile != null) {
                 PsiFile returnFile = null;
                 try {
@@ -340,7 +343,9 @@ public class StudioProjectFiles {
      * @param project is the Intellij project instance
      * @param content of the file that is to be created / updated
      */
-    public static void createPropertiesFile(final Project project, final String content) {
+    public static void createPropertiesFile(final Project project, String content) {
+        ApplicationLayout application = layout(project);
+        if (application != null) content = application.properties(content);
         LOG.info("STUDIO: INFO: Saving properties, project [" + project + "] content size " + content.length() + " bytes");
 
         createFileWithDirectories(project,
@@ -482,10 +487,41 @@ public class StudioProjectFiles {
         }
     }
 
-    /** Application reactor root; legacy projects continue using the workspace root. */
+    private static final Key<FlowOwnership> OWNERSHIP = Key.create("ikasan.flow.ownership");
+    private static final Key<ApplicationLayout> LAYOUT = Key.create("ikasan.application.layout");
+
+    /** Called during background initialisation, before showing the project editor. */
+    public static void loadLayout(Project project, Path workspace) throws IOException {
+        project.putUserData(LAYOUT, StudioProjectLayout.common(workspace) ? ApplicationLayout.read(workspace) : null);
+        project.putUserData(OWNERSHIP, FlowOwnership.read(workspace));
+    }
+
+    static void validateOwnership(Project project, Module module) {
+        FlowOwnership owners = project.getUserData(OWNERSHIP);
+        if (owners == null) return;
+        try {
+            owners.validate(module);
+        } catch (IOException invalid) {
+            throw new StudioRuntimeException(invalid.getMessage(), invalid);
+        }
+    }
+
+    public static ApplicationLayout layout(Project project) {
+        return project.getUserData(LAYOUT);
+    }
+
+    public static boolean common(VirtualFile base) {
+        return base != null && base.findFileByRelativePath(StudioProjectLayout.COMMON) != null;
+    }
+
+    public static String developerProperties(Project project) {
+        ApplicationLayout layout = layout(project);
+        return layout == null ? EnvironmentProperties.USER_CONFIGURATION : layout.defaults();
+    }
+
     public static VirtualFile getProjectBaseDir(Project project) {
         VirtualFile workspace = getWorkspaceBaseDir(project);
-        if (workspace == null) return null;
+        if (workspace == null || common(workspace)) return workspace;
         if (workspace.findFileByRelativePath("generated/pom.xml") != null
                 && workspace.findFileByRelativePath("user/pom.xml") != null) return workspace;
         VirtualFile jar = workspace.findChild("jar");
@@ -540,7 +576,9 @@ public class StudioProjectFiles {
         if (GenerationTransactionManager.stage(relativePath, fileContent, componentViewHandler)) {
             return;
         }
-        createFileAtBase(project, relativePath, fileContent, componentViewHandler, false);
+        String path = relativePath.startsWith("/") ? relativePath.substring(1) : relativePath;
+        createFileAtBase(project, StudioProjectLayout.resolveApplicationFile(path, common(getProjectBaseDir(project))),
+                fileContent, componentViewHandler, false);
     }
 
     static void createWorkspaceFile(Project project, String relativePath, String fileContent,
@@ -605,6 +643,7 @@ public class StudioProjectFiles {
                         LocalTestEnvironmentTemplate.content());
                 files.put("AGENTS.md", AiProjectContractGenerator.agentsGuide(StudioProjectLayout.isNested(Path.of(basePath))));
                 files.putAll(StudioAiSkillTemplates.files(StudioProjectLayout.isNested(Path.of(basePath))));
+                if (StudioProjectLayout.common(Path.of(basePath))) files.replaceAll((path, text) -> StudioProjectLayout.guidance(text));
                 files.putAll(AiProjectContractGenerator.bootstrapFiles());
                 Path root = Path.of(basePath);
                 for (Entry<String,String> entry : files.entrySet()) {
@@ -976,7 +1015,10 @@ public class StudioProjectFiles {
      * @return the virtual file reflecting the file path
      */
     public static VirtualFile getVirtualFile(Project projecKey, String relativeFilePath) {
-        return VfsUtil.findRelativeFile(relativeFilePath, getProjectBaseDir(projecKey));
+        VirtualFile base = getProjectBaseDir(projecKey);
+        String path = EnvironmentProperties.USER_CONFIGURATION.equals(relativeFilePath)
+                ? developerProperties(projecKey) : StudioProjectLayout.resolveApplicationFile(relativeFilePath, common(base));
+        return VfsUtil.findRelativeFile(path, base);
     }
 
     /**
@@ -1043,7 +1085,7 @@ public class StudioProjectFiles {
         if (baseDir == null) {
             return null;
         }
-        String relativePath = USER_CONTENT_ROOT.substring(1) + "/" + SRC_MAIN_JAVA_CODE + "/" + packageName.replace(".", "/");
+        String relativePath = (common(baseDir) ? "jar/" : "user/") + SRC_MAIN_JAVA_CODE + "/" + packageName.replace(".", "/");
         VirtualFile[] result = new VirtualFile[1];
         WriteCommandAction.runWriteCommandAction(project, () -> {
             try {
@@ -1341,7 +1383,16 @@ public class StudioProjectFiles {
      * @return the content root if its found, nulll otherwise.
      */
     protected static VirtualFile getSpecificContentRootFromCache(final Project project) {
-        return findGeneratedContentRoot(project.getBasePath(), ProjectRootManager.getInstance(project).getContentRoots());
+        VirtualFile[] roots = ProjectRootManager.getInstance(project).getContentRoots();
+        VirtualFile workspace = getWorkspaceBaseDir(project);
+        if (common(workspace)) {
+            // A single JAR may own source roots in both jar/ and generated/. The latter is
+            // not an independent Maven module and need not be a separate content root.
+            VirtualFile jar = workspace.findChild("jar");
+            if (jar != null && Arrays.stream(roots).anyMatch(root -> VfsUtilCore.isAncestor(jar, root, false)))
+                return workspace.findChild("generated");
+        }
+        return findGeneratedContentRoot(project.getBasePath(), roots);
     }
 
     static VirtualFile findGeneratedContentRoot(String basePath, VirtualFile[] roots) {

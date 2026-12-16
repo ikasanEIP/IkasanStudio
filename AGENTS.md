@@ -43,7 +43,7 @@ The principal new-user journey is:
 6. Drag flows and components onto the canvas and edit their properties.
 7. Generate, inspect, run, test, and debug the resulting Ikasan application within IntelliJ.
 
-New archetype projects use `jar/`, `bin/` and `distribution/`. The application reactor under `jar/` separates Studio-owned `generated/` output from developer-owned `user/` implementations and optional `user-flow-tests/`. Legacy root-level application reactors remain supported without automatic moves. See [application layout](docs/ProjectLayout.md) and `core.project.StudioProjectLayout` for path resolution. `StudioProjectFiles.getProjectBaseDir` returns the application reactor; `getWorkspaceBaseDir` returns the directory opened in IntelliJ.
+New setup and archetype projects have sibling `generated/`, `jar/`, `bin/` and `distribution/` directories. The application POM in `jar/` compiles developer-owned `jar/src` and Studio-owned `generated/src` into one application JAR. Optional `user-flow-tests/` sits at the workspace root. Older nested and flat reactors remain supported without automatic moves. See [application layout](docs/ProjectLayout.md) and `core.project.StudioProjectLayout` for path resolution. `StudioProjectFiles.getProjectBaseDir` returns the application working directory and `getWorkspaceBaseDir` returns the directory opened in IntelliJ. For [adopted modules](docs/ExistingModuleAdoption.md), preserve the recorded flow ownership and the existing deployment assembly.
 
 ### ESB runtime lifecycle
 

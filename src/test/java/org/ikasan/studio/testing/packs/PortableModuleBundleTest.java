@@ -59,22 +59,22 @@ class PortableModuleBundleTest {
         Path target = project("projectB", pack);
         Flow flow = TestFixtures.getEventGeneratingConsumerCustomConverterDevNullProducerFlow(pack);
         Module module = TestFixtures.getMyFirstModuleIkasanModule(pack, new ArrayList<>(List.of(flow)));
-        String userPath = "jar/user/src/main/java/co/uk/test/Bean.java";
+        String userPath = "jar/src/main/java/co/uk/test/Bean.java";
         byte[] code = "package co.uk.test; public class Bean {}\r\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         byte[] binary = new byte[] {0, 1, 2, (byte)255};
         write(source, userPath, code);
-        write(source, "jar/user/src/test/resources/sample.bin", binary);
-        write(source, "jar/user/target/ignored.bin", binary);
+        write(source, "jar/src/test/resources/sample.bin", binary);
+        write(source, "jar/target/ignored.bin", binary);
         write(source, "LOCAL_TEST_ENVIRONMENT.md", "local-only".getBytes());
-        String userPom = Files.readString(source.resolve("jar/user/pom.xml")).replace("</project>",
-                "<dependencies><dependency><groupId>com.example</groupId><artifactId>custom-lib</artifactId><version>2.0</version></dependency></dependencies></project>");
-        Files.writeString(source.resolve("jar/user/pom.xml"), userPom);
+        String userPom = Files.readString(source.resolve("jar/pom.xml")).replace("</dependencies>",
+                "<dependency><groupId>com.example</groupId><artifactId>custom-lib</artifactId><version>2.0</version></dependency></dependencies>");
+        Files.writeString(source.resolve("jar/pom.xml"), userPom);
         Path archive = PortableModuleBundle.export(source, module, root, () -> {});
         Bundle bundle = PortableModuleBundle.readBundle(archive);
         assertThat(bundle.flowCount()).isEqualTo(1);
         assertThat(bundle.canChangePackage()).isFalse();
         assertThat(bundle.userFiles()).contains("user/src/main/java/co/uk/test/Bean.java", "user/src/test/resources/sample.bin")
-                .noneMatch(path -> path.contains("target/") || path.contains("LOCAL_TEST"));
+                .noneMatch(path -> path.contains("target/") || path.endsWith("-override.properties") || path.contains("LOCAL_TEST"));
         Plan plan = PortableModuleBundle.prepare(target, bundle, new Identity("Project B", "co.uk.test", "18080", "18081", "18082"));
         assertThat(target.resolve(userPath)).doesNotExist();
         assertThat(plan.report()).contains("Project B", "custom-lib");
@@ -82,10 +82,10 @@ class PortableModuleBundleTest {
         assertThat(snapshot).isRegularFile();
         assertThat(snapshot.toString()).contains("module-imports");
         assertThat(Files.readAllBytes(target.resolve(userPath))).isEqualTo(code);
-        assertThat(Files.readAllBytes(target.resolve("jar/user/src/test/resources/sample.bin"))).isEqualTo(binary);
-        assertThat(Files.readString(target.resolve("jar/user/pom.xml"))).contains("projectB-jar", "custom-lib").doesNotContain("projectA-jar");
+        assertThat(Files.readAllBytes(target.resolve("jar/src/test/resources/sample.bin"))).isEqualTo(binary);
+        assertThat(Files.readString(target.resolve("jar/pom.xml"))).contains("projectB-jar", "custom-lib").doesNotContain("projectA-jar");
         assertThat(Files.readString(target.resolve("jar/pom.xml"))).contains("projectB-jar").doesNotContain("projectA-jar");
-        Module imported = ComponentIO.validatePersistedModuleJson(Files.readString(target.resolve("jar/" + ProjectArtifactRenderer.MODEL)), "imported", false);
+        Module imported = ComponentIO.validatePersistedModuleJson(Files.readString(target.resolve(ProjectArtifactRenderer.MODEL)), "imported", false);
         assertThat(imported.getIdentity()).isEqualTo("Project B");
         assertThat(imported.getPort()).isEqualTo("18080");
         assertThat(imported.getFlows()).hasSize(1);
@@ -122,7 +122,7 @@ class PortableModuleBundleTest {
 
         Path source = project("source", pack);
         Path target = project("destination", pack);
-        Path targetModel = target.resolve("jar").resolve(ProjectArtifactRenderer.MODEL);
+        Path targetModel = target.resolve(ProjectArtifactRenderer.MODEL);
         String blank = Files.readString(targetModel);
         Module original = TestFixtures.getMyFirstModuleIkasanModule(pack,
                 new ArrayList<>(List.of(TestFixtures.getEventGeneratingConsumerCustomConverterDevNullProducerFlow(pack))));
@@ -163,18 +163,18 @@ class PortableModuleBundleTest {
         // A real Studio property edit normalises the implementation name to a Java class name.
         converter.setPropertyValue("userImplementedClassName", "MyConverter");
         String pkg = GeneratorUtils.getUserImplementedClassesPackageName(module, flow);
-        String src = "jar/user/src/main/java/" + pkg.replace('.', '/') + "/";
+        String src = "jar/src/main/java/" + pkg.replace('.', '/') + "/";
         String implementation = FlowsUserImplementedComponentTemplate.create(pkg, module, flow, converter)
                 .replace("throw new UnsupportedOperationException(\"Conversion has not been implemented\");", "return new Bean().length(payload);");
         write(source, src + "MyConverter.java", implementation.getBytes(StandardCharsets.UTF_8));
         write(source, src + "Bean.java", ("package " + pkg + "; public class Bean { public int length(String text) { return text.length(); } }").getBytes(StandardCharsets.UTF_8));
-        write(source, "jar/user-flow-tests/pom.xml", """
+        write(source, "user-flow-tests/pom.xml", """
                 <project xmlns="http://maven.apache.org/POM/4.0.0">
                 <modelVersion>4.0.0</modelVersion>
-                <parent><groupId>org.example</groupId><artifactId>source-jar</artifactId><version>1.0-SNAPSHOT</version></parent>
+                <parent><groupId>org.example</groupId><artifactId>source</artifactId><version>1.0-SNAPSHOT</version></parent>
                 <artifactId>user-flow-tests</artifactId>
                 <dependencies>
-                <dependency><groupId>org.example</groupId><artifactId>source-generated</artifactId><version>1.0-SNAPSHOT</version><scope>test</scope></dependency>
+                <dependency><groupId>org.example</groupId><artifactId>source-jar</artifactId><version>1.0-SNAPSHOT</version><scope>test</scope></dependency>
                 <dependency><groupId>junit</groupId><artifactId>junit</artifactId><version>4.13.2</version><scope>test</scope></dependency>
                 </dependencies>
                 </project>
@@ -187,16 +187,16 @@ class PortableModuleBundleTest {
                     }
                 }
                 """.formatted(pkg);
-        write(source, "jar/user-flow-tests/src/test/java/org/example/BeanTest.java", test.getBytes(StandardCharsets.UTF_8));
+        write(source, "user-flow-tests/src/test/java/org/example/BeanTest.java", test.getBytes(StandardCharsets.UTF_8));
         Bundle bundle = PortableModuleBundle.readBundle(PortableModuleBundle.export(source, module, root, () -> {}));
         assertThatThrownBy(() -> PortableModuleBundle.prepare(target, bundle, new Identity("Destination", "org.example.changed", "18080", "18081", "18082")))
                 .hasMessageContaining("original application package");
         Plan plan = PortableModuleBundle.prepare(target, bundle, new Identity("Destination", module.getApplicationPackageName(), "18080", "18081", "18082"));
         PortableModuleBundle.apply(target, plan);
         assertThat(Files.readString(target.resolve(src + "MyConverter.java"))).isEqualTo(implementation);
-        assertThat(Files.readString(target.resolve("jar/user-flow-tests/pom.xml"))).contains("destination-generated", "destination-jar", "maven-surefire-plugin").doesNotContain("source-generated", "source-jar");
-        assertThat(Files.readString(target.resolve("jar/pom.xml"))).contains("<module>user-flow-tests</module>").doesNotContain("source-generated");
-        assertThat(Files.readString(target.resolve("jar/user-flow-tests/src/test/java/org/example/BeanTest.java"))).isEqualTo(test);
+        assertThat(Files.readString(target.resolve("user-flow-tests/pom.xml"))).contains("<artifactId>destination</artifactId>", "destination-jar", "maven-surefire-plugin").doesNotContain("source-jar", "<artifactId>source</artifactId>");
+        assertThat(Files.readString(target.resolve("pom.xml"))).contains("<module>user-flow-tests</module>").doesNotContain("source-jar");
+        assertThat(Files.readString(target.resolve("user-flow-tests/src/test/java/org/example/BeanTest.java"))).isEqualTo(test);
         String destination = System.getenv("STUDIO_PORTABLE_SMOKE_EXPORT");
         if (destination != null) {
             Path output = Path.of(destination);
@@ -226,11 +226,11 @@ class PortableModuleBundleTest {
                 "user/src/main/resources/archetype-resources/src/main/java/App.java",
                 "user/src/main/resources/archetype-resources/src/test/java/AppTest.java");
         for (String path : scaffold) {
-            write(source, "jar/" + path, new byte[]{1});
-            write(destination, "jar/" + path, new byte[]{2});
+            write(source, "jar/" + path.substring(5), new byte[]{1});
+            write(destination, "jar/" + path.substring(5), new byte[]{2});
         }
-        write(source, "jar/" + ordinary, new byte[]{3});
-        write(source, "jar/" + ordinarySimilar, new byte[]{4});
+        write(source, "jar/" + ordinary.substring(5), new byte[]{3});
+        write(source, "jar/" + ordinarySimilar.substring(5), new byte[]{4});
         Path exported = PortableModuleBundle.export(source, module, root, () -> {});
         try (java.util.zip.ZipFile archive = new java.util.zip.ZipFile(exported.toFile())) {
             for (String path : scaffold) assertThat(archive.getEntry(path)).isNull();
@@ -257,11 +257,11 @@ class PortableModuleBundleTest {
         Identity identity = new Identity("Destination", "org.example.destination", "18080", "18081", "18082");
         Plan plan = PortableModuleBundle.prepare(destination, bundle, identity);
         assertThat(plan.report()).contains("archetype metadata", "destination metadata is preserved");
-        assertThat(plan.changes()).noneMatch(change -> scaffold.contains(change.path().substring("jar/".length())));
+        assertThat(plan.changes()).noneMatch(change -> scaffold.contains(change.path().replaceFirst("^jar/", "user/")));
         PortableModuleBundle.apply(destination, plan);
-        for (String path : scaffold) assertThat(Files.readAllBytes(destination.resolve("jar/" + path))).isEqualTo(new byte[]{2});
-        assertThat(Files.readAllBytes(destination.resolve("jar/" + ordinarySimilar))).isEqualTo(new byte[]{4});
-        assertThat(Files.readAllBytes(destination.resolve("jar/" + ordinary))).isEqualTo(new byte[]{3});
+        for (String path : scaffold) assertThat(Files.readAllBytes(destination.resolve("jar/" + path.substring(5)))).isEqualTo(new byte[]{2});
+        assertThat(Files.readAllBytes(destination.resolve("jar/" + ordinarySimilar.substring(5)))).isEqualTo(new byte[]{4});
+        assertThat(Files.readAllBytes(destination.resolve("jar/" + ordinary.substring(5)))).isEqualTo(new byte[]{3});
     }
 
     @Test
@@ -269,7 +269,7 @@ class PortableModuleBundleTest {
         Path source = project("projectA", "V5.1.0");
         Path target = project("projectB", "V5.1.0");
         Module module = TestFixtures.getMyFirstModuleIkasanModule("V5.1.0", new ArrayList<>());
-        String relative = "jar/user/src/main/resources/data.bin";
+        String relative = "jar/src/main/resources/data.bin";
         write(source, relative, new byte[]{1});
         Bundle bundle = PortableModuleBundle.readBundle(PortableModuleBundle.export(source, module, root, () -> {}));
         write(target, relative, new byte[]{2});
@@ -280,7 +280,7 @@ class PortableModuleBundleTest {
         write(target, relative, new byte[]{3});
         assertThatThrownBy(() -> PortableModuleBundle.apply(target, plan)).hasMessageContaining("changed after preview");
         assertThat(Files.readAllBytes(target.resolve(relative))).isEqualTo(new byte[]{3});
-        assertThat(Files.readString(target.resolve("jar/" + ProjectArtifactRenderer.MODEL))).isEqualTo(plan.blankModel());
+        assertThat(Files.readString(target.resolve(ProjectArtifactRenderer.MODEL))).isEqualTo(plan.blankModel());
     }
 
     @Test
@@ -311,7 +311,7 @@ class PortableModuleBundleTest {
                 .hasMessageContaining("V5.1.0");
         Plan plan = PortableModuleBundle.prepare(nested, bundle, identity);
         PortableModuleBundle.apply(nested, plan);
-        assertThat(Files.readAllBytes(nested.resolve("jar/user/src/main/resources/fixture.txt"))).isEqualTo(new byte[]{1, 2, 3});
+        assertThat(Files.readAllBytes(nested.resolve("jar/src/main/resources/fixture.txt"))).isEqualTo(new byte[]{1, 2, 3});
         assertThat(plan.module().getApplicationPackageName()).isEqualTo("org.example.destination");
         assertThat(nested.resolve("user")).doesNotExist();
     }
@@ -319,22 +319,22 @@ class PortableModuleBundleTest {
     @Test
     void importWriteFailureRollsBackUserResourcesAndPom() throws Exception {
         Path workspace = project("target", "V5.1.0");
-        String pomPath = "jar/user/pom.xml";
+        String pomPath = "jar/pom.xml";
         byte[] original = Files.readAllBytes(workspace.resolve(pomPath));
-        String resource = "jar/user/src/main/resources/file.bin";
-        write(workspace, "jar/user/src/main/resources/not-directory", new byte[]{9});
+        String resource = "jar/src/main/resources/file.bin";
+        write(workspace, "jar/src/main/resources/not-directory", new byte[]{9});
         org.ikasan.studio.core.migration.MigrationWorkspace.Change first =
                 org.ikasan.studio.core.migration.MigrationWorkspace.prepareModuleImportChange(workspace, pomPath, new byte[]{1});
         org.ikasan.studio.core.migration.MigrationWorkspace.Change second =
                 org.ikasan.studio.core.migration.MigrationWorkspace.prepareModuleImportChange(workspace, resource, new byte[]{2});
         org.ikasan.studio.core.migration.MigrationWorkspace.Change failure =
                 org.ikasan.studio.core.migration.MigrationWorkspace.prepareModuleImportChange(workspace,
-                        "jar/user/src/main/resources/not-directory/child", new byte[]{3});
+                        "jar/src/main/resources/not-directory/child", new byte[]{3});
         assertThatThrownBy(() -> org.ikasan.studio.core.migration.MigrationWorkspace.commitModuleImport(workspace,
                 List.of(first, second, failure), "test")).hasMessageContaining("restoring original files");
         assertThat(Files.readAllBytes(workspace.resolve(pomPath))).isEqualTo(original);
         assertThat(workspace.resolve(resource)).doesNotExist();
-        assertThat(Files.readAllBytes(workspace.resolve("jar/user/src/main/resources/not-directory"))).isEqualTo(new byte[]{9});
+        assertThat(Files.readAllBytes(workspace.resolve("jar/src/main/resources/not-directory"))).isEqualTo(new byte[]{9});
     }
 
     @Test

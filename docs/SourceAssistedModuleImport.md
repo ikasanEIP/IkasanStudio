@@ -5,6 +5,8 @@ Maven project. It combines runtime acquisition, local source review and local
 configuration. This workflow needs no AI service, Copilot connection or internet-based
 source analysis. Use a fresh destination project when evaluating an existing application.
 
+To keep the original checkout, Java, tests and CI assembly in place, use [Enable Studio on Existing Module](ExistingModuleAdoption.md). In new destination projects the application POM is `jar/pom.xml`, developer sources live in `jar/src` and shared settings live in `config/<name>.properties`. Older projects use `user/src` relative to the application reactor. See [Project layout](ProjectLayout.md).
+
 Choose the checkout once. Studio keeps the same window open from source comparison
 through Maven reload and the final Spring review. You decide what to save at two points.
 
@@ -71,7 +73,7 @@ class. This works from explicit class imports or fully qualified class literals;
 expressions, wildcard imports, duplicate setters and ambiguous factories are not guessed.
 Existing model values are never replaced. **Apply with import** stages the settings;
 **Revert builder settings** discards them. **Save and Continue** saves an exact model backup
-under `user/import-reviews/` and writes the recovered model and affected generated
+under `jar/import-reviews/` and writes the recovered model and affected generated
 factories in the same protected transaction as the selected source copies. Later
 regeneration retains the recovered settings. Cancelling before this save discards the pending source changes.
 
@@ -86,14 +88,14 @@ issues and pending edits remain visible. Studio compares the files in the backgr
   same-package helpers, used wildcard imports and static imports extend the source set.
   This is conservative static analysis, not complete Java symbol or dependency resolution.
 - Java files retain their package, original bytes, comments and line endings beneath
-  `user/src/main/java`. Files start without pending copies. Use **Copy all** in the
+  `jar/src/main/java`. Files start without pending copies. Use **Copy all** in the
   middle column to stage a complete original file, or copy individual changes in its diff.
   Review original Spring wiring and flow debug subclasses carefully before copying.
 - Original Spring configuration and classes containing `@Bean` methods are unselected by
   default. The original Spring Boot application is excluded because Studio supplies startup.
   Copying an old configuration wholesale can duplicate Studio's native components and beans.
 - Literal `@PropertySource("classpath:…properties")` resources on recommended source classes
-  are offered at the same path beneath `user/src/main/resources`. Canonical application
+  are offered at the same path beneath `jar/src/main/resources`. Canonical application
   properties are reviewed separately for local configuration.
 - Ordinary additional direct Maven dependencies are selected by default. Original
   explicit versions, exclusions, scopes and optional flags are retained. An omitted
@@ -138,7 +140,7 @@ and comments are ignored for classification; the diff retains the exact snapshot
 
 Copy all or Save preview explicitly authorises replacement of that support file.
 Applying a changed support file records its destination in
-`user/import-reviews/support-customisations.txt`; normal regeneration then preserves it
+`jar/import-reviews/support-customisations.txt`; normal regeneration then preserves it
 as developer code. Keep this file with the project. Untouched support files continue to
 be supplied by Studio. To restore template generation for a customised support file,
 remove its line from this record and regenerate; that explicitly replaces the local file.
@@ -178,7 +180,7 @@ held back and previews the declaration. Confirming stages only that dependency.
 **Revert** discards the staged addition. **Save and Continue** writes approved
 declarations into the destination POM.
 
-Finish the wiring under `user/`, in a package scanned by the generated application's
+Finish the wiring under `jar/src/main/java/`, in a package scanned by the generated application's
 `@ComponentScan`, or add an explicit, narrowly scoped registration there. Classes keep
 their original packages; copying a class does not automatically put its package into the
 application's component scan. Use the original factory call sites to determine real property
@@ -291,7 +293,7 @@ file or leave references for the runtime environment. Refer to
 [local configuration import](ProjectFilesAndRecovery.md#import-local-configuration)
 for local storage, precedence and Run/Debug configurations.
 
-The final report under `user/import-reviews/` lists outstanding issues and links to
+The final report under `jar/import-reviews/` lists outstanding issues and links to
 the earlier inventory of files, bean contracts, dependency decisions and discovered
 property paths. The reports omit property-file contents. They can contain class names,
 source paths and factory arguments, so keep them with the project.

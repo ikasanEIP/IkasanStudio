@@ -53,9 +53,10 @@ public final class StudioNavigator {
 
     static VirtualFile userSourceDirectory(VirtualFile applicationRoot) {
         if (applicationRoot == null) return null;
-        VirtualFile source = applicationRoot.findFileByRelativePath("user/src/main/java");
+        String root = StudioProjectFiles.common(applicationRoot) ? "jar" : "user";
+        VirtualFile source = applicationRoot.findFileByRelativePath(root + "/src/main/java");
         if (source != null && source.isDirectory()) return source;
-        VirtualFile user = applicationRoot.findChild("user");
+        VirtualFile user = applicationRoot.findChild(root);
         return user != null && user.isDirectory() ? user : null;
     }
 

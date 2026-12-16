@@ -8,17 +8,14 @@ This project was created using the Maven archetype for studio with the following
 * package: $package
 * version: $version
 
-'generated' Submodule
-=====================
+Project layout
+==============
 
-The code in the generated submodule will be automatically updated by the Ikasan Studio Designer, it is unlikely you
-will need to edit these files directly.
-
-'user' Submodule
-================
-
-The 'user' submodule holds the users's code, and can be edited directly. There wre times when Studio can auto generate
-code stubs into the 'user' submodule but it will only do so if permitted by the user.
+Studio writes the model and derived files under generated/. Maven compiles
+these alongside your Java sources in jar/src/main/java. Put tests under
+jar/src/test/. Shared settings live in config/$rootArtifactId.properties.
+The local configuration adds jar/src/test/resources/$rootArtifactId-override.properties.
+Use config/local/local-execution-overrides.properties for private settings.
 
 Getting Started
 ===============

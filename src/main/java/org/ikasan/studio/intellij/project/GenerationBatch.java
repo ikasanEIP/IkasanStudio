@@ -1,5 +1,6 @@
 package org.ikasan.studio.intellij.project;
 
+import org.ikasan.studio.core.project.StudioProjectLayout;
 import org.ikasan.studio.ui.viewmodel.AbstractViewHandlerIntellij;
 
 import java.util.ArrayList;
@@ -19,7 +20,9 @@ final class GenerationBatch {
     private final Map<String, String> expectedContent = new HashMap<>();
     private String applicationPrefix = "";
     void useNestedApplication() { applicationPrefix = "jar/"; }
-    String applicationPath(String path) { return applicationPrefix + path; }
+    private boolean common;
+    void useCommonApplication() { common = true; }
+    String applicationPath(String path) { return applicationPrefix + StudioProjectLayout.resolveApplicationFile(path, common); }
     void expect(String path, String previous) { expectedContent.put(path, previous); }
     boolean hasExpectation(String path) { return expectedContent.containsKey(path); }
     String expected(String path) { return expectedContent.get(path); }

@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
@@ -61,6 +62,16 @@ import org.jetbrains.annotations.Nullable;
 public class ImportModelJsonDialog extends ImportDialogWrapper {
     private final Project project;
     private RuntimeImportReport activeReport;
+    private Predicate<String> adoption;
+
+    public void enableAdoption(Predicate<String> accept) {
+        adoption = accept;
+        setTitle(StudioBundle.message("adoption.title"));
+        if (!runtimeMode.isSelected()) runtimeMode.doClick();
+        applicationPackage.setText("org.ikasan.studio.adopted");
+        bundleButton.setVisible(false);
+        updateOkAction();
+    }
     private final JBTextArea jsonArea = new JBTextArea();
     private final JBLabel chosenFilePathLabel = new JBLabel();
 
@@ -186,7 +197,7 @@ public class ImportModelJsonDialog extends ImportDialogWrapper {
         runtimeDefaultsHelp.setVisible(runtime && hasSource && hasMetadata);
         documentPanel.setVisible(hasSource);
         runtimePlaceholder.setVisible(runtime && !hasSource);
-        optionalSteps.setVisible(hasSource && hasMetadata);
+        optionalSteps.setVisible(adoption == null && hasSource && hasMetadata);
         diagnostics.setVisible(runtime);
         fileRow.setVisible(!runtime || acquisition == Acquisition.MANUAL);
         studioInputOr.setVisible(!runtime);
@@ -204,11 +215,13 @@ public class ImportModelJsonDialog extends ImportDialogWrapper {
             if (!hasMetadata && documents.getSelectedIndex() == 1) documents.setSelectedIndex(0);
         }
         chooseFileButton.setText(StudioBundle.message(runtime ? "import.journey.chooseMetadata" : "import.journey.chooseStudio"));
-        journeyHelp.setText(StudioBundle.message(runtime ? "import.journey.runtimeHelp" : "import.journey.studioHelp"));
+        journeyHelp.setText(StudioBundle.message(adoption != null ? "adoption.topology"
+                : runtime ? "import.journey.runtimeHelp" : "import.journey.studioHelp"));
         sourceHelp.setVisible(runtime);
         sourceHelp.setText(StudioBundle.message(acquisition == Acquisition.FETCHED
                 ? "import.journey.fetchedHelp" : "import.journey.manualHelp"));
-        setOKButtonText(StudioBundle.message(runtime ? "import.journey.reviewImport" : "import.journey.importStudio"));
+        setOKButtonText(StudioBundle.message(adoption != null ? "adoption.ownership"
+                : runtime ? "import.journey.reviewImport" : "import.journey.importStudio"));
         setOKActionEnabled(hasSource && hasMetadata && (!runtime || runtimePack.getSelectedItem() != null));
         if (getContentPane() != null) { getContentPane().revalidate(); getContentPane().repaint(); }
     }
@@ -649,6 +662,12 @@ public class ImportModelJsonDialog extends ImportDialogWrapper {
                 IkasanRuntimeImport.Result converted = convertRuntime(json);
                 if (!reviewRuntimeImport(converted)) { activeReport.cancelled(); return; }
                 json = converted.studioJson();
+            }
+            if (adoption != null) {
+                if (!adoption.test(json)) { activeReport.cancelled(); return; }
+                activeReport.complete();
+                close(OK_EXIT_CODE);
+                return;
             }
             ModelImporter.importFromText(project, json, chosenFilePathLabel.getText().isBlank()
                     ? StudioBundle.message("label.PastedModelJson") : chosenFilePathLabel.getText(), activeReport,

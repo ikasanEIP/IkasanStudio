@@ -67,8 +67,8 @@ public final class MavenProjectBootstrap {
 
     public static boolean isStudioProject(Path root) {
         return Files.exists(root.resolve(".ikasan-studio-project"))
-                || Files.exists(root.resolve("generated/src/main/model/model.json"))
                 || Files.exists(root.resolve("jar/generated/src/main/model/model.json"))
+                || Files.exists(root.resolve("generated/src/main/model/model.json"))
                 || (Files.exists(root.resolve("generated/pom.xml")) && Files.exists(root.resolve("user/pom.xml")));
     }
 
@@ -100,7 +100,7 @@ public final class MavenProjectBootstrap {
             String artifact = coordinate(model.getArtifactId(), model);
             if (!artifact.matches("[A-Za-z0-9_][A-Za-z0-9_.-]*")) throw new IOException("Use a normal Maven artifactId before setup.");
             String suggested = SourceVersion.isName(group) ? group : "com.example";
-            return new Eligibility(true, "Sources and tests will be preserved under jar/user/.", artifact, suggested);
+            return new Eligibility(true, "Sources and tests will be preserved under jar/.", artifact, suggested);
         } catch (Exception failure) {
             return new Eligibility(false, "Open a simple Maven project with a valid pom.xml. " + Objects.toString(failure.getMessage(), ""), "", "");
         }
@@ -136,40 +136,30 @@ public final class MavenProjectBootstrap {
         outer.setModules(new ArrayList<>(List.of("jar", "distribution")));
         new IkasanPomModel(outer).applyBuildContract(pack);
         alignCompilerConfiguration(outer, pack.javaVersion());
-        Model application = child(group, artifact, version, artifact + "-jar", "pom");
-        application.setModules(new ArrayList<>(List.of("user", "generated")));
-        IkasanPomModel appPom = new IkasanPomModel(application);
-        appPom.applyBuildContract(pack);
-        for (Dependency dependency : module.getAllUniqueSortedJarDependencies()) {
-            Dependency managed = dependency.clone();
-            if ("org.ikasan".equals(managed.getGroupId())) managed.setVersion(null);
-            appPom.checkIfDependancyAlreadyExists(managed);
-        }
-        Model user = child(group, artifact + "-jar", version, artifact + "-user", "jar");
-        user.setDependencies(originalDependencies);
-        Model generated = child(group, artifact + "-jar", version, artifact + "-generated", "jar");
-        Dependency implementations = new Dependency();
-        implementations.setGroupId(group); implementations.setArtifactId(artifact + "-user"); implementations.setVersion(version);
-        generated.addDependency(implementations);
+        ApplicationLayout layout = new ApplicationLayout(artifact);
+        Model application = child(group, artifact, version, artifact + "-jar", "jar");
+        application.setDependencies(originalDependencies);
+        layout.configure(application);
         Model distribution = child(group, artifact, version, artifact + "-distribution", "pom");
         Map<String,String> output = new LinkedHashMap<>();
         output.put("pom.xml", xml(outer));
-        output.put("jar/pom.xml", xml(application));
-        output.put("jar/user/pom.xml", xml(user));
-        output.put("jar/generated/pom.xml", xml(generated));
         output.put("distribution/pom.xml", xml(distribution));
-        output.put("jar/" + StudioProjectLayout.APPLICATION_MARKER, "formatVersion=1\n");
+        output.put(StudioProjectLayout.COMMON, layout.marker());
+        output.put(layout.defaults(), "# Application settings shared across environments. Keep credentials out of this file.\n");
+        if (!Files.exists(root.resolve("src/test/resources/" + artifact + "-override.properties")))
+            output.put(layout.testOverrides(), ApplicationLayout.INITIAL_TEST_OVERRIDES);
         Map<String,String> rendered = ProjectArtifactRenderer.render(module, xml(application));
-        rendered.forEach((path, text) -> output.put("jar/" + path, text));
-        output.put("jar/" + EnvironmentProperties.LOCAL_EXECUTION_OVERRIDES,
+        rendered.forEach((path, text) -> output.put(StudioProjectLayout.resolveApplicationFile(path, true),
+                path.equals(EnvironmentProperties.APPLICATION_CONFIGURATION) ? layout.properties(text) : text));
+        output.put(EnvironmentProperties.LOCAL_EXECUTION_OVERRIDES,
                 EnvironmentProperties.initialLocalExecutionOverrides(options.pack()));
-        output.put("jar/generated/IKASAN_STUDIO.md", AiProjectContractGenerator.studioGuide(options.pack(), true));
-        if (!Files.exists(root.resolve("AGENTS.md"))) output.put("AGENTS.md", AiProjectContractGenerator.agentsGuide(true));
+        output.put("generated/IKASAN_STUDIO.md", StudioProjectLayout.guidance(AiProjectContractGenerator.studioGuide(options.pack())));
+        if (!Files.exists(root.resolve("AGENTS.md"))) output.put("AGENTS.md", StudioProjectLayout.guidance(AiProjectContractGenerator.agentsGuide(false)));
         if (!Files.exists(root.resolve(LocalTestEnvironmentTemplate.FILE_NAME))) output.put(LocalTestEnvironmentTemplate.FILE_NAME, LocalTestEnvironmentTemplate.content());
         for (Map.Entry<String,String> entry : AiProjectContractGenerator.bootstrapFiles().entrySet())
-            if (!Files.exists(root.resolve(entry.getKey()))) output.put(entry.getKey(), entry.getValue());
-        for (Map.Entry<String,String> entry : StudioAiSkillTemplates.files(true).entrySet())
-            if (!Files.exists(root.resolve(entry.getKey()))) output.put(entry.getKey(), entry.getValue());
+            if (!Files.exists(root.resolve(entry.getKey()))) output.put(entry.getKey(), StudioProjectLayout.guidance(entry.getValue()));
+        for (Map.Entry<String,String> entry : StudioAiSkillTemplates.files(false).entrySet())
+            if (!Files.exists(root.resolve(entry.getKey()))) output.put(entry.getKey(), StudioProjectLayout.guidance(entry.getValue()));
         // Reuse deployment generation in an isolated preview; the user's project stays untouched.
         Path staging = Files.createTempDirectory("studio-bootstrap-preview-");
         try {
@@ -190,22 +180,22 @@ public final class MavenProjectBootstrap {
             String relative = entry.getKey();
             if (relative.startsWith("src/main/java/org/ikasan/studio/boot/")) throw new IOException("Existing sources use Studio's reserved boot package.");
             if (!isIntelliJStarterMain(relative, entry.getValue())) {
-                changes.add(new Change("jar/user/" + relative, null, entry.getValue()));
+                changes.add(new Change("jar/" + relative, null, entry.getValue()));
             }
             changes.add(new Change(relative, entry.getValue(), null));
         }
         String ignore = bytes(root, ".gitignore");
         String text = ignore == null ? "" : new String(Base64.getDecoder().decode(ignore), StandardCharsets.UTF_8);
-        String addition = "\n# Ikasan Studio local data and setup recovery\n/jar/temporary-files/\n/jar/config/local/\n/.ikasan-studio/setup/\n";
+        String addition = "\n# Ikasan Studio local data and setup recovery\n/temporary-files/\n/jar/persistence/\n/config/local/\n/.ikasan-studio/setup/\n";
         changes.add(new Change(".gitignore", ignore, encode((text + addition).getBytes(StandardCharsets.UTF_8))));
         // Publish the Maven reactor only after its sources and build files are complete.
         Change parentPom = changes.stream().filter(change -> change.path().equals("pom.xml")).findFirst().orElseThrow();
-        Change savedModel = changes.stream().filter(change -> change.path().equals("jar/generated/src/main/model/model.json")).findFirst().orElseThrow();
+        Change savedModel = changes.stream().filter(change -> change.path().equals("generated/src/main/model/model.json")).findFirst().orElseThrow();
         changes.remove(parentPom); changes.remove(savedModel);
         changes.add(savedModel); changes.add(parentPom);
         // Marker is last: project detection cannot observe a half-initialised project.
-        changes.add(new Change(".ikasan-studio-project", null, encode("formatVersion=1\ncreatedBy=ikasan-studio-plugin\napplicationRoot=jar\n".getBytes(StandardCharsets.UTF_8))));
-        String model = output.get("jar/generated/src/main/model/model.json");
+        changes.add(new Change(".ikasan-studio-project", null, encode("formatVersion=2\ncreatedBy=ikasan-studio-plugin\napplicationRoot=.\n".getBytes(StandardCharsets.UTF_8))));
+        String model = output.get("generated/src/main/model/model.json");
         ComponentIO.validatePersistedModuleJson(model, "project setup preview", false);
         return new Plan(options, pack.packVersion(), model, changes, new ArrayList<>(existingSources.keySet()));
     }
@@ -223,6 +213,11 @@ public final class MavenProjectBootstrap {
             throw new IOException("The prepared setup model does not match its options; run setup again.");
         Plan current = prepare(root, prepared.options(), module, pack);
         if (!current.equals(prepared)) throw new IOException("Project files changed during setup preparation; run setup again. No files were changed.");
+        return commit(root, prepared, true, checkCancelled);
+    }
+
+    /** The caller has revalidated the entire reviewed plan. Adoption never moves existing sources. */
+    static Path commit(Path root, Plan prepared, boolean setup, Runnable checkCancelled) throws Exception {
         for (Change change : prepared.changes()) verify(root, change);
         checkCancelled.run();
         Path backup = safe(root, ".ikasan-studio/setup/" + UUID.randomUUID());
@@ -241,17 +236,19 @@ public final class MavenProjectBootstrap {
         try {
             for (Change change : prepared.changes()) {
                 checkCancelled.run(); verify(root, change);
-                if (change.path().equals(".ikasan-studio-project") && !sourceInventory(root).isEmpty())
+                if (setup && change.path().equals(".ikasan-studio-project") && !sourceInventory(root).isEmpty())
                     throw new IOException("New source files appeared during setup; setup was cancelled.");
                 Path target = safe(root, change.path());
-                if (change.path().startsWith("jar/user/src/")) {
+                if (change.path().startsWith("jar/src/") && prepared.sources().contains(change.path().substring(4))) {
                     Files.createDirectories(target.getParent());
-                    Files.copy(safe(root, change.path().substring("jar/user/".length())), target, StandardCopyOption.COPY_ATTRIBUTES);
+                    Files.copy(safe(root, change.path().substring("jar/".length())), target, StandardCopyOption.COPY_ATTRIBUTES);
                 } else write(target, change.after(), change.before() != null);
                 written.add(change);
             }
-            Files.createDirectories(safe(root, "jar/user/src/main/java"));
-            removeEmpty(root.resolve("src"));
+            if (setup) {
+                Files.createDirectories(safe(root, "jar/src/main/java"));
+                removeEmpty(root.resolve("src"));
+            }
             return backup;
         } catch (Exception failure) {
             IOException result = new IOException("Project setup did not complete. Original files are backed up in " + backup, failure);
@@ -267,7 +264,11 @@ public final class MavenProjectBootstrap {
                     }
                 } catch (Exception rollback) { result.addSuppressed(rollback); }
             }
-            for (String directory : RESERVED) try { removeEmpty(root.resolve(directory)); }
+            List<String> cleanupDirectories = new ArrayList<>();
+            if (setup) cleanupDirectories.addAll(RESERVED);
+            else if (prepared.changes().stream().anyMatch(change -> change.path().equals(".ikasan-studio-project")))
+                cleanupDirectories.add("generated");
+            for (String directory : cleanupDirectories) try { removeEmpty(root.resolve(directory)); }
             catch (IOException cleanup) { result.addSuppressed(cleanup); }
             throw result;
         }
@@ -325,17 +326,17 @@ public final class MavenProjectBootstrap {
         for (Plugin plugin : plugins) if ("maven-compiler-plugin".equals(plugin.getArtifactId()) && plugin.getConfiguration() instanceof Xpp3Dom config)
             for (String key : List.of("source", "target", "release")) if (config.getChild(key) != null) config.getChild(key).setValue(java);
     }
-    private static String xml(Model model) throws IOException { StringWriter out = new StringWriter(); new MavenXpp3Writer().write(out, model); return out.toString(); }
-    private static Model parse(String text) throws Exception { return new MavenXpp3Reader().read(new StringReader(text)); }
+    static String xml(Model model) throws IOException { StringWriter out = new StringWriter(); new MavenXpp3Writer().write(out, model); return out.toString(); }
+    static Model parse(String text) throws Exception { return new MavenXpp3Reader().read(new StringReader(text)); }
     private static String readPom(Path root) throws IOException { return new String(Base64.getDecoder().decode(Objects.requireNonNull(bytes(root, "pom.xml"), "Missing pom.xml")), StandardCharsets.UTF_8); }
-    private static String encode(byte[] bytes) { return Base64.getEncoder().encodeToString(bytes); }
-    private static String bytes(Path root, String path) throws IOException {
+    static String encode(byte[] bytes) { return Base64.getEncoder().encodeToString(bytes); }
+    static String bytes(Path root, String path) throws IOException {
         Path file = safe(root, path);
         if (!Files.exists(file)) return null;
         if (!Files.isRegularFile(file) || Files.size(file) > 64L * 1024 * 1024) throw new IOException("Expected a regular project file: " + path);
         return encode(Files.readAllBytes(file));
     }
-    private static Path safe(Path root, String relative) throws IOException {
+    static Path safe(Path root, String relative) throws IOException {
         Path base = root.toAbsolutePath().normalize(), target = base.resolve(relative).normalize();
         if (Path.of(relative).isAbsolute() || !target.startsWith(base)) throw new IOException("Setup path escapes the project: " + relative);
         for (Path part = target; part != null && part.startsWith(base); part = part.getParent()) if (Files.isSymbolicLink(part)) throw new IOException("Setup does not follow symbolic links: " + part);
@@ -359,11 +360,11 @@ public final class MavenProjectBootstrap {
     private static void removeEmpty(Path root) throws IOException {
         if (!Files.isDirectory(root) || Files.isSymbolicLink(root)) return;
         try (Stream<Path> paths = Files.walk(root)) {
-            for (Path directory : paths.filter(Files::isDirectory).sorted(Comparator.reverseOrder()).toList())
+            for (Path directory : paths.filter(path -> Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)).sorted(Comparator.reverseOrder()).toList())
                 try { Files.delete(directory); } catch (DirectoryNotEmptyException retained) { /* Preserve developer files. */ }
         }
     }
-    private static void removeTree(Path root) throws IOException {
+    static void removeTree(Path root) throws IOException {
         try (Stream<Path> paths = Files.walk(root)) { for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path); }
     }
 }

@@ -74,7 +74,7 @@ The optional archive test creates a fresh project for each [distribution profile
 ./gradlew test --tests '*DistributionProfileTest' -PstudioDistributionMaven=V5.1.0 -PstudioDistributionJdk=/path/to/jdk25
 ```
 
-Each report names the pack and profile. The checks inspect the ZIP root, launchers, H2 and migration files, application entry point, nested JARs, service configuration and excluded local files. The service fixture runs the extracted Shell's `help` command against a temporary loopback configuration server and checks for the expected deployment lookup. Also launch an extracted distribution in the intended environment and verify application behaviour before release.
+Each report names the pack and profile. The checks inspect the ZIP root, launchers, H2 and migration files, application entry point, nested JARs, service configuration and excluded local files. Both Shell fixtures run the extracted launcher's `help` command. The service fixture also checks that the Shell requests the expected deployment from a temporary loopback configuration server. Also launch an extracted distribution in the intended environment and verify application behaviour before release.
 
 ## Focused tests and reports
 

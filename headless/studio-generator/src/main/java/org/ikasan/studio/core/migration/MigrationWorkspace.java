@@ -154,12 +154,14 @@ public final class MigrationWorkspace {
     private static Path safe(Path root, String relative, boolean moduleImport) throws IOException {
         boolean nested = StudioProjectLayout.isNested(root);
         String application = nested && relative.startsWith("jar/") ? relative.substring(4) : relative;
-        boolean scaffolding = nested && Set.of("pom.xml", "distribution/pom.xml", "distribution/distribution.xml",
+        boolean common = StudioProjectLayout.common(root);
+        if (common && relative.startsWith("jar/src/")) application = "user/" + relative.substring(4);
+        boolean scaffolding = StudioProjectLayout.managedDistribution(root) && Set.of("pom.xml", "distribution/pom.xml", "distribution/distribution.xml",
                 "bin/ikasan.sh", "bin/simple-env.sh", "bin/ikasan.bat", "bin/simple-env.bat",
                 "bin/config-service-env.sh", "bin/config-service-env.bat", "distribution/shell/application.properties",
                 "distribution/config-service/ikasan-config-service.sh", "distribution/config-service/ikasan-config-service.bat",
                 "distribution/config-service/config/application.properties").contains(relative);
-        boolean applicationFile = (!nested || relative.startsWith("jar/")) && (application.equals("pom.xml")
+        boolean applicationFile = common && relative.equals("jar/pom.xml") || (!nested || relative.startsWith("jar/")) && (application.equals("pom.xml")
                 || application.equals("AGENTS.md") || application.startsWith("generated/") || UserImportMigration.permittedPath(application));
         boolean importedUserFile = moduleImport && (!nested || relative.startsWith("jar/"))
                 && (application.equals("user/pom.xml") || application.startsWith("user/src/")

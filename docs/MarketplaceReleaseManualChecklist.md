@@ -15,7 +15,8 @@
 
 - In a clean IDE profile, install the exact candidate and create a standard Java/Maven project using IntelliJ. Do not install or select an Ikasan archetype. Configure the project through Studio, choose its version and JDK, and allow Maven import to finish.
 - Confirm the Studio editor opens automatically, developer-owned Java source is visible, and the canvas can create a valid scheduled-consumer/logging-producer flow. Generate, run, verify first and later deliveries, and stop normally.
-- Repeat the setup with an ordinary Maven project containing Java, tests and dependencies. Confirm the files are preserved under `jar/user/src/` and that no developer-owned code is silently overwritten.
+- Repeat the setup with an ordinary Maven project containing Java, tests and dependencies. Confirm the files are preserved under `jar/src/` and that no developer-owned code is silently overwritten.
+- On a branch of an existing Maven module, use **Enable Studio on Existing Module…**. Cancel the preview and check the working tree. Retry with one delegated flow, confirm the original CI build and Studio launch each register it once, then transfer that flow and check the diff. Verify the existing tests, shared settings, local overrides and packaging on both Windows and Linux.
 - Export the completed integration with **Export Module…**, then import it into a second empty Studio project. Review the new name, ports, preview, user classes, metadata exclusions, and Maven identity. Verify **Jump to Code**, double-click and property navigation after indexing, without restarting.
 - Retest an older installed meta-pack revision and reviewed update. Confirm restart guidance, revision locks and user-source protection are intact.
 

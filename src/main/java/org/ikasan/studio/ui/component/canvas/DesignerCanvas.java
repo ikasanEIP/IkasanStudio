@@ -3075,9 +3075,7 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
                     if (handler == null) {
                         continue;
                     }
-                    int centreX = (handler.getLeftX() + handler.getRightX()) / 2;
-                    int centreY = handler.getBottomY() + JBUI.scale(28);
-                    drawHintBlock(g, flowHint, centreX, centreY, detailed);
+                    drawHintBlock(g, flowHint, handler.getCentrePoint().x, handler.getBottomY(), detailed);
                 }
             } else {
                 // READY_TO_RUN / OPEN_CONSOLE - a whole-module status once every flow is already complete, so
@@ -3096,13 +3094,9 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
                         lowestHandler = handler;
                     }
                 }
-                int centreX = getWidth() / 2;
-                int centreY = getHeight() / 2;
-                if (lowestHandler != null) {
-                    centreX = (lowestHandler.getLeftX() + lowestHandler.getRightX()) / 2;
-                    centreY = lowestHandler.getBottomY() + JBUI.scale(28);
-                }
-                drawHintBlock(g, moduleHint, centreX, centreY, detailed);
+                int centreX = lowestHandler == null ? getWidth() / 2 : lowestHandler.getCentrePoint().x;
+                int flowBottom = lowestHandler == null ? getHeight() / 2 - JBUI.scale(28) : lowestHandler.getBottomY();
+                drawHintBlock(g, moduleHint, centreX, flowBottom, detailed);
             }
         } finally {
             g.dispose();
@@ -3150,122 +3144,65 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
         };
     }
 
-    // Text is centred on centreX, so a long single line can run off the left edge of whatever's currently
-    // scrolled into view. Wrap onto extra lines instead. Deriving this from the live viewport extent didn't
-    // pan out in practice, so a fixed width is used for now. Shared by drawHintBlock and measureHintBlockHeight
-    // so a hint's measured height always matches what actually gets drawn. Scaled per-call (not cached), same
-    // as every other JBUI.scale(...) call here, so a runtime DPI/scaling change is still picked up live.
-    private static int hintMaxTextWidth() {
-        return JBUI.scale(420);
-    }
+    // Baselines are relative to the bottom of the flow. Painting and spacing the next flow
+    // must use the same line breaks, especially for a short flow near the left edge.
+    record HintLine(String text, FontMetrics metrics, int x, int baseline) { }
 
-    /**
-     * Draws one heading (+ instruction, when detailed) block of getting-started hint text centred on centreX,
-     * with its heading's top edge at centreY - callers may invoke this multiple times per paint (once per
-     * incomplete flow) to show several hints at once, each positioned under the flow it applies to.
-     */
-    private void drawHintBlock(Graphics2D g, GettingStartedHint hint, int centreX, int centreY, boolean detailed) {
-        String heading = headingTextFor(hint);
-        String instruction = instructionTextFor(hint);
-
-        // A flow with a consumer but no producer will not run, so make this hint stand out rather than
-        // blending in with the other, purely informational, getting-started hints.
-        boolean needsProducer = hint == GettingStartedHint.ADD_COMPONENTS;
-        // Label.disabledForeground previously used for the instruction line is designed for disabled controls,
-        // not body text painted straight onto the canvas background - too low-contrast to read in either theme.
-        // The heading's bold weight already gives it enough visual priority over the (regular-weight)
-        // instruction line, so both can safely share the same readable, theme-aware text color.
-        Color textColor = ThemeAwareColors.getTextColor();
-        Color headingColor = needsProducer ? ThemeAwareColors.getWarningColor() : textColor;
-        Color instructionColor = needsProducer ? ThemeAwareColors.getWarningColor() : textColor;
-        Font headingFont = getFont().deriveFont(Font.BOLD, getFont().getSize2D() + 2f);
-        Font instructionFont = getFont();
-
-        g.setColor(headingColor);
-        g.setFont(headingFont);
-        FontMetrics headingMetrics = g.getFontMetrics(headingFont);
-        List<String> headingLines = wrapText(heading, headingMetrics, hintMaxTextWidth());
-        int headingLineHeight = headingMetrics.getHeight();
-        int headingBaseline = centreY - JBUI.scale(5);
-        for (String line : headingLines) {
-            g.drawString(line, centreX - headingMetrics.stringWidth(line) / 2, headingBaseline);
-            headingBaseline += headingLineHeight;
-        }
-
-        if (detailed) {
-            g.setColor(instructionColor);
-            g.setFont(instructionFont);
-            FontMetrics instructionMetrics = g.getFontMetrics(instructionFont);
-            List<String> instructionLines = wrapText(instruction, instructionMetrics, hintMaxTextWidth());
-            int instructionLineHeight = instructionMetrics.getHeight();
-            // headingBaseline has already been advanced past the last heading line drawn above, so this
-            // preserves the original ~22px gap after the (possibly multi-line) heading block.
-            int instructionBaseline = headingBaseline - headingLineHeight + JBUI.scale(22);
-            for (String line : instructionLines) {
-                g.drawString(line, centreX - instructionMetrics.stringWidth(line) / 2, instructionBaseline);
-                instructionBaseline += instructionLineHeight;
-            }
-        }
-    }
-
-    /**
-     * The total vertical space (in px, below a flow's own getBottomY()) that drawHintBlock will actually use to
-     * render this hint at that same position - i.e. how far centreY (== bottomY + 28, see
-     * paintGettingStartedHint) needs to be from the NEXT flow's own top edge to avoid the two overlapping.
-     * Mirrors drawHintBlock's geometry exactly (same fonts/wrapping/gaps) rather than an approximation, so
-     * layout (IkasanModuleViewHandler, which reserves this much space) and painting never drift out of sync.
-     * @param graphics used only for FontMetrics - never drawn to.
-     * @param baseFont the canvas's own (non-bold, non-derived) font - matches what drawHintBlock derives from
-     *                  getFont() when actually painting.
-     */
-    public static int measureHintBlockHeight(Graphics graphics, Font baseFont, GettingStartedHint hint, boolean detailed) {
+    static List<HintLine> layoutHintLines(Graphics graphics, Font baseFont, GettingStartedHint hint,
+                                          boolean detailed, int flowCentreX) {
         if (hint == null || hint == GettingStartedHint.NONE) {
-            return 0;
+            return List.of();
         }
+
         Font headingFont = baseFont.deriveFont(Font.BOLD, baseFont.getSize2D() + 2f);
         FontMetrics headingMetrics = graphics.getFontMetrics(headingFont);
-        List<String> headingLines = wrapText(headingTextFor(hint), headingMetrics, hintMaxTextWidth());
-        int headingLineHeight = headingMetrics.getHeight();
+        int maxWidth = JBUI.scale(420);
+        int margin = JBUI.scale(10);
+        List<String> headings = StudioUIUtils.wrapTextToWidth(headingMetrics, headingTextFor(hint), maxWidth);
+        // Keep the heading under the flow, moving it only as far as its widest line requires.
+        // Wrap the instructions around that same centre so the hint stays close to its drop target.
+        int centreX = flowCentreX;
+        for (String heading : headings) {
+            centreX = Math.max(centreX, margin + headingMetrics.stringWidth(heading) / 2);
+        }
 
-        // Offset of the last drawn line's baseline from bottomY, replicating drawHintBlock's own maths:
-        // headingBaseline starts at (bottomY + 28) - 5, then advances by headingLineHeight per heading line.
-        int offset = JBUI.scale(28) - JBUI.scale(5) + headingLineHeight * Math.max(1, headingLines.size());
-
+        List<HintLine> lines = new ArrayList<>();
+        int baseline = Math.max(JBUI.scale(23), headingMetrics.getAscent() + JBUI.scale(5));
+        for (String heading : headings) {
+            lines.add(new HintLine(heading, headingMetrics, centreX - headingMetrics.stringWidth(heading) / 2, baseline));
+            baseline += headingMetrics.getHeight();
+        }
         if (detailed) {
             FontMetrics instructionMetrics = graphics.getFontMetrics(baseFont);
-            List<String> instructionLines = wrapText(instructionTextFor(hint), instructionMetrics, hintMaxTextWidth());
-            int instructionLineHeight = instructionMetrics.getHeight();
-            // instructionBaseline starts at headingBaseline - headingLineHeight + 22, then advances per line.
-            offset = offset - headingLineHeight + JBUI.scale(22) + instructionLineHeight * Math.max(1, instructionLines.size());
-        }
-        // Breathing room (covers font descent below the last baseline, plus a visible gap) before whatever's
-        // rendered next - without this the next flow's box would start flush against the last line of text.
-        return offset + JBUI.scale(15);
-    }
-
-    /**
-     * Break text into lines, each no wider than maxWidth when rendered with the given metrics, breaking only at
-     * word boundaries. A single word wider than maxWidth is kept whole on its own line rather than split.
-     */
-    private static List<String> wrapText(String text, FontMetrics metrics, int maxWidth) {
-        List<String> lines = new ArrayList<>();
-        if (text == null || text.isEmpty()) {
-            return lines;
-        }
-        StringBuilder currentLine = new StringBuilder();
-        for (String word : text.split(" ")) {
-            String candidate = currentLine.isEmpty() ? word : currentLine + " " + word;
-            if (metrics.stringWidth(candidate) > maxWidth && !currentLine.isEmpty()) {
-                lines.add(currentLine.toString());
-                currentLine = new StringBuilder(word);
-            } else {
-                currentLine = new StringBuilder(candidate);
+            int width = Math.min(maxWidth, 2 * (centreX - margin));
+            int spacing = Math.max(JBUI.scale(22),
+                    headingMetrics.getDescent() + instructionMetrics.getAscent() + JBUI.scale(3));
+            baseline += spacing - headingMetrics.getHeight();
+            for (String line : StudioUIUtils.wrapTextToWidth(instructionMetrics, instructionTextFor(hint), width)) {
+                lines.add(new HintLine(line, instructionMetrics, centreX - instructionMetrics.stringWidth(line) / 2, baseline));
+                baseline += instructionMetrics.getHeight();
             }
         }
-        if (!currentLine.isEmpty()) {
-            lines.add(currentLine.toString());
-        }
         return lines;
+    }
+
+    private void drawHintBlock(Graphics2D g, GettingStartedHint hint, int centreX, int flowBottom, boolean detailed) {
+        g.setColor(hint == GettingStartedHint.ADD_COMPONENTS
+                ? ThemeAwareColors.getWarningColor() : ThemeAwareColors.getTextColor());
+        for (HintLine line : layoutHintLines(g, getFont(), hint, detailed, centreX)) {
+            g.setFont(line.metrics().getFont());
+            g.drawString(line.text(), line.x(), flowBottom + line.baseline());
+        }
+    }
+
+    public static int measureHintBlockHeight(Graphics graphics, Font baseFont, GettingStartedHint hint,
+                                             boolean detailed, int flowCentreX) {
+        List<HintLine> lines = layoutHintLines(graphics, baseFont, hint, detailed, flowCentreX);
+        if (lines.isEmpty()) {
+            return 0;
+        }
+        HintLine last = lines.get(lines.size() - 1);
+        return last.baseline() + last.metrics().getHeight() + JBUI.scale(15);
     }
 
     public static void markModuleLaunched(Project project) {
@@ -3326,6 +3263,7 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
             BufferedImage measuringSurface = ImageUtil.createImage(1, 1, BufferedImage.TYPE_INT_ARGB);
             Graphics measuringGraphics = measuringSurface.getGraphics();
             try {
+                measuringGraphics.setFont(getFont());
                 moduleViewHandler.initialiseDimensions(measuringGraphics, 0, 0, 0, 0);
             } finally {
                 measuringGraphics.dispose();

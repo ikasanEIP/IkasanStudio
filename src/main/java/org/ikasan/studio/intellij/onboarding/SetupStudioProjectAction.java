@@ -33,6 +33,7 @@ import org.ikasan.studio.ui.StudioUIUtils;
 import org.ikasan.studio.ui.UiContext;
 import org.jetbrains.annotations.NotNull;
 import org.ikasan.studio.intellij.project.StudioMavenImport;
+import org.ikasan.studio.intellij.project.StudioProjectFiles;
 
 /** Explicit setup of an existing, simple Maven project; no project is converted automatically. */
 public final class SetupStudioProjectAction extends DumbAwareAction {
@@ -93,10 +94,11 @@ public final class SetupStudioProjectAction extends DumbAwareAction {
         } finally { if (acquired) context.endMigration(); }
     }
 
-    private static void refreshProjectFiles(Project project, Path root, String title) throws Exception {
+    static void refreshProjectFiles(Project project, Path root, String title) throws Exception {
         background(project, title, () -> {
             VirtualFile workspace = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(root);
             if (workspace != null) workspace.refresh(false, true);
+            StudioProjectFiles.loadLayout(project, root);
             return null;
         });
         VirtualFile pom = LocalFileSystem.getInstance().findFileByNioFile(root.resolve("pom.xml"));
@@ -107,7 +109,7 @@ public final class SetupStudioProjectAction extends DumbAwareAction {
         });
     }
 
-    private static void checkSaved(Project project) {
+    static void checkSaved(Project project) {
         String root = project.getBasePath();
         for (Document document : FileDocumentManager.getInstance().getUnsavedDocuments()) {
             VirtualFile file = FileDocumentManager.getInstance().getFile(document);

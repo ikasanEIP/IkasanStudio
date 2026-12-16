@@ -63,14 +63,14 @@ public class PropertyHelpHeavyTest extends HeavyPlatformTestCase {
                 .helpText("The output type of the converter.").build();
         String tooltip = PropertyHelpSupport.tooltip(meta, "Required");
         assertTrue(tooltip.contains("output type"));
-        assertTrue(tooltip.contains("jar/user/src/main/java"));
+        assertTrue(tooltip.contains("jar/src/main/java"));
         assertTrue(tooltip.contains("Choose Class"));
         assertTrue(tooltip.contains("Validation:"));
         JTextPane help = find(PropertyHelpSupport.createHelpPanel(meta), JTextPane.class);
         assertNotNull(help);
-        assertTrue(help.getText().contains("jar/user/src/main/java"));
+        assertTrue(help.getText().contains("jar/src/main/java"));
         assertFalse(PropertyHelpSupport.tooltip(ComponentPropertyMeta.builder().propertyName("name")
-                .helpText("A name").build(), null).contains("jar/user/src/main/java"));
+                .helpText("A name").build(), null).contains("jar/src/main/java"));
     }
 
     public void testExistingPopupActionsArePreserved() {

@@ -1,15 +1,15 @@
 # Testing flows with the Ikasan test framework
 
-Paths in this guide are relative to the application reactor: `jar/` in new projects, or the workspace root in legacy projects. See [Application project layout](ProjectLayout.md) for packaging and ownership.
+Paths in this guide are relative to the workspace root. Older projects with `jar/generated/` use `jar/` as their application reactor. See [Application project layout](ProjectLayout.md) for packaging and ownership.
 
 For Studio-owned tests requiring no completion, see [Generated verification baselines](GeneratedVerification.md).
 These provide automatic structural checks; the business tests below remain developer-owned.
 
 Use **Tools → Ikasan Studio → Testing → Generate Flow Test…**, or right-click a flow and choose
 **Generate Flow Test…**, to create a reusable Ikasan test scaffold. Custom component unit
-tests can still live in `user/src/test/java`. Application-level flow tests live in a separate,
-developer-owned `user-flow-tests` Maven module: `generated` already depends on `user`, so putting
-a test dependency on `generated` inside `user` would create a Maven dependency cycle.
+tests live in `jar/src/test/java` in new projects. The separate, developer-owned
+`user-flow-tests` Maven module tests the application and reads `studio-flow-test-wiring.json`
+from generated resources on its test classpath. Studio excludes that file from the distribution JAR.
 
 To generate several tests at once, right-click the module on the canvas and choose
 **Generate Flow Tests…**. Select flows using their checkboxes, or use **Select All** / **Select None**.
@@ -325,7 +325,7 @@ Studio detects older shared support that lacks the new overloads and requests a 
 3. Read `user-flow-tests/README.md`. Fill in isolated test settings, the output producer name,
    input batches and expected payloads. Consult `LOCAL_TEST_ENVIRONMENT.md` for local services.
    Review application startup beans and connection settings when choosing test endpoints.
-4. Run from IntelliJ or the application reactor: `mvn -pl user-flow-tests -am test`. From a new project’s workspace root, use `mvn -pl jar/user-flow-tests -am test`.
+4. Run from IntelliJ or use `mvn -pl user-flow-tests -am test` at the workspace root. Older projects with `jar/generated/` run this command from `jar/`.
    No review flag blocks execution; failures identify missing setup, unsupported scenario hooks or mismatched expectations.
 
 The version-specific FreeMarker templates use `IkasanFlowTestRule` to start the real flow,

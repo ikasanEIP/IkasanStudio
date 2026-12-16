@@ -28,6 +28,7 @@ import org.ikasan.studio.core.configuration.PropertyPlaceholderReview.Use;
 import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService;
 import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService.ConfigurationSet;
 import org.ikasan.studio.intellij.project.ImportDialogWrapper;
+import org.ikasan.studio.intellij.project.StudioProjectFiles;
 import org.ikasan.studio.ui.StudioBundle;
 import org.jetbrains.annotations.NotNull;
 
@@ -115,10 +116,11 @@ final class LocalOverridesPanel extends JPanel {
             }
             for (Option option : choices) files.addItem(option.file().source());
             if (fresh) {
-                Set<String> names = project.getService(IkasanRunConfigurationService.class).configurationSets().stream()
+                Set<String> names = project.getService(IkasanRunConfigurationService.class).savedConfigurationSets().stream()
                         .map(ConfigurationSet::name).collect(Collectors.toSet());
-                setName = "Local";
-                for (int n = 2; names.contains(setName); n++) setName = "Local " + n;
+                String baseName = StudioProjectFiles.layout(project) == null ? "Local" : "local";
+                setName = baseName;
+                for (int n = 2; names.contains(setName); n++) setName = baseName + " " + n;
                 use.setText(StudioBundle.message("environment.local.create", setName));
                 // A test application.properties can be a completely different test fixture.
                 List<Option> matches = choices.stream().filter(o -> o.usable() && o.supplied() > 0).toList();

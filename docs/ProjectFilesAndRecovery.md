@@ -1,6 +1,6 @@
 # Project files, backups and recovery
 
-Paths in this guide are relative to the application reactor: `jar/` in new projects, or the workspace root in legacy projects. See [Application project layout](ProjectLayout.md) for packaging and ownership.
+Paths for new projects start at the workspace root. Older nested projects use `jar/` as the application reactor and `user/src/` for developer files. See [Application project layout](ProjectLayout.md) for packaging and ownership.
 
 New model saves contain three separate documents in the same atomic file: Ikasan `module` metadata, Ikasan `configuration` records and `studio` generation settings. Existing flat models convert on their next save; rotating model backups retain the prior representation. See [model documents and compatibility](IkasanRuntimeJson.md#studios-persisted-model).
 
@@ -8,7 +8,7 @@ New model saves contain three separate documents in the same atomic file: Ikasan
 | --- | --- |
 | `generated/src/main/model/model.json` | Source-of-truth visual model. Commit it; its location under `generated/` does not make it disposable. |
 | Other Studio-generated Java/configuration in `generated/` | Output from the selected pack. Regeneration can replace it. Make persistent changes through model properties or supported user implementations. |
-| `user/` | Developer-owned implementations and resources. Studio creates stubs; existing implementations are protected unless you explicitly approve regeneration. |
+| `jar/src/` | Developer-owned implementations and resources. Studio creates stubs; existing implementations are protected unless you explicitly approve regeneration. |
 | Root and module Maven POMs | Build configuration. Studio updates relevant generated dependencies/settings; review diffs, especially during migration. |
 | `.ikasan-studio/migrations/` | Local migration recovery snapshots, including file contents. Preserve when recovering a migration. |
 | `.ikasan-studio/module-imports/` | Exact-byte [portable module import](PortableModuleBundles.md) recovery snapshots. Retain until the imported application has been verified; these may contain sensitive source and configuration. |
@@ -27,7 +27,7 @@ flowchart TB
     M --> G["Code generation"]
     P["Selected meta-pack<br/>Templates and metadata"] --> G
     G -->|"Refresh owned output"| O["Generated Java and configuration"]
-    G -->|"Create missing stubs"| U["user/<br/>Developer-owned implementations"]
+    G -->|"Create missing stubs"| U["jar/src/<br/>Developer-owned implementations"]
     D["Developer"] -->|"Implement and test business logic"| U
     O --> B["Maven build"]
     U --> B
@@ -75,7 +75,7 @@ or paste properties to be added. Files use ISO-8859-1 with Unicode escapes; past
 is escaped for Spring Boot. Source import can also supply discovered properties files.
 
 The editor heading identifies where the source text came from and indicates when
-you edit a loaded file. The destination is `user/src/main/resources/studio-local.properties`.
+you edit a loaded file. The destination is `config/<name>.properties` for new projects. Older reactors keep `user/src/main/resources/studio-local.properties`.
 
 - **Compare to Generated Properties…** matches source keys with generated
   `application.properties`. New keys are selected by default. Review duplicates,
@@ -98,7 +98,7 @@ For example, if `orders.producer.debug=${debug.flag}` needs a local value, enter
 intended value for `debug.flag` under **Value to add**. Alternatively, choose **Load Values
 from File…** and tick **Use file** for each matching value you want. **Apply to Preview**
 adds the chosen declarations to the local override copy if you selected a new configuration set,
-or to the staged `studio-local.properties` otherwise. The original expressions are preserved.
+or to the staged shared settings otherwise. The original expressions are preserved.
 Studio checks the added values for further references. The lookup file stays separate and
 unselected values are omitted. Use **Selective Copy** to inspect the result or correct
 circular references and complex expressions in the preview.
@@ -113,24 +113,17 @@ selects them. There is no implicit merge: properties omitted from the selected d
 are removed from that file. A destination or generated application configuration changed since
 comparison blocks import; use **Revert** and compare again.
 
-The imported file is developer-owned, survives regeneration, and is packaged as a normal
-resource of the `user` Maven module. Studio does not add it to `.gitignore`; handle sensitive
-values through placeholders and the project's normal configuration practices. Generated
-`application.properties` imports it with `optional:classpath:studio-local.properties`, alongside
-the separate generated harness settings. This uses distinct resource names so the developer
-file does not hide the generated `application.properties`.
-
-Import adds the optional resource import to an existing generated application configuration,
-preserving other properties and imports in the same stale-checked write transaction. Future
-generation includes it automatically. If the application has not yet been generated, import
-retains the developer file for the later generation step. Nonstandard multiline import entries
-require regeneration before import rather than an unsafe rewrite.
+The developer-owned shared settings survive regeneration. In new projects the generated
+`application.properties` imports `optional:file:./config/<name>.properties`. File-based distributions
+include this shared file, so keep credentials outside it. The configuration-service profile gets
+its deployment settings from the service. Older projects continue to use the optional
+`classpath:studio-local.properties` import.
 
 ### Local overrides from an original checkout
 
 After source review, choose **Copy All** or **Selective Copy → Save preview**. When Studio
-finds a companion file in the selected Maven module it offers **Create and select “Local”
-for Run and Debug**. The suggested name changes to `Local 2`, `Local 3` and so on if needed.
+finds a companion file it offers to create a local configuration set for Run and Debug.
+Studio adds a number if a set with that name is already saved.
 Existing sets are preserved. This works with every meta-pack.
 
 | Selected module properties | Possible local override |
@@ -149,7 +142,7 @@ as local overrides here.
 In the selected set, later declarations win in this order.
 
 1. Generated `application.properties`
-2. The staged module settings in `user/src/main/resources/studio-local.properties`
+2. The staged shared settings in `config/<name>.properties` or the older `studio-local.properties`
 3. A private copy of the selected test file under `config/local/imported-overrides/`
 4. The project's `config/local/local-execution-overrides.properties`, if it exists
 
@@ -163,10 +156,10 @@ set for the next launch and preserves the selected harness combination.
 
 ### Run and Debug configurations
 
-With project defaults, Studio prepares ordinary local IntelliJ Application Run/Debug configurations, preserving the
-selected harness combination. These use classpath configuration without selecting environment
-profiles or external configuration directories. Existing external configuration files and saved
-launch configurations are retained. External files and environment variables retain normal
+New projects suggest a `local` set with the matching `jar/src/test/resources/<name>-override.properties`
+and then `config/local/local-execution-overrides.properties`. A saved `local` set takes priority.
+Choose **Project defaults** to run with generated and shared settings alone. Studio preserves
+saved configurations and the selected harness combination. External files and environment variables retain normal
 Spring Boot precedence. Settings take effect on the next launch and do not reset
 persisted Ikasan configuration.
 
@@ -185,7 +178,7 @@ in the canvas Module toolbar. Use the configuration set dropdown there to switch
 or return to Project defaults, then click Run or Debug.
 
 - **Base** files supply shared values. Studio's generated configuration and imported
-  `studio-local.properties` take precedence over them.
+  shared application settings take precedence over them.
 - **Override** files supply intentional changes to Studio properties, such as local
   paths or an environment-specific database URL.
 
@@ -222,7 +215,7 @@ and context path when overriding those values externally.
 
 Change the flow name in Properties and choose **Update Code**. If its Java package changes, **Rename and refactor** shows the old/new package and affected files. Studio uses IntelliJ package refactoring to retain implementations, helper classes and subpackages, update Java references, and update its default Spring bean names and matching `@Resource`/`@Qualifier` references. Custom bean names are preserved. The model is saved before generated code and navigation are refreshed. Class names are retained; renaming a flow does not require renaming each implementation class.
 
-Wait for Maven import, indexing and any active generation to finish. An existing destination package blocks the rename rather than merging or deleting files. Packages shared outside the project's `user/` and `generated/` source trees, or containing explicitly supplied external implementations, require manual refactoring. Review references in external configuration or arbitrary string literals yourself; these are not globally replaced.
+Wait for Maven import, indexing and any active generation to finish. An existing destination package blocks the rename rather than merging or deleting files. Packages shared outside the project's `jar/src/` and `generated/` source trees, or containing explicitly supplied external implementations, require manual refactoring. Review references in external configuration or arbitrary string literals yourself; these are not globally replaced.
 
 Cancel leaves the name and files unchanged. A refactoring failure attempts to restore the affected sources and references. If generation fails after a successful rename, the new model name and moved implementations are retained: fix the reported problem and run **Update Code** again. Do not delete the moved implementations or regenerate them as empty stubs. Commit the model and source changes together.
 

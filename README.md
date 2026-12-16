@@ -109,7 +109,9 @@ Reopen Studio with the squid icon on the far-right stripe, **Tools → Ikasan St
 
 ### Your model and code
 
-New projects configured directly in Studio (and new optional-archetype projects) use `jar/`, `bin/` and `distribution/`. Paths below are relative to the application reactor (`jar/` for new projects; the workspace root for legacy projects). See [Application project layout](docs/ProjectLayout.md).
+New projects keep Studio output in `generated/` alongside the Maven application in `jar/`. Both trees compile into one application JAR. [Project layout](docs/ProjectLayout.md) explains shared configuration and the default `local` overrides.
+
+Already have a module under `jar/`? Use **Tools → Ikasan Studio → Enable Studio on Existing Module…** to [review the existing checkout](docs/ExistingModuleAdoption.md) and choose which flows Studio generates. For a separate destination use [Import Module](docs/SourceAssistedModuleImport.md).
 
 For deployment, choose **Tools → Ikasan Studio → Distribution Profile…** and review the Maven and assembly changes. [Distribution profiles](docs/ProjectLayout.md#distribution-profiles) cover the standard Studio launchers and Ikasan Shell with files or a configuration service.
 
@@ -117,7 +119,8 @@ For deployment, choose **Tools → Ikasan Studio → Distribution Profile…** a
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `generated/src/main/model/model.json`                 | The source-of-truth visual model; commit it to version control                                          |
 | Other generated Java/configuration under `generated/` | Studio-owned output that regeneration can replace                                                       |
-| `user/`                                               | Developer-owned implementations and resources; generated stubs need application-specific implementation |
+| `jar/src/`                                            | Developer-owned Java, resources and tests |
+| `config/<name>.properties`                            | Shared application settings |
 | `generated/src/test/`                                 | Studio-owned verification tests and baseline metadata, regenerated on demand                            |
 | `user-flow-tests/`                                    | Developer-owned business flow tests, test resources and support                                         |
 | `generated/IKASAN_STUDIO.md`                          | Generated model-editing and code-ownership guidance                                                     |

@@ -27,6 +27,7 @@ import java.util.function.Consumer;
 import javax.swing.JButton;
 import javax.swing.JPanel;
 import org.ikasan.studio.core.generator.ProjectArtifactRenderer;
+import org.ikasan.studio.core.project.StudioProjectLayout;
 import org.ikasan.studio.core.importer.SourceModuleImport;
 import org.ikasan.studio.intellij.importer.SourceImportFollowUp.Checkpoint;
 import org.ikasan.studio.intellij.importer.SourceImportFollowUp.MavenSync;
@@ -115,12 +116,12 @@ final class SourceImportReviewPanel extends JPanel {
 
     private void openTransferReport() {
         CompletableFuture.supplyAsync(() -> StudioNavigator.openFileByNioPath(project,
-                checkpoint.destination().resolve("user/import-reviews").resolve(checkpoint.report())), worker)
+                checkpoint.destination().resolve(StudioProjectLayout.developerRoot(checkpoint.destination()) + "import-reviews").resolve(checkpoint.report())), worker)
                 .whenComplete((opened, failure) -> {
                     if (Boolean.TRUE.equals(opened)) return;
                     ApplicationManager.getApplication().invokeLater(() -> {
                         if (!disposed && !project.isDisposed()) StudioUIUtils.displayIdeaWarnMessage(project,
-                                StudioBundle.message("sourceImport.session.reportUnavailable", checkpoint.report()));
+                                StudioBundle.message("sourceImport.session.reportUnavailable", reportPath()));
                     }, ModalityState.nonModal());
                 });
     }
@@ -187,8 +188,12 @@ final class SourceImportReviewPanel extends JPanel {
                 : review.mavenFailed() ? "sourceImport.session.finishIssues" : "sourceImport.session.finish"), true);
     }
 
+    private String reportPath() {
+        return (StudioProjectFiles.layout(project) == null ? "user/" : "jar/") + "import-reviews/" + checkpoint.report();
+    }
+
     private String summary() {
-        return StudioBundle.message("sourceImport.session.saved", checkpoint.checkout().toString(), checkpoint.report());
+        return StudioBundle.message("sourceImport.session.saved", checkpoint.checkout().toString(), reportPath());
     }
 
     private void progress(Phase next, String key) {

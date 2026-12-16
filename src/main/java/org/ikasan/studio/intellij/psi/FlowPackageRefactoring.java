@@ -96,7 +96,7 @@ public final class FlowPackageRefactoring {
             for (PsiDirectory directory : source.getDirectories(GlobalSearchScope.projectScope(project))) {
                 VirtualFile file = directory.getVirtualFile();
                 String relative = VfsUtilCore.getRelativePath(file, base);
-                if (relative == null || !(relative.startsWith("user/src/") || relative.startsWith("generated/src/"))) {
+                if (relative == null || !(relative.startsWith("user/src/") || relative.startsWith("jar/src/") || relative.startsWith("generated/src/"))) {
                     throw new IllegalStateException(StudioBundle.message("message.FlowRenameOutsideSources", file.getPath()));
                 }
                 directories.add(directory);
@@ -113,7 +113,7 @@ public final class FlowPackageRefactoring {
             }
         }
         // Also catch an unindexed destination or source (Maven import has not registered its source root).
-        for (String root : List.of("user/src/main/java/", "user/src/test/java/", "generated/src/main/java/")) {
+        for (String root : List.of("user/src/main/java/", "user/src/test/java/", "jar/src/main/java/", "jar/src/test/java/", "generated/src/main/java/")) {
             if (base.findFileByRelativePath(root + newPackage.replace('.', '/')) != null) {
                 throw new IllegalStateException(StudioBundle.message("message.FlowRenameConflict", newPackage));
             }

@@ -32,8 +32,10 @@ project under the active revision.
 ## What travels
 
 - The authoritative model snapshot, including its external meta-pack ID and revision lock.
-- All files under `user/src/` and, if present, `user-flow-tests/src/`. Java, resources, binary
-  fixtures and tests retain their bytes; user packages are not silently refactored.
+- Developer Java, resources and tests from `jar/src/` (`user/src/` in older layouts) and any `user-flow-tests/src/`.
+  The archive retains the `user/src/` paths for compatibility. The destination layout determines their placement.
+  The shared `config/` directory and the matching `<name>-override.properties` test file in a new project stay behind.
+  Review the destination configuration separately. Transfer any original flow builders to Studio before exporting an adopted module.
 - Maven dependency, dependency-management and property declarations from the application,
   workspace and user modules; optional flow-test module dependencies are reconnected to
   Project B's application artifacts.

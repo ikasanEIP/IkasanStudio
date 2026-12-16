@@ -10,6 +10,7 @@ import org.ikasan.studio.core.metapack.model.MetaPackManifest;
 import org.apache.maven.model.Model;
 import org.apache.maven.model.Parent;
 import org.apache.maven.model.io.xpp3.MavenXpp3Reader;
+import org.ikasan.studio.core.configuration.EnvironmentProperties;
 import org.ikasan.studio.core.generator.ModelTemplate;
 import org.ikasan.studio.core.generator.ProjectArtifactRenderer;
 import org.ikasan.studio.core.io.ComponentIO;
@@ -114,14 +115,20 @@ public final class PortableModuleBundle {
             manifest.set("metaPackRevision", documents.path("studio").get("metaPackRevision"));
         entries.put(MANIFEST, StudioJson.newObjectMapper().writerWithDefaultPrettyPrinter().writeValueAsBytes(manifest));
         entries.put(MODEL, modelJson.getBytes(StandardCharsets.UTF_8));
-        entries.put(APPLICATION_POM, read(app, "pom.xml"));
-        entries.put(GENERATED_POM, read(app, "generated/pom.xml"));
-        if (!app.equals(workspace)) entries.put(OUTER_POM, read(workspace, "pom.xml"));
+        // Keep the v1 archive names so flat, nested and single-JAR projects can exchange sources.
+        ApplicationLayout layout = StudioProjectLayout.common(app) ? ApplicationLayout.read(app) : null;
+        FlowOwnership ownership = FlowOwnership.read(app);
+        if (ownership != null && !ownership.original().isEmpty())
+            throw new IOException("Transfer the remaining original flows to Studio before exporting this module.");
+        entries.put(APPLICATION_POM, read(app, StudioProjectLayout.applicationPom(app)));
+        entries.put(GENERATED_POM, read(app, StudioProjectLayout.executablePom(app)));
+        if (layout != null || !app.equals(workspace)) entries.put(OUTER_POM, read(workspace, "pom.xml"));
         for (String directory : List.of("user", "user-flow-tests")) {
-            Path root = safe(app, directory);
+            String physical = layout != null && directory.equals("user") ? "jar" : directory;
+            Path root = safe(app, physical);
             if (!Files.exists(root)) continue;
-            entries.put(directory + "/pom.xml", read(app, directory + "/pom.xml"));
-            Path sources = safe(app, directory + "/src");
+            entries.put(directory + "/pom.xml", read(app, physical + "/pom.xml"));
+            Path sources = safe(app, physical + "/src");
             if (!Files.exists(sources)) continue;
             try (Stream<Path> paths = Files.walk(sources)) {
                 for (Path path : paths.sorted().toList()) {
@@ -130,8 +137,10 @@ public final class PortableModuleBundle {
                     safe(app, relative);
                     if (Files.isDirectory(path)) continue;
                     if (!Files.isRegularFile(path)) throw new IOException("Not a regular source file: " + relative);
-                    if (starterArchetypeMetadata(relative)) continue;
-                    entries.put(relative, read(app, relative));
+                    if (layout != null && relative.equals(layout.testOverrides())) continue;
+                    String logical = directory + relative.substring(physical.length());
+                    if (starterArchetypeMetadata(logical)) continue;
+                    entries.put(logical, read(app, relative));
                     limits(entries);
                 }
             }
@@ -244,15 +253,16 @@ public final class PortableModuleBundle {
         module.setPort(identity.http());
         module.setH2DbPortNumber(identity.h2());
         module.setH2WebPortNumber(identity.h2Web());
-        byte[] originalAppPom = read(app, "pom.xml");
-        byte[] originalUserPom = read(app, "user/pom.xml");
+        boolean common = StudioProjectLayout.common(app);
+        byte[] originalAppPom = read(app, StudioProjectLayout.applicationPom(app));
+        byte[] originalUserPom = common ? originalAppPom : read(app, "user/pom.xml");
         Model destination = parse(text(originalAppPom));
         Model source = parse(text(bundle.files.get(APPLICATION_POM)));
         Model sourceUser = parse(text(bundle.files.get("user/pom.xml")));
         Model sourceGenerated = parse(text(bundle.files.get(GENERATED_POM)));
-        byte[] originalGeneratedPom = read(app, "generated/pom.xml");
-        Model destGenerated = parse(text(originalGeneratedPom));
-        Model destUser = parse(text(originalUserPom));
+        byte[] originalGeneratedPom = common ? originalAppPom : read(app, "generated/pom.xml");
+        Model destGenerated = common ? destination : parse(text(originalGeneratedPom));
+        Model destUser = common ? destination : parse(text(originalUserPom));
         // Preserve destination reactor coordinates; transport dependency/property declarations, not
         // the source's parent linkage or workspace/module identities.
         if (bundle.files.containsKey(OUTER_POM)) inherit(source, parse(text(bundle.files.get(OUTER_POM))));
@@ -267,14 +277,19 @@ public final class PortableModuleBundle {
         sourceGenerated.getDependencies().removeIf(dep -> sameCoordinate(dep, sourceUser));
         copyDeclarations(destGenerated, sourceGenerated);
         Map<String, byte[]> files = new LinkedHashMap<>();
-        files.put("user/pom.xml", xml(destUser));
-        files.put("generated/pom.xml", xml(destGenerated));
+        List<Change> changes = new ArrayList<>();
+        if (!common) {
+            files.put("user/pom.xml", xml(destUser));
+            files.put("generated/pom.xml", xml(destGenerated));
+        }
         if (bundle.files.containsKey("user-flow-tests/pom.xml")) {
             Model tests = parse(text(bundle.files.get("user-flow-tests/pom.xml")));
+            byte[] rootPom = common ? read(workspace, "pom.xml") : originalAppPom;
+            Model reactor = common ? parse(text(rootPom)) : destination;
             Parent parent = new Parent();
-            parent.setGroupId(IkasanPomModel.groupId(destination));
-            parent.setArtifactId(destination.getArtifactId());
-            parent.setVersion(IkasanPomModel.version(destination));
+            parent.setGroupId(IkasanPomModel.groupId(reactor));
+            parent.setArtifactId(reactor.getArtifactId());
+            parent.setVersion(IkasanPomModel.version(reactor));
             tests.setParent(parent);
             tests.setGroupId(null);
             tests.setVersion(null);
@@ -296,17 +311,25 @@ public final class PortableModuleBundle {
             surefire.addDependency(junit4);
             build.addPlugin(surefire);
             tests.setBuild(build);
+            if (common) ApplicationLayout.configureFlowTests(tests);
             rebaseDependencyCoordinates(tests, source, destination);
             rebaseDependencyCoordinates(tests, sourceUser, destUser);
             rebaseDependencyCoordinates(tests, sourceGenerated, destGenerated);
             files.put("user-flow-tests/pom.xml", xml(tests));
-            if (!destination.getModules().contains("user-flow-tests")) destination.addModule("user-flow-tests");
+            if (!reactor.getModules().contains("user-flow-tests")) reactor.addModule("user-flow-tests");
+            if (common) {
+                Change rootChange = MigrationWorkspace.prepareModuleImportChange(workspace, "pom.xml", xml(reactor));
+                if (!Objects.equals(rootChange.before(), Base64.getEncoder().encodeToString(rootPom)))
+                    throw new IOException("Root POM changed during preview.");
+                changes.add(rootChange);
+            }
         }
         for (String path : bundle.userFiles()) {
             if (!path.contains("/src/")) continue;
             byte[] content = bundle.files.get(path);
-            Path target = safe(app, path);
-            if (Files.exists(target) && !Arrays.equals(read(app, path), content))
+            String physical = StudioProjectLayout.resolveApplicationFile(path, common);
+            Path target = safe(app, physical);
+            if (Files.exists(target) && !Arrays.equals(read(app, physical), content))
                 throw new IOException("Import will not overwrite existing user file: " + path
                         + ". Compare it with the bundle and resolve the conflict, or choose a clean destination, then retry. No files were imported.");
             files.put(path, content);
@@ -316,10 +339,14 @@ public final class PortableModuleBundle {
         if (Files.exists(safe(app, "user-flow-tests/pom.xml")))
             throw new IOException("Destination already has a flow-test module; use a blank project.");
         Map<String, String> rendered = ProjectArtifactRenderer.render(module, text(xml(destination)));
+        if (common) {
+            ApplicationLayout layout = ApplicationLayout.read(app);
+            rendered.computeIfPresent(EnvironmentProperties.APPLICATION_CONFIGURATION, (key, text) -> layout.properties(text));
+            rendered.computeIfPresent("generated/IKASAN_STUDIO.md", (key, text) -> StudioProjectLayout.guidance(text));
+        }
         rendered.forEach((path, value) -> files.put(path, value.getBytes(StandardCharsets.UTF_8)));
         if (!app.equals(workspace)) files.put("generated/IKASAN_STUDIO.md",
                 org.ikasan.studio.core.generator.AiProjectContractGenerator.studioGuide(module.getMetaVersion(), true).getBytes(StandardCharsets.UTF_8));
-        List<Change> changes = new ArrayList<>();
         for (Map.Entry<String, byte[]> file : files.entrySet()) {
             String path = StudioProjectLayout.applicationPath(workspace, file.getKey());
             Change change = MigrationWorkspace.prepareModuleImportChange(workspace, path, file.getValue());

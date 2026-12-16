@@ -201,7 +201,7 @@ public final class ModelImporter {
      * never block the import itself (the generated POM still carries the correct compiler settings) - the developer
      * gets a warning explaining what to install instead.
      */
-    private static void applyMatchingJdk(Project project, int requiredJava) {
+    public static void applyMatchingJdk(Project project, int requiredJava) {
         if (requiredJava <= 0) {
             return;
         }

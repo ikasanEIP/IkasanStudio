@@ -10,6 +10,7 @@ import javax.xml.xpath.XPath;
 import javax.xml.xpath.XPathFactory;
 import org.ikasan.studio.core.generator.*;
 import org.ikasan.studio.core.persistence.json.StudioJson;
+import org.ikasan.studio.core.project.StudioProjectLayout;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.Document;
@@ -31,7 +32,7 @@ class AiProjectContractGeneratorTest {
         Path discoveryFile = Path.of("ikasan-studio-ancillary", "ikasan-studio-project-archetype",
                 "src/main/resources/archetype-resources/AGENTS.md");
 
-        assertThat(Files.readString(discoveryFile)).isEqualTo(AiProjectContractGenerator.agentsGuide(true));
+        assertThat(Files.readString(discoveryFile)).isEqualTo(StudioProjectLayout.guidance(AiProjectContractGenerator.agentsGuide(false)));
     }
 
     @Test
@@ -90,12 +91,12 @@ class AiProjectContractGeneratorTest {
     @Test
     void projectSkillsMatchTheArchetypeAndKeepDiscoveryInsideTheProject() throws Exception {
         Path resources = Path.of("ikasan-studio-ancillary/ikasan-studio-project-archetype/src/main/resources");
-        Map<String,String> files = StudioAiSkillTemplates.files(true);
+        Map<String,String> files = StudioAiSkillTemplates.files(false);
         assertThat(files).containsOnlyKeys(StudioAiSkillTemplates.WORKFLOW_PATH);
         assertThat(StudioAiSkillTemplates.files()).containsOnlyKeys(StudioAiSkillTemplates.WORKFLOW_PATH);
         for (Entry<String,String> entry : files.entrySet()) {
             assertThat(Files.readString(resources.resolve("archetype-resources").resolve(entry.getKey())))
-                    .isEqualTo(entry.getValue());
+                    .isEqualTo(StudioProjectLayout.guidance(entry.getValue()));
             assertThat(Path.of(entry.getKey()).isAbsolute()).isFalse();
             assertThat(Path.of(entry.getKey()).normalize().startsWith("..")).isFalse();
         }

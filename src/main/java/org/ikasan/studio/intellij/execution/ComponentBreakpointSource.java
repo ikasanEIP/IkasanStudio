@@ -26,6 +26,7 @@ final class ComponentBreakpointSource {
                     : GeneratorUtils.getUserImplementedClassesPackageName(module, element.getContainingFlow()) + "." + name;
             String relative = qualified.replace('.', '/') + ".java";
             return source.equals(basePath + "/user/src/main/java/" + relative)
+                    || source.equals(basePath + "/jar/src/main/java/" + relative)
                     || source.equals(basePath + "/generated/src/main/java/" + relative);
         }
         String implementation = element.getComponentMeta().getImplementingClass();

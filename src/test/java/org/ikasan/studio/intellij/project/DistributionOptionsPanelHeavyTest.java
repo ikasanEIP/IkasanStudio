@@ -25,7 +25,9 @@ public class DistributionOptionsPanelHeavyTest extends HeavyPlatformTestCase {
     public void testOnlyActiveOptionsAreValidatedAndSupportedByTheSelectedPack() throws Exception {
         DistributionOptionsPanel panel = new DistributionOptionsPanel();
         MetaPackManifest pack = ComponentLibrary.getMetaPackManifest("V4.1.6");
-        DistributionSettings standalone = DistributionSettings.defaults(pack, "sample");
+        panel.configure(pack, DistributionSettings.defaults(pack, "sample"));
+        assertEquals(new DistributionSettings(DistributionProfile.IKASAN_SHELL, "sample", true, true), panel.settings());
+        DistributionSettings standalone = new DistributionSettings(DistributionProfile.STUDIO_STANDALONE, "sample", false, false);
         panel.configure(pack, standalone);
         JComboBox<?> profiles = (JComboBox<?>) Arrays.stream(panel.getComponents())
                 .filter(JComboBox.class::isInstance).findFirst().orElseThrow();

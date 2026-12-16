@@ -68,6 +68,8 @@ import org.ikasan.studio.core.importer.SourceModuleImport.SpringRegistration;
 import org.ikasan.studio.core.importer.SourceModuleImport.SupportStatus;
 import org.ikasan.studio.core.importer.SourceModuleImport;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
+import org.ikasan.studio.core.project.ApplicationLayout;
+import org.ikasan.studio.core.project.StudioProjectLayout;
 import org.ikasan.studio.intellij.project.GeneratedProjectSynchronizer;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
 import org.ikasan.studio.intellij.psi.StudioPsiUtils;
@@ -495,6 +497,47 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
         }
     }
 
+    public void testExistingCheckoutResumesAtMavenAndSavesTheReviewBesideTheApplication() throws Exception {
+        Path root = Path.of(getProject().getBasePath());
+        String pom = "<project><modelVersion>4.0.0</modelVersion><groupId>demo</groupId><artifactId>orders</artifactId><version>1</version></project>";
+        write(root, "pom.xml", pom.replace("orders", "parent"));
+        write(root, "jar/pom.xml", pom);
+        write(root, StudioProjectLayout.COMMON, new ApplicationLayout("orders", true).marker());
+        write(root, StudioProjectLayout.ADOPTION, "{\"applicationPackage\":\"studio\",\"original\":{}}");
+        write(root, "jar/src/main/java/demo/Helper.java", "package demo; public class Helper {}");
+        write(root, "generated/src/main/model/model.json", "{\"name\":\"orders\",\"version\":\"V4.1.6\"}");
+        write(root, "generated/src/main/java/studio/Application.java", "package studio; class Application {}");
+        String transfer = "jar/import-reviews/" + UUID.randomUUID() + ".md";
+        write(root, transfer, "Original transfer");
+        StudioProjectFiles.loadLayout(getProject(), root);
+        Analysis analysis = SourceModuleImport.analyse(root.resolve("jar"), root, () -> { });
+        SourceImportFollowUp.Checkpoint checkpoint = SourceImportFollowUp.Checkpoint.committed(
+                analysis, root.resolve(transfer), true, false);
+        checkpoint.remember(getProject());
+        PendingMaven sync = new PendingMaven();
+        ImportSourceModuleDialog dialog = new ImportSourceModuleDialog(getProject(), false, sync);
+        try {
+            ((JButton) field(dialog, "resume")).doClick();
+            SourceImportReviewPanel page = (SourceImportReviewPanel) field(dialog, "followUp");
+            PlatformTestUtil.waitWithEventsDispatching("Missing sync for adopted module", () -> sync.attempts == 1, 15);
+            sync.success.run();
+            PlatformTestUtil.waitWithEventsDispatching("Missing review after Maven reload", () -> page.review() != null, 20);
+            assertEquals(analysis.originalPom(), page.review().saved().originalPom());
+            dialog.doOKAction();
+            assertTrue(dialog.isDisposed());
+            assertNull(SourceImportFollowUp.Checkpoint.pending(getProject()));
+            assertEquals(pom, Files.readString(root.resolve("jar/pom.xml")));
+            assertEquals("Original transfer", Files.readString(root.resolve(transfer)));
+            try (Stream<Path> reports = Files.list(root.resolve("jar/import-reviews"))) {
+                assertEquals(2L, reports.count());
+            }
+            assertFalse(Files.exists(root.resolve("user")));
+        } finally {
+            checkpoint.forget(getProject());
+            if (!dialog.isDisposed()) dialog.close(DialogWrapper.CANCEL_EXIT_CODE);
+        }
+    }
+
     public void testPlainSourceTransferFinishesWithoutSchedulingAnUnnecessaryMavenSync() throws Exception {
         Path destination = createTempDirectory().toPath();
         Path checkout = createTempDirectory().toPath();
@@ -826,6 +869,7 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
                     Module.class);
             generate.setAccessible(true); generate.invoke(synchronizer, project, null);
             files.verify(() -> StudioProjectFiles.getApplicationBasePath(project), Mockito.times(2));
+            files.verify(() -> StudioProjectFiles.layout(project), Mockito.times(2));
             files.verifyNoMoreInteractions();
             assertEquals("custom debug", Files.readString(root.resolve(debug)));
             assertEquals("custom copy", Files.readString(root.resolve(copy)));

@@ -51,55 +51,20 @@ under the License.
         <include>*.txt</include>
       </includes>
     </fileSet>
+    <fileSet filtered="true" encoding="UTF-8">
+      <directory>.ikasan-studio</directory>
+      <includes><include>layout.properties</include></includes>
+    </fileSet>
+    <fileSet filtered="true" encoding="UTF-8"><directory>generated</directory></fileSet>
+    <fileSet filtered="true" encoding="UTF-8"><directory>config</directory></fileSet>
   </fileSets>
   <modules>
     <module id="${rootArtifactId}-jar" dir="jar" name="${rootArtifactId}-jar">
       <fileSets>
-        <fileSet encoding="UTF-8"><directory/><includes><include>.ikasan-studio-application</include></includes></fileSet>
+        <fileSet filtered="true" packaged="true" encoding="UTF-8"><directory>src/main/java</directory></fileSet>
+        <fileSet filtered="true" packaged="true" encoding="UTF-8"><directory>src/test/java</directory></fileSet>
+        <fileSet filtered="true" encoding="UTF-8"><directory>src/test/resources</directory></fileSet>
       </fileSets>
-      <modules>
-    <module id="${rootArtifactId}-user" dir="user" name="${rootArtifactId}-user">
-      <fileSets>
-        <fileSet filtered="true" packaged="true" encoding="UTF-8">
-          <directory>src/main/java</directory>
-        </fileSet>
-        <fileSet encoding="UTF-8">
-          <directory>src/main/resources</directory>
-        </fileSet>
-        <fileSet filtered="true" packaged="true" encoding="UTF-8">
-          <directory>src/test/java</directory>
-        </fileSet>
-        <fileSet encoding="UTF-8">
-          <directory>src/test/resources</directory>
-        </fileSet>
-      </fileSets>
-    </module>
-    <module id="${rootArtifactId}-generated" dir="generated" name="${rootArtifactId}-generated">
-      <fileSets>
-        <fileSet filtered="true" encoding="UTF-8">
-          <directory/>
-          <includes>
-            <include>*.md</include>
-          </includes>
-        </fileSet>
-        <fileSet filtered="true" packaged="true" encoding="UTF-8">
-          <directory>src/main/java</directory>
-        </fileSet>
-        <fileSet filtered="true" encoding="UTF-8">
-          <directory>src/main/model</directory>
-        </fileSet>
-        <fileSet filtered="true" encoding="UTF-8">
-          <directory>src/main/resources</directory>
-        </fileSet>
-        <fileSet filtered="true" packaged="true" encoding="UTF-8">
-          <directory>src/test/java</directory>
-        </fileSet>
-        <fileSet filtered="true" encoding="UTF-8">
-          <directory>src/test/resources</directory>
-        </fileSet>
-      </fileSets>
-    </module>
-      </modules>
     </module>
     <module id="${rootArtifactId}-distribution" dir="distribution" name="${rootArtifactId}-distribution" />
   </modules>

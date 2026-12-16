@@ -35,11 +35,15 @@ settings page and canvas context menus are unchanged.
 
 ## 2. Configure the module
 
-Select the Ikasan version, application Java package, HTTP port and matching installed JDK: Java 11 for V3.3.9, Java 17 for V4.1.6 or Java 25 for V5.1.0. Click **Set up project** to apply setup directly. Studio creates the Maven reactor, boot application, model and deployment files, then reloads Maven and opens the designer. On the empty canvas, choose **Create a new flow** or **Import a module…** to open the full import wizard. Dragging a Flow from the palette also works. Normal dependency downloads still require access to your Maven repositories. To start from another Studio project, see [portable module bundles](PortableModuleBundles.md).
+Select the Ikasan version, application Java package, HTTP port and matching installed JDK. Use Java 11 for V3.3.9, Java 17 for V4.1.6 or Java 25 for V5.1.0.
 
-On the first Studio opening, the Project tree reveals `jar/user/src/main/java` (or `user/src/main/java` in older layouts) without taking focus from the designer. Create your own beans and Java classes there, not under `generated`. Class-type property help also explains this location and how to use **Choose Class**. Later openings preserve your Project tree layout.
+The bundled Ikasan 4 and 5 packs default to **Ikasan Shell**. Select **Ikasan Shell with Configuration Service** if your deployment loads settings from a server. You can [change the distribution profile](ProjectLayout.md#distribution-profiles) later without changing local Run or Debug settings.
 
-Setup supports a simple, single-module Maven JAR project. Studio backs up and removes the unchanged IntelliJ starter `Main.java` when present. Other source files, resources and tests move unchanged into `jar/user/src/`. Dependencies move into `jar/user/pom.xml`. Existing instruction files are preserved. Custom profiles, active build plugins, conflicting directories and existing runtime application configuration require separate review rather than automatic conversion. Use a fresh project and the [runtime import workflow](SourceAssistedModuleImport.md) for an existing integration application.
+Click **Set up project** to apply setup directly. Studio creates the Maven reactor, boot application, model and deployment files, then reloads Maven and opens the designer. On the empty canvas, choose **Create a new flow** or **Import a module…** to open the full import wizard. Dragging a Flow from the palette also works. Normal dependency downloads still require access to your Maven repositories. To start from another Studio project, see [portable module bundles](PortableModuleBundles.md).
+
+On the first Studio opening, the Project tree reveals `jar/src/main/java` (or `user/src/main/java` in older layouts) without taking focus from the designer. Create your own beans and Java classes there, not under `generated`. Class-type property help also explains this location and how to use **Choose Class**. Later openings preserve your Project tree layout.
+
+Setup supports a simple, single-module Maven JAR project. Studio backs up and removes the unchanged IntelliJ starter `Main.java` when present. Other source files, resources and tests move unchanged into `jar/src/`. Dependencies move into `jar/pom.xml`. Existing instruction files are preserved. Custom profiles, active build plugins, conflicting directories and existing runtime application configuration require separate review rather than automatic conversion. For an existing integration application, [enable Studio in the original Maven checkout](ExistingModuleAdoption.md) or use a fresh destination with [Import Module](SourceAssistedModuleImport.md).
 
 Setup saves original changed files and its plan in `.ikasan-studio/setup/<id>/`. It rejects changes made during setup preparation and rolls back its writes if setup fails. Keep that backup until you have checked the resulting project.
 
@@ -73,7 +77,7 @@ In all three bundled packs, **Debug Flow Event** shows the event identifiers, ti
 
 Enable **Keep canvas selected at component breakpoints** from the module context menu or Studio settings to return to the previously selected designer when a breakpoint uniquely matches a component. Threads & Variables remain available. A source tab may appear briefly while the debugger resolves the position; deliberate source navigation and unmatched breakpoints retain normal IDE behaviour.
 
-You now have a saved visual model and generated application. Keep `jar/generated/src/main/model/model.json` in version control (`generated/src/main/model/model.json` in legacy projects). See [Application project layout](ProjectLayout.md) for the familiar `jar/`, `bin/` and `distribution/` structure. Read [Project files and recovery](ProjectFilesAndRecovery.md) before editing generated Java, and [Harnesses](Harnesses.md) when adding external endpoints.
+You now have a saved visual model and generated application. Keep `generated/src/main/model/model.json` in version control (`jar/generated/src/main/model/model.json` in older nested projects). See [Application project layout](ProjectLayout.md) for the familiar `jar/`, `bin/` and `distribution/` structure. Read [Project files and recovery](ProjectFilesAndRecovery.md) before editing generated Java, and [Harnesses](Harnesses.md) when adding external endpoints.
 
 ## More room for the canvas
 

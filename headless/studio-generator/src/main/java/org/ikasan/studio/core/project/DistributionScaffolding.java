@@ -30,7 +30,7 @@ public final class DistributionScaffolding {
     }
 
     public static DistributionSettings current(Path workspace, MetaPackManifest pack) throws Exception {
-        if (!StudioProjectLayout.isNested(workspace))
+        if (!StudioProjectLayout.managedDistribution(workspace))
             throw new IllegalArgumentException("Distribution profiles require a Studio project with jar/ and distribution/.");
         Model root = read(workspace.resolve("pom.xml")).model();
         return DistributionSettings.read(root.getProperties(), root.getArtifactId(), pack,
@@ -39,8 +39,8 @@ public final class DistributionScaffolding {
 
     /** An explicit selection is used only during initial setup or a reviewed profile change. */
     public static List<FileChange> prepare(Path workspace, MetaPackManifest pack, DistributionSettings selection) throws Exception {
-        if (!StudioProjectLayout.isNested(workspace)) return List.of();
-        for (String directory : List.of("jar", "jar/generated", "distribution", "bin"))
+        if (!StudioProjectLayout.managedDistribution(workspace)) return List.of();
+        for (String directory : List.of("jar", "generated", "jar/generated", "distribution", "bin"))
             if (Files.isSymbolicLink(workspace.resolve(directory)))
                 throw new IllegalArgumentException("Scaffolding does not follow symbolic links: " + directory);
         Map<String, FileChange> changes = new LinkedHashMap<>();
@@ -62,7 +62,7 @@ public final class DistributionScaffolding {
         new IkasanPomModel(root).applyBuildContract(pack);
         if (!root.getModules().contains("jar")) root.addModule("jar");
         if (!root.getModules().contains("distribution")) root.addModule("distribution");
-        Model application = read(workspace.resolve("jar/generated/pom.xml")).model();
+        Model application = read(workspace.resolve(StudioProjectLayout.common(workspace) ? "jar/pom.xml" : "jar/generated/pom.xml")).model();
         String group = root.getGroupId() != null ? root.getGroupId() : root.getParent() == null ? null : root.getParent().getGroupId();
         String version = root.getVersion() != null ? root.getVersion() : root.getParent() == null ? null : root.getParent().getVersion();
         if (group == null || version == null || application.getArtifactId() == null)
@@ -101,24 +101,28 @@ public final class DistributionScaffolding {
             execution.setId("studio-distribution");
             execution.setPhase("package");
             execution.addGoal("single");
-            Xpp3Dom configuration = new Xpp3Dom("configuration");
-            Xpp3Dom descriptors = new Xpp3Dom("descriptors");
-            Xpp3Dom descriptor = new Xpp3Dom("descriptor");
-            descriptor.setValue("${project.basedir}/distribution.xml");
-            descriptors.addChild(descriptor);
-            configuration.addChild(descriptors);
-            execution.setConfiguration(configuration);
+            execution.setConfiguration(assemblyConfiguration(settings.profile().shell() && assembly.getConfiguration() == null));
             assembly.addExecution(execution);
+        } else if (selection != null && assembly.getConfiguration() == null
+                && (settings.profile().shell() || previous.profile().shell())) {
+            // A changed ZIP filename can break CI. Only update a stock execution on explicit review.
+            boolean shell = settings.profile().shell();
+            for (PluginExecution execution : assembly.getExecutions()) {
+                if ("studio-distribution".equals(execution.getId()) && "package".equals(execution.getPhase())
+                        && execution.getGoals().equals(List.of("single"))
+                        && assemblyConfiguration(!shell).equals(execution.getConfiguration()))
+                    execution.setConfiguration(assemblyConfiguration(shell));
+            }
         }
         DistributionBuild.checkAssembly(distribution, assembly, settings);
         putPom(changes, workspace, "distribution/pom.xml", distributionInput);
-        String proposed = assembly(settings, needsCrypto);
-        String previousStock = assembly(previous, previousCrypto);
+        String proposed = descriptor(workspace, settings, needsCrypto);
+        String previousStock = descriptor(workspace, previous, previousCrypto);
         if (!existing) seed(changes, workspace, descriptorPath, proposed);
         else if (!proposed.equals(previousStock)) {
             String current = Files.readString(descriptorFile);
             String normalized = current.replace("\r\n", "\n");
-            if (!normalized.equals(previousStock) && (previous.profile().shell() || !normalized.equals(standaloneAssembly(true))))
+            if (!normalized.equals(previousStock) && (previous.profile().shell() || !normalized.equals(previousStock.replace(STANDALONE_SCRIPTS, ""))))
                 throw new IllegalArgumentException("Custom distribution/distribution.xml detected. Move it aside and merge your changes after switching profiles.");
             put(changes, workspace, descriptorPath, current, proposed);
         }
@@ -131,6 +135,22 @@ public final class DistributionScaffolding {
         seed(changes, workspace, "bin/ikasan.bat", windowsLauncher());
         seed(changes, workspace, "bin/simple-env.bat", "@echo off\r\nrem Developer-owned JVM options; JAVA_HOME selects the module JDK.\r\nrem set JAVA_OPTS=-Xms256m -Xmx1g\r\n");
         return List.copyOf(changes.values());
+    }
+
+    private static Xpp3Dom assemblyConfiguration(boolean shell) {
+        Xpp3Dom configuration = new Xpp3Dom("configuration");
+        Xpp3Dom descriptors = new Xpp3Dom("descriptors");
+        Xpp3Dom descriptor = new Xpp3Dom("descriptor");
+        descriptor.setValue("${project.basedir}/distribution.xml");
+        descriptors.addChild(descriptor);
+        configuration.addChild(descriptors);
+        if (shell) {
+            // The Shell build finalName already contains the deployment name, "-distribution" and version.
+            Xpp3Dom appendId = new Xpp3Dom("appendAssemblyId");
+            appendId.setValue("false");
+            configuration.addChild(appendId);
+        }
+        return configuration;
     }
 
     private static void seed(Map<String, FileChange> changes, Path root, String path, String content) {
@@ -159,14 +179,24 @@ public final class DistributionScaffolding {
         new MavenXpp3Writer().write(text, model);
         return text.toString();
     }
-    private static String assembly(DistributionSettings settings, boolean needsCrypto) {
-        return settings.profile().shell() ? ShellDistribution.assembly(settings, needsCrypto) : standaloneAssembly(false);
+    private static String descriptor(Path workspace, DistributionSettings settings, boolean crypto) throws Exception {
+        String xml = assembly(settings, crypto);
+        if (!StudioProjectLayout.common(workspace)) return xml;
+        xml = xml.replace("../jar/generated/", "../generated/");
+        if (settings.profile().configService()) return xml;
+        String module = ApplicationLayout.read(workspace).defaults();
+        String file = "<file><source>../" + module + "</source><outputDirectory>config</outputDirectory></file>";
+        return xml.contains("</files>") ? xml.replace("</files>", file + "</files>")
+                : xml.replace("<dependencySets>", "<files>" + file + "</files>\n  <dependencySets>");
     }
 
-    private static String standaloneAssembly(boolean legacy) {
-        // Recognise older stock descriptors during review. Never ship another profile's environment scripts.
-        String scripts = legacy ? "" : "<includes><include>ikasan.sh</include><include>ikasan.bat</include>"
+    private static String assembly(DistributionSettings settings, boolean needsCrypto) {
+        return settings.profile().shell() ? ShellDistribution.assembly(settings, needsCrypto) : standaloneAssembly();
+    }
+
+    private static final String STANDALONE_SCRIPTS = "<includes><include>ikasan.sh</include><include>ikasan.bat</include>"
                 + "<include>simple-env.sh</include><include>simple-env.bat</include></includes>";
+    private static String standaloneAssembly() {
         return """
                 <?xml version="1.0" encoding="UTF-8"?>
                 <assembly xmlns="http://maven.apache.org/ASSEMBLY/2.2.0">
@@ -185,7 +215,7 @@ public final class DistributionScaffolding {
                     </dependencySet>
                   </dependencySets>
                 </assembly>
-                """.formatted(scripts);
+                """.formatted(STANDALONE_SCRIPTS);
     }
     private static String launcher() {
         return """

@@ -60,9 +60,9 @@ class MavenProjectBootstrapTest {
         Path backup = MavenProjectBootstrap.apply(root, plan, () -> {});
 
         assertThat(root.resolve(samplePath)).doesNotExist();
-        assertThat(root.resolve("jar/user").resolve(samplePath)).doesNotExist();
+        assertThat(root.resolve("jar").resolve(samplePath)).doesNotExist();
         assertThat(Files.readString(backup.resolve("original").resolve(samplePath))).isEqualTo(starter);
-        assertThat(Files.readString(root.resolve("jar/user").resolve(editedPath))).isEqualTo(edited);
+        assertThat(Files.readString(root.resolve("jar").resolve(editedPath))).isEqualTo(edited);
     }
 
     @ParameterizedTest @ValueSource(strings={"V3.3.9","V4.1.6","V5.1.0"})
@@ -73,19 +73,24 @@ class MavenProjectBootstrapTest {
         byte[] java=Files.readAllBytes(root.resolve("src/main/java/org/example/App.java"));
         byte[] binary=Files.readAllBytes(root.resolve("src/test/resources/data.bin"));
         Path backup=MavenProjectBootstrap.apply(root,plan,()->{});
-        assertThat(Files.readAllBytes(root.resolve("jar/user/src/main/java/org/example/App.java"))).isEqualTo(java);
-        assertThat(Files.readAllBytes(root.resolve("jar/user/src/test/resources/data.bin"))).isEqualTo(binary);
+        assertThat(Files.readAllBytes(root.resolve("jar/src/main/java/org/example/App.java"))).isEqualTo(java);
+        assertThat(Files.readAllBytes(root.resolve("jar/src/test/resources/data.bin"))).isEqualTo(binary);
         assertThat(root.resolve("src/main/java/org/example/App.java")).doesNotExist();
-        assertThat(Files.readString(root.resolve("jar/user/pom.xml"))).contains("junit","4.13.2");
+        assertThat(Files.readString(root.resolve("jar/pom.xml"))).contains("junit","4.13.2");
         assertThat(Files.readString(root.resolve("pom.xml"))).contains("<company.setting>keep</company.setting>","<module>jar</module>");
         assertThat(Files.readString(root.resolve("AGENTS.md"))).isEqualTo("developer instructions");
         assertThat(Files.readString(backup.resolve("original/pom.xml"))).isEqualTo(POM);
         assertThat(Files.readAllBytes(backup.resolve("original/src/test/resources/data.bin"))).isEqualTo(binary);
-        assertThat(ComponentIO.validatePersistedModuleJson(Files.readString(root.resolve("jar/generated/src/main/model/model.json")),"setup",false).getVersion()).isEqualTo(pack);
+        assertThat(ComponentIO.validatePersistedModuleJson(Files.readString(root.resolve("generated/src/main/model/model.json")),"setup",false).getVersion()).isEqualTo(pack);
         assertThat(root.resolve(".agents/skills/ikasan-integration-workflow/SKILL.md")).isRegularFile();
         assertThat(root.resolve(".claude")).doesNotExist();
-        assertThat(Files.readString(root.resolve("jar/config/local/local-execution-overrides.properties"))).isEmpty();
-        assertThat(Files.readString(root.resolve(".gitignore"))).contains("/jar/config/local/");
+        assertThat(Files.readString(root.resolve("config/local/local-execution-overrides.properties"))).isEmpty();
+        assertThat(Files.readString(root.resolve(".gitignore"))).contains("/config/local/", "/jar/persistence/");
+        assertThat(Files.readString(root.resolve("jar/src/test/resources/orders-override.properties")))
+                .contains("persistence.dir=./jar/persistence");
+        assertThat(Files.readString(root.resolve("generated/src/main/resources/application.properties")))
+                .doesNotContain("jar/persistence");
+        assertThat(Files.readString(root.resolve("config/orders.properties"))).doesNotContain("jar/persistence");
         for (Map.Entry<String, String> entry : AiProjectContractGenerator.bootstrapFiles().entrySet())
             assertThat(Files.readString(root.resolve(entry.getKey()))).isEqualTo(entry.getValue());
         assertThat(MavenProjectBootstrap.inspect(root).eligible()).isFalse();
@@ -109,7 +114,7 @@ class MavenProjectBootstrapTest {
         Plan plan = MavenProjectBootstrap.prepare(root, new Options("V5.1.0", "org.example", 8080));
         assertThat(root.resolve("jar")).doesNotExist();
         MavenProjectBootstrap.apply(root, plan, () -> { });
-        Path source = root.resolve("jar/user/src/main/java");
+        Path source = root.resolve("jar/src/main/java");
         assertThat(source).isDirectory();
         try (Stream<Path> files = Files.list(source)) {
             assertThat(files.toList()).isEmpty();
@@ -152,7 +157,7 @@ class MavenProjectBootstrapTest {
         Files.setPosixFilePermissions(source, PosixFilePermissions.fromString("rwx------"));
         Plan plan = MavenProjectBootstrap.prepare(root, new Options("V4.1.6", "org.example", 8080));
         Path backup = MavenProjectBootstrap.apply(root, plan, () -> { });
-        assertThat(Files.getPosixFilePermissions(root.resolve("jar/user/src/test/resources/data.bin")))
+        assertThat(Files.getPosixFilePermissions(root.resolve("jar/src/test/resources/data.bin")))
                 .isEqualTo(PosixFilePermissions.fromString("rwx------"));
         assertThat(Files.getPosixFilePermissions(backup)).isEqualTo(PosixFilePermissions.fromString("rwx------"));
     }

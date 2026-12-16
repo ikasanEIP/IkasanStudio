@@ -50,6 +50,7 @@ import org.jetbrains.annotations.Nullable;
 /** Original/destination comparison with explicit Copy all or Save preview approval before any write. */
 public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper {
     private final Project project;
+    private final String developerProperties;
     private final Path root;
     private final List<PropertyFile> discovered;
     private final Map<String, List<Candidate>> overrides;
@@ -96,6 +97,7 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
                                       Map<String, List<Candidate>> overrides) {
         super(project, project.getService(UiContext.class).getDesignerCanvas());
         this.project = project;
+        this.developerProperties = StudioProjectFiles.developerProperties(project);
         this.root = root;
         this.discovered = List.copyOf(discovered);
         this.overrides = Map.copyOf(overrides);
@@ -158,7 +160,7 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
 
         JPanel destination = new JPanel(new BorderLayout(0, JBUI.scale(6)));
         JBLabel destinationLabel = new JBLabel(StudioBundle.message("environment.destinationLabel",
-                EnvironmentProperties.USER_CONFIGURATION));
+                developerProperties));
         destination.add(destinationLabel, BorderLayout.NORTH);
         JPanel copyActions = new JPanel(new FlowLayout(FlowLayout.LEADING, JBUI.scale(4), 0));
         copyActions.add(copyAllButton);
@@ -272,8 +274,8 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
     private record Staged(CheckedProperties projectDefaults, List<LocalOverridesPanel.Option> options) { }
 
     private List<String> configurationPaths() {
-        return candidates().isEmpty() ? List.of(EnvironmentProperties.USER_CONFIGURATION, EnvironmentProperties.APPLICATION_CONFIGURATION)
-                : List.of(EnvironmentProperties.USER_CONFIGURATION, EnvironmentProperties.APPLICATION_CONFIGURATION,
+        return candidates().isEmpty() ? List.of(developerProperties, EnvironmentProperties.APPLICATION_CONFIGURATION)
+                : List.of(developerProperties, EnvironmentProperties.APPLICATION_CONFIGURATION,
                         EnvironmentProperties.LOCAL_EXECUTION_OVERRIDES);
     }
 
@@ -356,9 +358,9 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
             destinationContent = factory.create(pending != null ? pending : snapshot.previous() == null ? "" : snapshot.previous(), type);
             destinationContent.getDocument().setReadOnly(false);
         }
-        return new SimpleDiffRequest(EnvironmentProperties.USER_CONFIGURATION, original, destinationContent,
+        return new SimpleDiffRequest(developerProperties, original, destinationContent,
                 StudioBundle.message("environment.original", sourceDescription()),
-                StudioBundle.message("environment.destination", EnvironmentProperties.USER_CONFIGURATION));
+                StudioBundle.message("environment.destination", developerProperties));
     }
 
     private void compareGenerated() {
@@ -433,7 +435,7 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
     private void importWithOverrides(Preview selected, LocalConfigurationImport plan) {
         IkasanRunConfigurationService launcher = project.getService(IkasanRunConfigurationService.class);
         ConfigurationSet set = new ConfigurationSet(local.setName(), plan.files(root));
-        if (launcher.configurationSets().stream().anyMatch(existing -> existing.name().equals(set.name()))) {
+        if (launcher.savedConfigurationSets().stream().anyMatch(existing -> existing.name().equals(set.name()))) {
             error(StudioBundle.message("environment.local.nameTaken", set.name()));
             return;
         }
@@ -448,7 +450,7 @@ public final class ImportEnvironmentPropertiesDialog extends ImportDialogWrapper
         StudioProjectFiles.refreshConfigurationDirectory(project);
         boolean saved = false;
         try {
-            if (!module.isDisposed() && launcher.configurationSets().stream().noneMatch(existing -> existing.name().equals(set.name()))) {
+            if (!module.isDisposed() && launcher.savedConfigurationSets().stream().noneMatch(existing -> existing.name().equals(set.name()))) {
                 launcher.saveConfigurationSet(module, set);
                 saved = true;
             }

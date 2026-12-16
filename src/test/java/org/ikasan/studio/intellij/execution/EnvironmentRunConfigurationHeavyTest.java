@@ -4,12 +4,46 @@ import com.intellij.execution.RunManager;
 import com.intellij.execution.RunnerAndConfigurationSettings;
 import com.intellij.execution.application.ApplicationConfiguration;
 import com.intellij.testFramework.HeavyPlatformTestCase;
+import com.intellij.openapi.vfs.LocalFileSystem;
+import java.nio.file.Files;
 import java.util.List;
+import org.ikasan.studio.core.project.ApplicationLayout;
+import org.ikasan.studio.core.project.StudioProjectLayout;
+import org.ikasan.studio.intellij.project.StudioProjectFiles;
 import java.util.Set;
 import java.nio.file.Path;
 import org.ikasan.studio.intellij.execution.IkasanRunConfigurationService.ConfigurationSet;
 
 public class EnvironmentRunConfigurationHeavyTest extends HeavyPlatformTestCase {
+    public void testSuggestLocalOverridesInOrderAndRespectSavedLocalSet() throws Exception {
+        IkasanRunConfigurationService service = getProject().getService(IkasanRunConfigurationService.class);
+        Path root = Path.of(getProject().getBasePath());
+        ApplicationLayout layout = new ApplicationLayout("orders");
+        Path marker = root.resolve(StudioProjectLayout.COMMON);
+        Files.createDirectories(marker.getParent());
+        Files.writeString(marker, layout.marker());
+        for (String file : layout.localOverrides()) {
+            Path path = root.resolve(file);
+            Files.createDirectories(path.getParent());
+            Files.writeString(path, "key=example");
+            assertNotNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path));
+        }
+        StudioProjectFiles.loadLayout(getProject(), root);
+        assertTrue(service.savedConfigurationSets().isEmpty());
+        assertEquals("local", service.selectedConfigurationSetName());
+        ConfigurationSet suggestion = service.configurationSets().get(0);
+        assertEquals(List.of(root.resolve("jar/src/test/resources/orders-override.properties"),
+                root.resolve("config/local/local-execution-overrides.properties")), suggestion.overrideFiles());
+        ConfigurationSet custom = new ConfigurationSet("local", List.of(root.resolve("other.properties")));
+        RunnerAndConfigurationSettings run = service.findOrCreateConfigurationSet(myModule, false, custom, Set.of());
+        try {
+            assertEquals(List.of(custom), service.configurationSets());
+            assertEquals(List.of(custom), service.savedConfigurationSets());
+        } finally {
+            RunManager.getInstance(getProject()).removeConfiguration(run);
+        }
+    }
+
     public void testConfigurationSetsHaveSeparateLocalRunAndDebugLaunchers() {
         IkasanRunConfigurationService service = getProject().getService(IkasanRunConfigurationService.class);
         Path root = Path.of(getProject().getBasePath());

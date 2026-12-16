@@ -24,7 +24,9 @@ import java.util.Map.Entry;
 
 /** Transfers detached source text: never moves or changes files in the source project. */
 public final class FlowSourceTransfer {
-    private static final String SOURCE_ROOT = "user/src/main/java/";
+    private static String sourceRoot(VirtualFile base) {
+        return StudioProjectFiles.common(base) ? "jar/src/main/java/" : "user/src/main/java/";
+    }
     private static final int MAX_SOURCE_LENGTH = 8 * 1024 * 1024;
 
     private FlowSourceTransfer() { }
@@ -33,8 +35,8 @@ public final class FlowSourceTransfer {
     public static FlowClipboard.Sources capture(Project project, String packageName) throws IOException {
         VirtualFile base = StudioProjectFiles.getProjectBaseDir(project);
         if (base == null) throw new IOException("Source project is unavailable");
-        rejectSymlinks(base, SOURCE_ROOT + packageName.replace('.', '/'));
-        VirtualFile directory = base.findFileByRelativePath(SOURCE_ROOT + packageName.replace('.', '/'));
+        rejectSymlinks(base, sourceRoot(base) + packageName.replace('.', '/'));
+        VirtualFile directory = base.findFileByRelativePath(sourceRoot(base) + packageName.replace('.', '/'));
         Map<String, String> files = new TreeMap<>();
         if (directory != null) collect(directory, files);
         FlowClipboard.Sources sources = new FlowClipboard.Sources(packageName, files);
@@ -145,7 +147,7 @@ public final class FlowSourceTransfer {
         if (sources.files().isEmpty()) return;
         VirtualFile base = StudioProjectFiles.getProjectBaseDir(project);
         if (base == null) throw new IOException("Destination project is unavailable");
-        String packagePath = SOURCE_ROOT + sources.packageName().replace('.', '/');
+        String packagePath = sourceRoot(base) + sources.packageName().replace('.', '/');
         List<VirtualFile> created = new ArrayList<>();
         WriteAction.run(() -> {
             rejectSymlinks(base, packagePath);

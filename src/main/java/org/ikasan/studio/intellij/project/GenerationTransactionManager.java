@@ -51,7 +51,8 @@ final class GenerationTransactionManager {
         begin();
         VirtualFile application = StudioProjectFiles.getProjectBaseDir(project);
         VirtualFile workspace = StudioProjectFiles.getWorkspaceBaseDir(project);
-        if (application != null && workspace != null && !application.equals(workspace))
+        if (StudioProjectFiles.common(workspace)) ACTIVE.get().useCommonApplication();
+        else if (application != null && workspace != null && !application.equals(workspace))
             ACTIVE.get().useNestedApplication();
     }
 
@@ -117,7 +118,7 @@ final class GenerationTransactionManager {
         for (int index = 0; index < artifacts.size(); index++) {
             GenerationBatch.Artifact artifact = artifacts.get(index);
             VirtualFile existing = snapshots.get(index).file();
-            if (existing != null && (artifact.relativePath().startsWith("user/") || artifact.relativePath().startsWith("jar/user/"))
+            if (existing != null && (artifact.relativePath().startsWith("user/") || artifact.relativePath().startsWith("jar/user/") || artifact.relativePath().startsWith("jar/src/"))
                     && !batch.isUserReplacementAuthorised(artifact.relativePath())) {
                 byte[] oldBytes = snapshots.get(index).bytes();
                 String oldContent = new String(oldBytes, StandardCharsets.UTF_8);

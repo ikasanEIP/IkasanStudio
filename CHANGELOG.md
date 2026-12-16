@@ -5,7 +5,10 @@ version's notes, or the Unreleased notes while that version is being prepared.
 
 ## [Unreleased]
 
-- Choose **Distribution Profile…** during setup or from **Tools → Ikasan Studio**. Preview an Ikasan Shell distribution with a single executable application JAR and either file-based settings or a configuration service. Source import can suggest a profile from the original assembly. The bundled packs retain Studio Standalone as the default. Generator API 8 advances V3 and V4 to 0.1.5-SNAPSHOT and V5 to 1.0.14.
+- **Enable Studio on Existing Module…** previews changes in a Maven checkout with a `jar/` module. Keep verified original flow builders or transfer selected flows to Studio. Review optional library source evidence locally before applying changes.
+- New setup and archetype projects compile sibling `generated/` and `jar/src/` trees into one application JAR. Shared module settings live under `config/`. The default `local` run configuration layers test and private overrides. Earlier Studio layouts stay in place.
+
+- New Ikasan 4 and 5 projects default to file-based Ikasan Shell. Use **Tools → Ikasan Studio → Distribution Profile…** for Configuration Service or Studio Standalone. Source import can suggest a profile from the original assembly. New Shell ZIPs use `<deployment>-distribution-<version>.zip` with launchers directly inside the versioned directory. Existing builds keep their profile and ZIP name until review. The bundled pack revisions are 0.1.5-SNAPSHOT for V3, 0.1.6-SNAPSHOT for V4 and 1.0.15 for V5.
 
 - The **Harness** cog now shows available component tests before the first launch. Create a JMS reader from the cog, even for an imported producer with its own configuration ID.
 

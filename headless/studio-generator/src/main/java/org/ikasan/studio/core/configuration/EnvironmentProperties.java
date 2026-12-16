@@ -2,6 +2,8 @@ package org.ikasan.studio.core.configuration;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
+import org.ikasan.studio.core.project.ApplicationLayout;
+import org.ikasan.studio.core.project.StudioProjectLayout;
 import java.io.StringReader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -186,7 +188,7 @@ public final class EnvironmentProperties {
                 if (!Objects.equals(read(application), preview.applicationPrevious()))
                     throw new IOException("Application configuration changed since comparison; compare again.");
                 if (preview.applicationPrevious() != null) {
-                    String updated = withDeveloperImport(preview.applicationPrevious());
+                    String updated = StudioProjectLayout.common(root) ? preview.applicationPrevious() : withDeveloperImport(preview.applicationPrevious());
                     if (!updated.equals(preview.applicationPrevious())) {
                         original.put(application, preview.applicationPrevious());
                         writes.put(application, updated);
@@ -242,8 +244,10 @@ public final class EnvironmentProperties {
         return file.getFileName().toString().endsWith(".properties") ? StandardCharsets.ISO_8859_1 : StandardCharsets.UTF_8;
     }
 
-    static Path safePath(Path root, String relative) throws IOException {
+    public static Path safePath(Path root, String relative) throws IOException {
         Path base = root.toAbsolutePath().normalize();
+        if (USER_CONFIGURATION.equals(relative) && StudioProjectLayout.common(root))
+            relative = ApplicationLayout.read(root).defaults();
         Path target = base.resolve(relative).normalize();
         if (!target.startsWith(base)) throw new IOException("Configuration path escapes the project.");
         for (Path part = target; !part.equals(base); part = part.getParent()) {

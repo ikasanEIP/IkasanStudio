@@ -76,7 +76,7 @@ class StudioMigrationCliTest {
         for (String name : new String[]{"pom.xml", "jar/pom.xml", "jar/generated/pom.xml", "jar/user/pom.xml", "distribution/pom.xml"}) {
             Path target = project.resolve(name);
             Files.createDirectories(target.getParent());
-            Files.writeString(target, Files.readString(archetype.resolve(name)).replace("${groupId}", "org.example")
+            Files.writeString(target, Files.readString((name.startsWith("jar/") ? Path.of("headless/studio-cli/src/test/resources/legacy-nested") : archetype).resolve(name)).replace("${groupId}", "org.example")
                     .replace("${rootArtifactId}", "nested").replace("${artifactId}", "nested").replace("${version}", "1.0-SNAPSHOT"));
         }
         assertEquals(0, run("validate", "--project", project.toString()));

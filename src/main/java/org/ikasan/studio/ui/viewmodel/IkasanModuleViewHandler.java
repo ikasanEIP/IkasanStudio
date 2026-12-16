@@ -62,13 +62,13 @@ public class IkasanModuleViewHandler extends AbstractViewHandlerIntellij {
      * flow needing "Add a Producer"/"Add a Consumer" would have its hint text drawn straight over the top of
      * whatever flow is stacked immediately below it.
      */
-    private int gapAfterFlow(Flow previousFlow, Graphics graphics) {
+    private int gapAfterFlow(Flow previousFlow, Graphics graphics, int flowCentreX) {
         int flowDistance = IkasanStudioSettings.getFlowDistance();
         if (previousFlow != null && IkasanStudioSettings.areGettingStartedHintsEnabled()) {
             DesignerCanvas.GettingStartedHint flowHint = DesignerCanvas.getFlowHint(previousFlow);
             if (flowHint != null) {
                 return Math.max(flowDistance,
-                        DesignerCanvas.measureHintBlockHeight(graphics, graphics.getFont(), flowHint, true));
+                        DesignerCanvas.measureHintBlockHeight(graphics, graphics.getFont(), flowHint, true, flowCentreX));
             }
         }
         return flowDistance;
@@ -173,7 +173,7 @@ public class IkasanModuleViewHandler extends AbstractViewHandlerIntellij {
                 // initialise width/height to maximum, it will be adjusted down after reset
                 flowViewHandler.initialiseDimensions(graphics, flowLeftX, minimumTopY, width, height);
                 minimumTopY = flowViewHandler.getBottomY();
-                minimumTopY += gapAfterFlow(ikasanFlow, graphics);
+                minimumTopY += gapAfterFlow(ikasanFlow, graphics, flowViewHandler.getCentrePoint().x);
 
                 // Real width of Module = Max flow + left + right
                 maxWidth = Math.max(maxWidth, flowViewHandler.getWidth());

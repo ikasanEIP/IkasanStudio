@@ -3,8 +3,8 @@
 **Tools → Ikasan Studio → Testing → Generate/Refresh Verification Tests…**, also available on the
 module's canvas context menu, creates Studio-owned tests in `generated/src/test/java/org/ikasan/studio/verification`.
 Baseline metadata and instructions live in `generated/src/test/resources/studio-verification`.
-The existing `generated` Maven module runs them; no additional module is needed. Commit the
-tests, updated `generated/pom.xml` and baseline metadata; `target/` is ordinary Maven output. Tests contain no TODOs or developer enablement flags.
+The application module runs them. Commit the
+tests, updated `jar/pom.xml` (`generated/pom.xml` in older reactors) and baseline metadata; `target/` is ordinary Maven output. Tests contain no TODOs or developer enablement flags.
 
 ## Initial coverage
 
@@ -31,11 +31,12 @@ contract when it differs from the public component interface, such as Default Me
 Run from the project root:
 
 ```sh
-mvn -pl generated -am test
+mvn -pl jar -am test
+# In older application reactors use mvn -pl generated -am test
 ```
 
 Use normal IntelliJ JUnit/Maven controls as well. Reports are in
-`generated/target/surefire-reports`, including failure and skipped-check reasons.
+`jar/target/surefire-reports` (`generated/target/surefire-reports` in older reactors), including failure and skipped-check reasons.
 Generation does not run tests. Running tests does not regenerate them.
 
 Under `generated/src/test/resources/studio-verification`, `baseline-model.json` records the original model; `baseline.properties` records its SHA-256,

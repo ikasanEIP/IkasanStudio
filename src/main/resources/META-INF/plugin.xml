@@ -57,6 +57,7 @@
             <action id="IkasanStudio.OpenEditor"
                     class="org.ikasan.studio.intellij.editor.OpenIkasanStudioEditorAction"/>
             <action id="IkasanStudio.SetupProject" class="org.ikasan.studio.intellij.onboarding.SetupStudioProjectAction"/>
+            <action id="IkasanStudio.AdoptModule" class="org.ikasan.studio.intellij.onboarding.AdoptModuleAction"/>
             <action id="IkasanStudio.ManageConfigurationSets"
                     class="org.ikasan.studio.intellij.configuration.ManageConfigurationSetsAction"/>
             <action id="IkasanStudio.Distribution" class="org.ikasan.studio.intellij.project.DistributionAction"/>

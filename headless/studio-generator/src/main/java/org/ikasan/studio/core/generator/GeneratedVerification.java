@@ -100,7 +100,7 @@ public final class GeneratedVerification {
                 Their coverage depends on the scenarios implemented; passing structural checks does not establish it.
                 Maven Surefire reports passed/failed/skipped checks in target/surefire-reports.
 
-                Run from the project root: mvn -pl generated -am test
+                Run mvn -pl %s -am test from the project root.
                 BASELINE_MODEL_SHA256 in GeneratedVerificationSupport identifies the saved model.json at generation.
                 It hashes UTF-8 model bytes, not Java sources or compiled classes; baseline.properties stores the same hash.
                 Formatting-only model changes also change the hash. A mismatch warns; assertions still run unchanged.
@@ -111,7 +111,7 @@ public final class GeneratedVerification {
                 If an API change prevents the old tests running, retain that failure evidence before adapting tests.
                 Interface incompatibilities are failures to review, never silently rewritten expectations.
                 Ordinary generation and migration preserve this directory. Business tests remain in user-flow-tests.
-                """);
+                """.formatted(parent.getModules().contains("jar") ? "jar" : "generated"));
         String root = parentXml;
         if (parent.getModules().remove("generated-verification")) {
             StringWriter writer = new StringWriter();

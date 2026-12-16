@@ -164,7 +164,17 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
         this(project, true);
     }
 
+    public static void continueAdoption(Project project, Analysis saved, Path report) {
+        Checkpoint checkpoint = Checkpoint.committed(saved, report, true, false);
+        checkpoint.remember(project);
+        open(project, false, checkpoint);
+    }
+
     public static void open(Project project, boolean importPropertiesAfterwards) {
+        open(project, importPropertiesAfterwards, null);
+    }
+
+    private static void open(Project project, boolean importPropertiesAfterwards, Checkpoint checkpoint) {
         ImportSourceModuleDialog current = project.getUserData(OPEN);
         if (current != null && !current.isDisposed()) {
             current.getWindow().toFront();
@@ -174,6 +184,7 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
         project.putUserData(OPEN, dialog);
         Disposer.register(dialog.getDisposable(), () -> project.putUserData(OPEN, null));
         dialog.show();
+        if (checkpoint != null && !dialog.isDisposed()) dialog.showFollowUp(checkpoint);
     }
 
     public ImportSourceModuleDialog(Project project, boolean importPropertiesAfterwards) {
@@ -1004,7 +1015,7 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
         String workspace = project.getBasePath();
         String directory = review.saved().identity().candidate() == null ? "" : review.saved().identity().candidate().directory();
         DistributionProfile suggestedProfile = work(() ->
-                workspace != null && StudioProjectLayout.isNested(Path.of(workspace))
+                workspace != null && StudioProjectLayout.managedDistribution(Path.of(workspace))
                         ? DistributionDetection.suggest(checkout, directory).orElse(null) : null, false);
         List<Path> candidates = discovered.stream().map(file -> checkout.resolve(file.source()).normalize())
                 .filter(path -> path.startsWith(checkout)).distinct().toList();
@@ -1031,7 +1042,7 @@ public final class ImportSourceModuleDialog extends ImportDialogWrapper {
             if (file == null || !file.isInLocalFileSystem() || !"java".equals(file.getExtension())) continue;
             Path path = file.toNioPath().normalize();
             if (path.startsWith(snapshot.destinationRoot().resolve("generated/src/main/java"))
-                    || path.startsWith(snapshot.destinationRoot().resolve("user/src/main/java"))
+                    || path.startsWith(snapshot.destinationRoot().resolve(StudioProjectLayout.developerRoot(snapshot.destinationRoot()) + "src/main/java"))
                     || (path.startsWith(snapshot.sourceRoot()) && path.toString().replace('\\', '/').contains("/src/main/java/"))) {
                 return StudioBundle.message("sourceImport.session.unsaved", path.toString());
             }

@@ -21,6 +21,9 @@ Two independent targets are supported:
 | `--target v4` (default) | Ikasan 4.1.6 / JDK 17 | 17 | `SharedIkasan4`, API 8, maintained Maven example |
 | `--target v5` | Ikasan 5.1.0 / JDK 25 LTS | 17 | `VdiExampleIkasan5`, API 8, current official V5 baseline and independent Maven test host |
 
+Both starters default to **Ikasan Shell with Configuration Service**. Use **Ikasan Shell** for
+a deployment with file-based settings. The bundled Ikasan 4 and 5 packs use that file-based default.
+
 Both are complete resource packs. The examples are public teaching components, **not** implementations
 of any organisation's shared library. V5 demonstrates `paletteGroup` by tagging the standard Dev Null
 Producer as Example; its distinct ID avoids conflicts with existing private packs. It retains the

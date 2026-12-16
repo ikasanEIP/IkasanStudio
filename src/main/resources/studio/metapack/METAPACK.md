@@ -141,7 +141,7 @@ components from silently assembling an untested mixture of library versions.
 
 Studio owns Maven assembly, repackaging and file protection. The pack declares which layouts its runtime supports and the default for a new project. Existing projects keep their choice. A pack without `distribution` supports Studio Standalone only. To offer the profiles, advance `packVersion`, set `generatorApiVersion` to 8 and add a `distribution` object in `metapack.json`.
 
-The public Ikasan 4.1.6 example selects a configuration service by default. Use the versions from the matching runtime's pack when adapting this example.
+The bundled Ikasan 4.1.6 and 5.1.0 packs default to `IKASAN_SHELL` for deployments with configuration files. The independent Ikasan 4.1.6 example below selects `IKASAN_SHELL_CONFIG_SERVICE` for a configuration service. Both Shell profiles produce `<deployment>-distribution-<version>.zip` with one `<deployment>-<version>/` root. The service profile omits the external `config/` directory. Use the versions from the matching runtime's pack when adapting this example.
 
 ```json
 {

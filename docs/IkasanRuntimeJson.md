@@ -131,10 +131,13 @@ Fetched imports preserve declared flow startup settings, just like file-based ru
 Runtime REST imports do not fetch the original application properties or discover every
 key used by bespoke classes. Select **Import properties files after the model has been
 generated** in the import dialog, or use **Tools → Ikasan Studio → Import & Export → Import Configuration…**
-later. Supply the original properties files, review their changes, and import settings for local development. Settings are saved to
-`user/src/main/resources/studio-local.properties` outside `generated/`. See [local configuration import](ProjectFilesAndRecovery.md#import-local-configuration)
+later. Import shared settings into `config/<name>.properties` in new projects. Review the local test
+overrides separately. Older projects retain `user/src/main/resources/studio-local.properties`.
+See [local configuration import](ProjectFilesAndRecovery.md#import-local-configuration)
 for local Run/Debug setup, value comparison and replacement rules.
 The Java implementations and Spring wiring still need to be supplied separately.
+To keep the original Maven checkout and review its builders in place, see
+[Enable Studio on an existing module](ExistingModuleAdoption.md).
 
 ## Export three separate files
 

@@ -41,6 +41,7 @@ import org.ikasan.studio.core.configuration.EnvironmentProperties;
 import org.ikasan.studio.core.model.analysis.HarnessOverrides.Target;
 import org.ikasan.studio.intellij.configuration.HarnessOverridesDialog;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
+import org.ikasan.studio.core.project.ApplicationLayout;
 import org.ikasan.studio.ui.StudioBundle;
 import org.jetbrains.annotations.NotNull;
 
@@ -128,7 +129,7 @@ public final class IkasanRunConfigurationService implements Disposable {
         String environment = environmentOf(parameters);
         Set<String> harnessSelection = previous == null ? Set.of()
                 : project.getService(HarnessOverrideService.class).selection(previous);
-        ConfigurationSet set = configurationSetOf(parameters);
+        ConfigurationSet set = previous == null ? preferredLocal() : configurationSetOf(parameters);
         RunnerAndConfigurationSettings settings = set != null
                 ? findOrCreateConfigurationSet(module, debug, set, harnessSelection)
                 : environment == null ? findOrCreateConfiguration(module, debug, harnessSelection)
@@ -283,6 +284,14 @@ public final class IkasanRunConfigurationService implements Disposable {
                 .finishOnUiThread(ModalityState.nonModal(), module -> {
                     if (project.isDisposed()) return;
                     if (module == null) { completion.accept(false); return; }
+                    ConfigurationSet local = externalLocations ? null : preferredLocal();
+                    if (local != null) {
+                        findOrCreateConfigurationSet(module, true, local, selection);
+                        RunManager.getInstance(project).setSelectedConfiguration(
+                                findOrCreateConfigurationSet(module, false, local, selection));
+                        completion.accept(true);
+                        return;
+                    }
                     for (String environment : environments) {
                         if (externalLocations) {
                             findOrCreateEnvironmentConfiguration(module, false, environment, selection);
@@ -389,14 +398,24 @@ public final class IkasanRunConfigurationService implements Disposable {
         });
     }
 
+    private ConfigurationSet defaultLocal() {
+        ApplicationLayout layout = StudioProjectFiles.layout(project);
+        if (layout == null || project.getBasePath() == null) return null;
+        Path root = Path.of(project.getBasePath());
+        List<Path> files = layout.localOverrides().stream()
+                .filter(path -> StudioProjectFiles.hasConfigurationFile(project, path)).map(root::resolve).toList();
+        return files.isEmpty() ? null : new ConfigurationSet("local", files);
+    }
+
     public String selectedConfigurationSetName() {
         RunnerAndConfigurationSettings selected = RunManager.getInstance(project).getSelectedConfiguration();
         if (selected != null && selected.getConfiguration() instanceof ApplicationConfiguration configuration
                 && MAIN_CLASS_NAME.equals(configuration.getMainClassName())) {
             ConfigurationSet set = configurationSetOf(configuration.getProgramParameters());
-            if (set != null) return set.name();
+            return set == null ? null : set.name();
         }
-        return null;
+        ConfigurationSet defaults = defaultLocal();
+        return defaults == null ? null : defaults.name();
     }
 
     public void selectConfigurationSet(String name) {
@@ -422,9 +441,30 @@ public final class IkasanRunConfigurationService implements Disposable {
                 }
             }
         }
+        ConfigurationSet defaults = defaultLocal();
+        if (defaults != null && defaults.name().equals(name)) {
+            ReadAction.nonBlocking(this::findConfigurationSetModule).inSmartMode(project)
+                    .finishOnUiThread(ModalityState.defaultModalityState(), module -> {
+                        if (module != null) saveConfigurationSet(module, defaults);
+                    }).submit(AppExecutorUtil.getAppExecutorService());
+        }
+    }
+
+    private ConfigurationSet preferredLocal() {
+        ConfigurationSet defaults = defaultLocal();
+        if (defaults == null) return null;
+        return savedConfigurationSets().stream().filter(set -> set.name().equals(defaults.name()))
+                .findFirst().orElse(defaults);
     }
 
     public List<ConfigurationSet> configurationSets() {
+        List<ConfigurationSet> sets = new ArrayList<>(savedConfigurationSets());
+        ConfigurationSet defaults = defaultLocal();
+        if (defaults != null && sets.stream().noneMatch(set -> defaults.name().equals(set.name()))) sets.add(defaults);
+        return List.copyOf(sets);
+    }
+
+    public List<ConfigurationSet> savedConfigurationSets() {
         Map<String, ConfigurationSet> sets = new LinkedHashMap<>();
         for (RunnerAndConfigurationSettings settings : RunManager.getInstance(project).getAllSettings()) {
             if (settings.getConfiguration() instanceof ApplicationConfiguration configuration

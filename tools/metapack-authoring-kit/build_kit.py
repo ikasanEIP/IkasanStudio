@@ -22,7 +22,7 @@ SOURCE = Path(__file__).resolve().parent
 ARTIFACTS = ("studio-generator", "studio-test-kit", "studio-pack-v4")
 V5_ARTIFACTS = ("studio-generator", "studio-test-kit", "studio-pack-v5-release")
 V5_ID = "VdiExampleIkasan5"
-V5_REVISION = "1.0.2"
+V5_REVISION = "1.0.3"
 V5_JAR = "vdi-ikasan5-metapack-" + V5_REVISION + ".jar"
 NS = "{http://maven.apache.org/POM/4.0.0}"
 # Pin lifecycle plugins too: Maven releases have different lifecycle defaults.
@@ -96,6 +96,8 @@ def prepare_v5_starter(destination):
     if manifest["generatorApiVersion"] > 8:
         raise ValueError("Review the V5 kit contract against the new official baseline API before rebuilding")
     manifest.update(id=V5_ID, packVersion=V5_REVISION, generatorApiVersion=8)
+    # The two VDI starters demonstrate the same deployment layout with a configuration service.
+    manifest["distribution"]["defaultProfile"] = "IKASAN_SHELL_CONFIG_SERVICE"
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     # One public standard component demonstrates grouping; no shared-library implementation is added.
     descriptor = pack / "library/Producer/components/DevNullProducer/component-meta_en_GB.json"

@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 import urllib.error
 import urllib.request
+import xml.etree.ElementTree as ET
 import zipfile
 
 HERE = Path(__file__).resolve().parent
@@ -101,6 +102,19 @@ class KitTests(unittest.TestCase):
             builder.mark_repository_portable(repository)
             self.assertEqual(["lib-1.jar>vdi-kit=", "lib-1.jar>=", "lib-1.pom>="], metadata.read_text().splitlines())
 
+    def test_v4_starter_selects_configuration_service_from_the_current_pack(self):
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "starter"
+            builder.prepare_starter(destination)
+            project = destination / "example-pack"
+            manifest = json.loads((project / "src/main/resources/studio/metapack/SharedIkasan4/metapack.json").read_text())
+            baseline = json.loads((builder.ROOT / "src/main/resources/studio/metapack/V4.1.6/metapack.json").read_text())
+            self.assertEqual("IKASAN_SHELL_CONFIG_SERVICE", manifest["distribution"]["defaultProfile"])
+            pom = ET.parse(project / "pom.xml")
+            artifact = pom.find(".//{*}artifactItem[{*}artifactId='studio-pack-v4']")
+            self.assertIsNotNone(artifact)
+            self.assertEqual(baseline["packVersion"], artifact.findtext("{*}version"))
+
     def test_v5_starter_uses_current_baseline_and_distinct_id(self):
         with tempfile.TemporaryDirectory() as directory:
             destination = Path(directory) / "starter"
@@ -112,6 +126,10 @@ class KitTests(unittest.TestCase):
             self.assertEqual(revision, baseline["packVersion"])
             self.assertEqual(builder.V5_ID, manifest["id"])
             self.assertEqual(8, manifest["generatorApiVersion"])
+            self.assertEqual(builder.V5_REVISION, manifest["packVersion"])
+            self.assertEqual("IKASAN_SHELL", baseline["distribution"]["defaultProfile"])
+            self.assertEqual(dict(baseline["distribution"], defaultProfile="IKASAN_SHELL_CONFIG_SERVICE"),
+                             manifest["distribution"])
             self.assertIn("IKASAN_SHELL_CONFIG_SERVICE", manifest["distribution"]["supportedProfiles"])
             self.assertEqual("5.1.0", manifest["ikasanVersion"])
             self.assertEqual("25", manifest["javaVersion"])

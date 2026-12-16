@@ -222,7 +222,8 @@ public final class ConfigurationSetDialog extends StudioDialogWrapper {
     }
 
     private ActionLink studioFileLink(String relativePath, String label) {
-        Path path = applicationDirectory.resolve(relativePath);
+        Path path = applicationDirectory.resolve(EnvironmentProperties.USER_CONFIGURATION.equals(relativePath)
+                ? StudioProjectFiles.developerProperties(project) : relativePath);
         ActionLink link = new ActionLink(message(label));
         link.addActionListener(event -> {
             if (EnvironmentProperties.USER_CONFIGURATION.equals(relativePath)) openOrCreateDeveloperFile(path);

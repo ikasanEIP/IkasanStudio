@@ -1,5 +1,6 @@
 package org.ikasan.studio.intellij.testing;
 
+import org.ikasan.studio.core.project.StudioProjectLayout;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -84,7 +85,7 @@ public final class GenerateFlowTestAction extends DumbAwareAction {
                     parent.set(Files.readString(root.resolve("pom.xml")));
                     snapshot.set(GeneratedVerificationFiles.snapshot(root.resolve(GeneratedVerification.DIRECTORY)));
                     bundle.set(GeneratedVerification.render(saved, model.get(), parent.get(),
-                            Files.readString(root.resolve("generated/pom.xml"))));
+                            Files.readString(root.resolve(StudioProjectLayout.executablePom(root)))));
                 } catch (Exception ex) { failure.set(ex); }
             }, title, false, project);
             if (failure.get() != null) throw failure.get();
@@ -208,7 +209,7 @@ public final class GenerateFlowTestAction extends DumbAwareAction {
                             throw new IllegalStateException(StudioBundle.message("flowTest.canvasModelMismatch"));
                         }
                         String pom = Files.readString(root.resolve("pom.xml"));
-                        String applicationPom = Files.readString(root.resolve("generated/pom.xml"));
+                        String applicationPom = Files.readString(root.resolve(StudioProjectLayout.executablePom(root)));
                         List<FlowTestScaffold.Scaffold> scaffolds = new ArrayList<>();
                         for (String choice : choices) {
                             Flow flow = module.getFlows().stream().filter(f -> choice.equals(f.getIdentity())).findFirst()

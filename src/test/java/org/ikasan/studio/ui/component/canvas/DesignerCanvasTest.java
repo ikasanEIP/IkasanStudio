@@ -1,6 +1,7 @@
 package org.ikasan.studio.ui.component.canvas;
 
 import com.intellij.openapi.project.Project;
+import com.intellij.util.ui.JBUI;
 import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
@@ -36,6 +37,8 @@ import org.ikasan.studio.ui.UiContext;
 import org.ikasan.studio.ui.actions.FileDuplicateHistoryDialog;
 import org.ikasan.studio.ui.actions.SftpFilesDialog;
 import org.ikasan.studio.ui.actions.SftpHarnessAction;
+import org.ikasan.studio.ui.component.canvas.DesignerCanvas.GettingStartedHint;
+import org.ikasan.studio.ui.component.canvas.DesignerCanvas.HintLine;
 import org.ikasan.studio.ui.component.properties.ComponentPropertiesPanel;
 import org.ikasan.studio.ui.state.StudioSessionOptions;
 import org.ikasan.studio.ui.viewmodel.ViewHandlerCache;
@@ -352,12 +355,50 @@ class DesignerCanvasTest {
         assertThat(DesignerCanvas.getFlowHint(null)).isNull();
     }
 
-    /**
-     * Regression test for the multi-flow overlap bug: IkasanModuleViewHandler reserves vertical space below an
-     * incomplete flow using this exact measurement (see gapAfterFlow there), so it must agree with what
-     * drawHintBlock actually renders - a null hint needs no space, and a "detailed" (heading + instruction)
-     * hint measures taller than heading-only, since the paint code draws both.
-     */
+    @Test
+    void shortFlowKeepsTheWholeHintInsideTheCanvasAtDifferentFontSizes() {
+        Graphics2D g = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics();
+        try {
+            for (int size : new int[]{12, 16, 20, 28}) {
+                Font font = new Font(Font.SANS_SERIF, Font.PLAIN, size);
+                // A five-character flow title in the compact editing layout centres near x = 56.
+                List<HintLine> lines = DesignerCanvas.layoutHintLines(g, font, GettingStartedHint.EMPTY_FLOW, true, 56);
+                assertThat(lines).hasSizeGreaterThan(2);
+                HintLine heading = lines.get(0);
+                assertThat(heading.text()).isEqualTo(StudioBundle.message("label.AddAConsumer"));
+                assertThat(String.join("", lines.stream().skip(1).map(HintLine::text).toList()))
+                        .isEqualToIgnoringWhitespace(StudioBundle.message("message.DragAConsumerFromThePaletteOntoThisFlow"));
+                int centre = heading.x() + heading.metrics().stringWidth(heading.text()) / 2;
+                int previousBottom = 0;
+                for (HintLine line : lines) {
+                    assertThat(line.x()).isGreaterThanOrEqualTo(JBUI.scale(10));
+                    assertThat(line.x() + line.metrics().stringWidth(line.text()) / 2).isEqualTo(centre);
+                    assertThat(line.baseline() - line.metrics().getAscent()).isGreaterThanOrEqualTo(previousBottom);
+                    previousBottom = line.baseline() + line.metrics().getDescent();
+                }
+            }
+        } finally {
+            g.dispose();
+        }
+    }
+
+    @Test
+    void hintsStayCentredOnTheFlowWhenThereIsRoom() {
+        Graphics2D g = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics();
+        try {
+            for (GettingStartedHint hint : List.of(GettingStartedHint.EMPTY_FLOW, GettingStartedHint.ADD_COMPONENTS,
+                    GettingStartedHint.READY_TO_RUN, GettingStartedHint.OPEN_CONSOLE)) {
+                List<HintLine> lines = DesignerCanvas.layoutHintLines(g, g.getFont(), hint, true, 350);
+                assertThat(lines).isNotEmpty();
+                for (HintLine line : lines) {
+                    assertThat(line.x() + line.metrics().stringWidth(line.text()) / 2).isEqualTo(350);
+                }
+            }
+        } finally {
+            g.dispose();
+        }
+    }
+
     @Test
     void measureHintBlockHeightReflectsWhatWillActuallyBeDrawn() {
         BufferedImage scratch = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
@@ -365,15 +406,16 @@ class DesignerCanvasTest {
         try {
             Font baseFont = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
 
-            assertThat(DesignerCanvas.measureHintBlockHeight(g, baseFont, null, true)).isZero();
+            assertThat(DesignerCanvas.measureHintBlockHeight(g, baseFont, null, true, 56)).isZero();
 
-            int headingOnly = DesignerCanvas.measureHintBlockHeight(
-                    g, baseFont, DesignerCanvas.GettingStartedHint.ADD_COMPONENTS, false);
-            int headingAndInstruction = DesignerCanvas.measureHintBlockHeight(
-                    g, baseFont, DesignerCanvas.GettingStartedHint.ADD_COMPONENTS, true);
+            GettingStartedHint hint = GettingStartedHint.ADD_COMPONENTS;
+            int headingOnly = DesignerCanvas.measureHintBlockHeight(g, baseFont, hint, false, 56);
+            int headingAndInstruction = DesignerCanvas.measureHintBlockHeight(g, baseFont, hint, true, 350);
+            int wrapped = DesignerCanvas.measureHintBlockHeight(g, baseFont, hint, true, 56);
 
             assertThat(headingOnly).isPositive();
             assertThat(headingAndInstruction).isGreaterThan(headingOnly);
+            assertThat(wrapped).isGreaterThan(headingAndInstruction);
         } finally {
             g.dispose();
         }

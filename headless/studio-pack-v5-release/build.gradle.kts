@@ -85,8 +85,8 @@ tasks.register<Test>("generateInputFixtures") {
     systemProperty("studio.v5.inputs", destination.get().asFile.absolutePath)
 }
 
-// Real user/generated/user-flow-tests boundaries, using the checked-in archetype POMs.
-val reactorPomFiles = listOf("pom.xml", "jar/pom.xml", "jar/user/pom.xml", "jar/generated/pom.xml", "distribution/pom.xml").map {
+// Real application and flow test module boundaries, using the checked-in archetype POMs.
+val reactorPomFiles = listOf("pom.xml", "jar/pom.xml", "distribution/pom.xml").map {
     rootProject.file("../ikasan-studio-ancillary/ikasan-studio-project-archetype/src/main/resources/archetype-resources/$it")
 }
 tasks.named<Test>("test") { inputs.files(reactorPomFiles) }

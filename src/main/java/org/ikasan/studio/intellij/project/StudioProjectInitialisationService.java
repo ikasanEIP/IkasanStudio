@@ -193,6 +193,7 @@ public final class StudioProjectInitialisationService implements Disposable {
             try {
                 if (disposed || project.isDisposed()) return;
                 ImportReadiness readiness = ReadAction.nonBlocking(importReadiness::get).expireWith(this).executeSynchronously();
+                if (project.getBasePath() != null) StudioProjectFiles.loadLayout(project, Path.of(project.getBasePath()));
                 if (readiness.setupRequired()) {
                     setupSupported = readiness.setupSupported();
                     inProgress.set(false);

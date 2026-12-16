@@ -7,6 +7,7 @@ components are included. The example ID is deliberately different from both V5.1
 - Meta-pack authoring: **JDK 17**, Maven 3.8.6 or newer Maven 3.x, Python 3.10+.
 - Generated applications: **Ikasan 5.1.0 / JDK 25 LTS**.
 - **Generator API 8** includes `distribution` profiles, `paletteGroup` and bundled `documentation`.
+- New projects use **Ikasan Shell with Configuration Service**. Select **Ikasan Shell** for file-based deployment.
 - Official baseline revision and build provenance: `build-receipt.json`.
 
 ## Verify the public kit on the VDI
@@ -32,7 +33,7 @@ paths if running from a different directory):
 mvn -B -o -nsu -s ../settings.xml -gs ../settings.xml -Dmaven.repo.local=../work/maven-repository clean install
 ```
 
-The JAR is `starter/target/vdi-ikasan5-metapack-1.0.2.jar`. A prebuilt copy and public model are in
+The JAR is `starter/target/vdi-ikasan5-metapack-1.0.3.jar`. A prebuilt copy and public model are in
 `samples/`. Install the matching development plugin from `plugin/` if included, then install the
 pack through **Tools → Ikasan Studio → Versions & Meta-Packs → Manage Meta-Packs… → Install from JAR…** and restart the IDE. Select
 `VdiExampleIkasan5` in a scratch project alongside V5.1.0. The palette has **All**, **Core**, and
@@ -56,7 +57,10 @@ for the private project, adding private library dependencies through approved in
 3. Keep `generatorApiVersion: 8` and `"paletteGroup": "Shared"` on the relevant private descriptors.
    Keep the actual 5.1.0 BOM, Java 25 and security overrides; advance the private pack revision when
    changing released content. Verify matching POM/manifest revisions.
-4. Run your private pack's own `mvn clean verify` on JDK 17, then compile and run a representative
+4. For service-based deployment, set `distribution.defaultProfile` to `IKASAN_SHELL_CONFIG_SERVICE`
+   in the private manifest. See `docs/STARTER.md` for the ZIP layout. Existing projects can switch
+   through **Tools → Ikasan Studio → Distribution Profile…**.
+5. Run your private pack's own `mvn clean verify` on JDK 17, then compile and run a representative
    generated application with JDK 25, using your approved internal Maven repository.
 
 The kit does not modify your existing Maven cache or download anything on the VDI. Do not blindly

@@ -1,31 +1,49 @@
 # Application project layout
 
-New projects created through **Set up Ikasan Studio Project…** or the optional Studio archetype 1.0.4-SNAPSHOT use the familiar Ikasan deployment structure:
+New projects created by **Set up Ikasan Studio Project…** or the updated optional Maven archetype have one application JAR. The application POM compiles generated and developer Java together.
 
 ```text
-pom.xml                       Parent reactor and shared build settings
+pom.xml                                      Parent reactor
+.ikasan-studio/layout.properties              Layout and stable configuration name
+generated/
+  src/main/model/model.json                  Saved Studio model
+  src/main/java/                             Studio-owned Java
+  src/main/resources/application.properties  Generated defaults
+  src/test/                                  Optional generated verification tests
 jar/
-  pom.xml                     Application reactor and component dependencies
-  generated/                  Studio-owned Java/configuration and the saved model
-  user/                       Developer-owned Java and resources
-  user-flow-tests/            Created on demand for developer-owned flow tests
-bin/
-  ikasan.sh                   Created when the module is configured; developer-owned thereafter
-  simple-env.sh               Developer-owned JVM environment settings
-  ikasan.bat                  Windows launcher
-  simple-env.bat              Developer-owned Windows JVM environment settings
-distribution/
-  pom.xml                     Deployment assembly and application dependency
-  distribution.xml            Editable ZIP contents
+  pom.xml                                    Application build and dependencies
+  persistence/                               Local Ikasan backup data and manifests (runtime)
+  src/main/java/                             Developer Java and Spring configuration
+  src/main/resources/                        Developer resources
+  src/test/java/                             Existing application tests
+  src/test/resources/<name>-override.properties
+config/
+  <name>.properties                          Shared application settings
+  local/local-execution-overrides.properties  Private settings
+bin/                                         Launchers and environment files
+distribution/                                Deployment POM and assembly
+user-flow-tests/                             Optional developer-owned flow tests
 ```
 
-`jar/generated/src/main/model/model.json` remains the source of truth. Keep it in version control. The application is built from `jar/generated/` and `jar/user/`; this separation prevents regeneration from replacing business implementations. New application and implementation artifacts include the project name (for example, `orders-generated` and `orders-user`), avoiding collisions between projects installed into the same Maven repository.
+Commit the model, layout marker, source and safe settings together. Preserve `generated/src/main/model/` when cleaning. Maven's build helper adds the sibling Java trees to `jar/`. A project named `orders` produces one application artifact named `orders-jar`.
 
-Existing projects with root-level `generated/` and `user/` remain supported in place. Studio does not move their files, introduce deployment modules, or change their Maven coordinates automatically. Most existing guides use paths relative to the application reactor: for a new project, that reactor is `jar/`; for a legacy project, it is the workspace root.
+### Application settings and local overrides
+
+1. Studio writes generated defaults to `generated/src/main/resources/application.properties`. It imports `config/<name>.properties` from the working directory. Use this second file for shared settings and placeholders. For setup the name starts as the project's artifact ID. For [an existing module](ExistingModuleAdoption.md) it comes from the imported module. Changing the diagram name leaves this file in place. The reserved names `application` and `module` use `-defaults` for the shared file.
+2. Studio offers a `local` configuration set for Run and Debug. It loads `jar/src/test/resources/<name>-override.properties` then `config/local/local-execution-overrides.properties` when present. Later settings take precedence. Keep team-safe test defaults in the first file and developer-specific settings in the Git-ignored second file. Review both before launching. Existing saved sets retain their selections.
+3. Studio Standalone and file-based Shell ZIPs include the shared file. The configuration-service profile obtains deployment settings from the service. Test resources and `config/local/` stay outside those distributions. Check any custom assemblies separately.
+
+Studio starts local Run and Debug from the workspace root. New `jar/src/test/resources/<name>-override.properties` files set `persistence.dir=./jar/persistence`. Ikasan creates backup metadata under `jar/persistence/ESB/` when the H2 backup service starts. The datasource URL still controls where the database lives. Deployed applications keep their own persistence settings.
+
+Studio preserves existing overrides and backup files. To use the same path in an older project with this layout, add `persistence.dir=./jar/persistence` to the local override loaded at launch. If you need to retain existing backups, stop the application before relocating the whole `persistence/` directory. Check for existing data at the destination first.
+
+Existing Studio projects with `jar/generated` and `jar/user` or root-level `generated` and `user` remain in place. In older guides, `user/src` corresponds to `jar/src` in the new layout. To enable Studio in a Maven checkout that already builds a module, see [Enable Studio on an existing module](ExistingModuleAdoption.md). Those projects retain their existing deployment build.
 
 ## Distribution profiles
 
-The tree above shows **Studio Standalone**, the default in the bundled packs. Choose a profile during project setup or use **Tools → Ikasan Studio → Distribution Profile…** in a configured project. For a project locked to an earlier bundled revision, first use **Tools → Ikasan Studio → Versions & Meta-Packs → Adopt Installed Meta-Pack Revision…** and review the revision change.
+New projects with the bundled Ikasan 4.1.6 and 5.1.0 packs use **Ikasan Shell** with file-based settings, independent H2 and migration tools. Ikasan 3.3.9 defaults to **Studio Standalone**. For a shared-components deployment that gets its settings from a server, choose **Ikasan Shell with Configuration Service**. A [custom pack](../src/main/resources/studio/metapack/METAPACK.md#distribution-profiles-generator-api-8) can make this the default.
+
+Choose a profile during setup or use **Tools → Ikasan Studio → Distribution Profile…** in a configured project. Existing projects retain their selection. For a project locked to an earlier bundled revision, first use **Tools → Ikasan Studio → Versions & Meta-Packs → Adopt Installed Meta-Pack Revision…** and review the revision change.
 
 | Profile | Contents of the versioned directory in the ZIP | Configuration |
 | --- | --- | --- |
@@ -38,7 +56,9 @@ Source import looks for `org.ikasan:ikasan-shell-distribution` in the original d
 1. For Shell, enter the **Deployment name** expected by CI and the configuration service. It controls the ZIP directory and application filename independently of IntelliJ's project name. Check the project version in the root POM separately.
 2. Select the independent H2 JAR if Shell should start an H2 server. This leaves the application's datasource unchanged. The migration files come from the matching Shell distribution where available. Including them never runs a database migration. Check the deployment's persistence path and database settings before using any migration command.
 3. Choose **Review Distribution Changes**. Inspect the proposed POMs, assembly and new scripts, then **Apply Distribution Changes**. Studio saves the reviewed changes together and requests a Maven reload. Existing environment files stay on disk when switching profiles. Review their contents before reusing a profile.
-4. Commit the reviewed project files. CI can run `mvn clean verify` from the workspace root with the application's JDK. The default Shell archive is `distribution/target/<deployment>-distribution-<version>-dist.zip`. Inside it, find `<deployment>-<version>/lib/<deployment>-<version>.jar`. Maven publication coordinates still come from the POMs. Check the CI artifact selector and service name against a known working deployment.
+4. Commit the reviewed project files. CI can run `mvn clean verify` from the workspace root with the application's JDK. Collect `distribution/target/<deployment>-distribution-<version>.zip` for Shell. Inside it, find `<deployment>-<version>/lib/<deployment>-<version>.jar`. The version comes from the distribution POM, normally inherited from the parent.
+
+Studio Standalone retains the `-dist.zip` suffix. Older Shell builds also retain it until you review and apply **Distribution Profile…** with the stock assembly execution. Check any CI selectors and Maven consumers before applying the change. The new Shell assembly attaches the ZIP without the `dist` classifier. A customised assembly execution may specify its own filename.
 
 For instance, a service deployment named `orders` on Ikasan 4.1.6 with both H2 options selected produces this layout. Versions of H2 and the migration files follow the BOM and Shell ZIP.
 
@@ -52,6 +72,9 @@ orders-1.2.3/
     ikasan-shell-4.1.6.jar
     h2-<version>.jar
     migration/
+      h2-1.4.200.jar
+      h2-2.4.240.jar
+      liquibase-changelog-contents.sql
     shell/spring-security-crypto.jar
 ```
 
@@ -59,13 +82,13 @@ The published 4.1.6 and 5.1.0 Shell JARs lack `TextEncryptor`. Their configurati
 
 ## Building and running
 
-Run `mvn clean verify` from the workspace root with the JDK required by the selected Ikasan version. Unzip `distribution/target/*-dist.zip`, change to its versioned directory and set `JAVA_HOME` and `PATH` to the deployment JDK.
+Run `mvn clean verify` from the workspace root with the JDK required by the selected Ikasan version. Extract the ZIP from `distribution/target/`, change to its versioned directory and set `JAVA_HOME` and `PATH` to the deployment JDK.
 
 - **Studio Standalone** runs in the foreground. Use `sh bin/ikasan.sh` or `bin\ikasan.bat`. Set JVM options in the matching `bin/simple-env` file.
 - **Ikasan Shell** uses `bash ./ikasan-simple.sh help` or `.\ikasan-simple.bat help` to list commands. Use `start-module` in place of `help` when the module settings are ready. Edit `distribution/shell/application.properties` in the source project to adjust Shell paths for the next build.
 - **Ikasan Shell with Configuration Service** uses `bash ./ikasan-config-service.sh help` or `.\ikasan-config-service.bat help`. Set `CONFIG_SERVICE_URL` in the deployment environment. The default is `http://localhost:8880`. Supply credentials through your deployment's normal secret handling. The service must provide the full application settings as well as Shell settings such as `module.name`, `lib.dir`, `persistence.dir`, and ports. Set `module.jar.name` to the deployment name if it differs from `module.name`. Test the service lookup, application startup and flow delivery in the target environment.
 
-Shell uses the published `org.ikasan:ikasan-shell-distribution` ZIP for the selected runtime. Maven repackages only the distribution module using Spring Boot. Its executable JAR contains the separate generated and user libraries, so IDE classpaths and flow tests keep their ordinary JARs.
+Shell uses the published `org.ikasan:ikasan-shell-distribution` ZIP for the selected runtime. Maven repackages only the distribution module using Spring Boot. The executable JAR contains the application library. Older projects retain separate generated and developer libraries.
 
 Newly generated builds exclude Studio's `studio-local.properties`, harness settings, flow-test wiring and local execution overrides from packaged libraries. The configuration-service profile also excludes the generated `application.properties`. Move any required local values to the deployment's configuration source. Inspect generated application settings, custom resources and scripts for environment data before publishing. These exclusions target known filenames.
 
@@ -78,9 +101,9 @@ Newly generated builds exclude Studio's `studio-local.properties`, harness setti
 
 ## Running flow tests
 
-For flow tests from the workspace root, use `mvn -pl jar/user-flow-tests -am test`. Alternatively, run `mvn -pl user-flow-tests -am test` from `jar/`. Legacy projects continue using the latter command at their workspace root.
+From the workspace root use `mvn -pl user-flow-tests -am test` for flow tests and `mvn -pl jar -am test` for application and verification tests. In older nested reactors, run `mvn -pl user-flow-tests -am test` and `mvn -pl generated -am test` from `jar/`.
 
-IntelliJ Run/Debug, independent H2, the local harness, environment settings and test fixtures use the application reactor as their working directory. Local overrides and runtime data therefore live under `jar/config/`, `jar/temporary-files/`, and other application-relative locations in new projects. Workspace instructions and the AI proposal inbox remain at the workspace root.
+IntelliJ Run and Debug, independent H2 and the local harness use the workspace root in new projects. Older nested projects keep `jar/` as their application working directory.
 
 ## What generation maintains
 

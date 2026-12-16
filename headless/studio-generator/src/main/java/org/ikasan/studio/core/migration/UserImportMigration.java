@@ -22,7 +22,7 @@ public final class UserImportMigration {
     public static List<MigrationWorkspace.Change> prepare(Path root, ModelMigration.Plan plan) throws Exception {
         Map<String,String> prefixes = MigrationRules.load(plan.sourceVersion(), plan.targetVersion()).userImportPrefixes();
         List<MigrationWorkspace.Change> changes = new ArrayList<>();
-        Path source = StudioProjectLayout.applicationRoot(root).resolve("user/src/main/java");
+        Path source = root.resolve(StudioProjectLayout.applicationPath(root, "user/src/main/java"));
         for (Path p = source; p != null && p.startsWith(root); p = p.getParent())
             if (Files.isSymbolicLink(p)) throw new IllegalArgumentException("Import migration does not follow symlinks: " + p);
         if (!Files.exists(source)) return changes;

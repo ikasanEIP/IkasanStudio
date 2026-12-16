@@ -58,6 +58,7 @@ import static org.ikasan.studio.ui.StudioUIUtils.displayIdeaWarnMessage;
 import org.ikasan.studio.core.project.DistributionScaffolding.FileChange;
 import org.ikasan.studio.core.project.DistributionScaffolding;
 import org.ikasan.studio.core.project.StudioProjectLayout;
+import org.ikasan.studio.core.project.FlowOwnership;
 
 /**
  * Encapsulates the Intellij representation of the ikasan Module
@@ -150,8 +151,10 @@ public class GeneratedProjectSynchronizer {
             }
 
             String workspacePath = project.getBasePath();
+            FlowOwnership owners = workspacePath == null ? null : FlowOwnership.read(Path.of(workspacePath));
+            if (owners != null) owners.validate(module);
             List<FileChange> scaffolding = workspacePath == null || workspacePath.isBlank()
-                    || !StudioProjectLayout.isNested(Path.of(workspacePath)) ? List.of()
+                    || !StudioProjectLayout.managedDistribution(Path.of(workspacePath)) ? List.of()
                     : DistributionScaffolding.prepare(Path.of(workspacePath),
                             ComponentLibrary.getMetaPackManifest(module.getMetaVersion()));
 
@@ -186,27 +189,27 @@ public class GeneratedProjectSynchronizer {
                             case PROPERTIES -> generateAndSavePropertiesConfig(project, module);
                             case FLOW -> {
                                 saveDebugSupportClasses(project, module);
-                                saveFlow(project, module, effectiveRequest.affectedFlow());
+                                saveFlow(project, module, effectiveRequest.affectedFlow(), owners);
                                 // A component added to the flow (e.g. an Ftp Consumer) can require its own
                                 // @ImportResource/@Import on ModuleConfig (see ComponentMeta#importResources /
                                 // #importConfigurationClasses) - without this, adding such a component to an
                                 // *existing* flow would leave ModuleConfig stale until some other change
                                 // happened to trigger a MODULE_STRUCTURE/FULL regeneration.
-                                generateAndSaveJavaCodeModuleConfig(project, module);
+                                generateAndSaveJavaCodeModuleConfig(project, module, owners);
                                 generateAndSavePropertiesConfig(project, module);
                             }
                             case MODULE_STRUCTURE -> {
                                 saveDebugSupportClasses(project, module);
-                                saveFlow(project, module, effectiveRequest.affectedFlow());
-                                generateAndSaveJavaCodeModuleConfig(project, module);
+                                saveFlow(project, module, effectiveRequest.affectedFlow(), owners);
+                                generateAndSaveJavaCodeModuleConfig(project, module, owners);
                                 generateAndSavePropertiesConfig(project, module);
                             }
                             case FULL -> {
                                 saveApplication(project, module);
                                 saveStudioInjectController(project, module);
                                 saveDebugSupportClasses(project, module);
-                                saveAllFlows(project, module);
-                                generateAndSaveJavaCodeModuleConfig(project, module);
+                                saveAllFlows(project, module, owners);
+                                generateAndSaveJavaCodeModuleConfig(project, module, owners);
                                 generateAndSavePropertiesConfig(project, module);
                             }
                             default -> {
@@ -295,7 +298,9 @@ public class GeneratedProjectSynchronizer {
     private void saveAiProjectContract(Project project, Module module, String catalogue) {
         StudioProjectFiles.createStartupGuidanceIfMissing(project);
         boolean nested = !Objects.equals(StudioProjectFiles.getApplicationBasePath(project), project.getBasePath());
-        StudioProjectFiles.createFileWithDirectories(project, "generated/IKASAN_STUDIO.md", AiProjectContractGenerator.studioGuide(module.getMetaVersion(), nested), null);
+        StudioProjectFiles.createFileWithDirectories(project, "generated/IKASAN_STUDIO.md", StudioProjectFiles.layout(project) == null
+                ? AiProjectContractGenerator.studioGuide(module.getMetaVersion(), nested)
+                : StudioProjectLayout.guidance(AiProjectContractGenerator.studioGuide(module.getMetaVersion())), null);
         StudioProjectFiles.createFileWithDirectories(project, "generated/src/main/model/model.schema.json", AiProjectContractGenerator.modelSchema(), null);
         StudioProjectFiles.createFileWithDirectories(project, "generated/src/main/model/component-catalogue.json", catalogue, null);
     }
@@ -314,6 +319,7 @@ public class GeneratedProjectSynchronizer {
         }
 
         try {
+            StudioProjectFiles.validateOwnership(project, uiContext.getIkasanModule());
             String templateString = ModelTemplate.create(uiContext.getIkasanModule());
             CommandProcessor.getInstance().executeCommand(
                 project,
@@ -389,6 +395,8 @@ public class GeneratedProjectSynchronizer {
         if (basePath == null) {
             throw new StudioRuntimeException("Cannot verify support customisations: project has no base path");
         }
+        if (StudioProjectFiles.layout(project) != null
+                && StudioProjectFiles.getUserImplementedClassFile(project, packageName, className) != null) return false;
         try {
             return !SourceModuleImport.preserveSupportCustomisation(
                     Path.of(basePath), packageName, className);
@@ -442,9 +450,9 @@ public class GeneratedProjectSynchronizer {
         }
     }
 
-    private void saveAllFlows(Project project, Module module) {
+    private void saveAllFlows(Project project, Module module, FlowOwnership owners) {
         for (Flow ikasanFlow : module.getFlows()) {
-            saveFlow(project, module, ikasanFlow);
+            saveFlow(project, module, ikasanFlow, owners);
         }
     }
 
@@ -457,11 +465,17 @@ public class GeneratedProjectSynchronizer {
                 StudioProjectFiles.deleteSubPackagesNotIn(project, StudioProjectFiles.GENERATED_CONTENT_ROOT, Generator.STUDIO_FLOW_PACKAGE, flowPackageNames));
     }
 
-    private void saveFlow(Project project, Module module, Flow ikasanFlow) {
+    private void saveFlow(Project project, Module module, Flow ikasanFlow, FlowOwnership owners) {
         if (ikasanFlow == null || !module.getFlows().contains(ikasanFlow)) {
             return;
         }
         String flowPackageName = Generator.STUDIO_FLOW_PACKAGE + "." + ikasanFlow.getJavaPackageName();
+        if (owners != null && owners.original().containsKey(ikasanFlow.getIdentity())) {
+            StudioProjectFiles.createJavaSourceFile(project, StudioProjectFiles.GENERATED_CONTENT_ROOT,
+                    StudioProjectFiles.SRC_MAIN_JAVA_CODE, flowPackageName, ikasanFlow.getJavaClassName(),
+                    owners.bridge(ikasanFlow), null);
+            return;
+        }
         generateAndSaveJavaCodeIkasanComponentFactory(project, module, flowPackageName, ikasanFlow);
         generateAndSaveJavaCodeIkasanFlow(project, module, flowPackageName, ikasanFlow);
         generateAndSaveUserImplementClassStubsForFlow(project, module, ikasanFlow);
@@ -844,10 +858,11 @@ public class GeneratedProjectSynchronizer {
         }
     }
 
-    private void generateAndSaveJavaCodeModuleConfig(Project project, Module module) {
+    private void generateAndSaveJavaCodeModuleConfig(Project project, Module module, FlowOwnership owners) {
         String templateString;
         try {
             templateString = ModuleConfigTemplate.create(module);
+            if (owners != null && templateString != null) templateString = owners.moduleConfig(templateString);
         } catch (StudioGeneratorException e) {
             throw new StudioRuntimeException("Template generation failed; no project files were changed", e);
         }

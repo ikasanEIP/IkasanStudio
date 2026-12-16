@@ -1,7 +1,7 @@
 # VdiExampleIkasan5 — complete public API 8 starter
 
 This standalone Maven project authors one resource-only pack:
-`org.ikasan.metapack:vdi-ikasan5-metapack:1.0.2`. It is assembled from the current official V5.1.0
+`org.ikasan.metapack:vdi-ikasan5-metapack:1.0.3`. It is assembled from the current official V5.1.0
 resource tree with its own ID and revision. No Studio checkout or Gradle build is needed on the VDI.
 Run `verify.py` from the kit root using JDK 17, or use the offline Maven command in the kit README.
 
@@ -17,10 +17,12 @@ SharedIkasan5, do not replace its source or choose a new ID: use the public engi
 and verify the existing pack independently. Tag actual private components `"paletteGroup": "Shared"`
 (or another consistent pack-defined group) and keep `generatorApiVersion` at least 8.
 
-The inherited `distribution` section defaults to Studio Standalone. A private pack can select
-`IKASAN_SHELL_CONFIG_SERVICE` as its default for new projects. Keep the matching version pins.
-See `reference/METAPACK.md` and `reference/ProjectLayout.md` in the kit, then verify the built ZIP
-with your deployment tooling.
+The kit sets `distribution.defaultProfile` to `IKASAN_SHELL_CONFIG_SERVICE`. This puts the Shell
+launchers and `config-service-env.sh` directly in the versioned directory inside
+`<deployment>-distribution-<version>.zip`. Set `CONFIG_SERVICE_URL` at deployment and supply the
+module settings through that service. For a file-based deployment select `IKASAN_SHELL`.
+Keep the matching version pins. See `reference/METAPACK.md` and `reference/ProjectLayout.md`
+in the kit, then verify the built ZIP with your deployment tooling.
 
 The kit provides the current official baseline and tests. It does not install private runtime libraries
 or generated application dependencies. Keep the authoring artifact and actual runtime libraries separate.

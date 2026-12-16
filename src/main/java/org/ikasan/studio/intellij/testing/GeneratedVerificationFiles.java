@@ -1,5 +1,6 @@
 package org.ikasan.studio.intellij.testing;
 
+import org.ikasan.studio.core.project.StudioProjectLayout;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -43,7 +44,7 @@ public final class GeneratedVerificationFiles {
                              GeneratedVerification.Bundle bundle, boolean archivePrevious) throws Exception {
         Path directory = project.resolve(GeneratedVerification.DIRECTORY);
         Path pom = project.resolve("pom.xml");
-        Path applicationPom = project.resolve("generated/pom.xml");
+        Path applicationPom = project.resolve(StudioProjectLayout.executablePom(project));
         if (Files.isSymbolicLink(applicationPom) || !Files.readString(applicationPom).equals(bundle.originalApplicationPom()))
             throw new IOException("Application POM changed; generate again");
         if (Files.isSymbolicLink(pom) || !Files.readString(pom).equals(expectedPom)

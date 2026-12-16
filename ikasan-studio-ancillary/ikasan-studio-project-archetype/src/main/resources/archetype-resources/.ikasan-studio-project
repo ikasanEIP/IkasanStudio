@@ -1,3 +1,3 @@
-formatVersion=1
+formatVersion=2
 createdBy=ikasan-studio-project-archetype
-applicationRoot=jar
+applicationRoot=.

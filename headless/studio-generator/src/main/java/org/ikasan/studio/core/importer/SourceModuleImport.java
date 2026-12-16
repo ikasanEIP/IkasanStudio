@@ -1,4 +1,5 @@
 package org.ikasan.studio.core.importer;
+import org.ikasan.studio.core.project.StudioProjectLayout;
 
 import com.github.javaparser.JavaParser;
 import com.github.javaparser.ParseResult;
@@ -138,7 +139,7 @@ public final class SourceModuleImport {
 
         /** Only a source file present in the saved, reviewed destination may stand in for a library factory. */
         public Path copiedFactorySource(InlineFactoryCall call) {
-            String path = "user/src/main/java/" + call.factoryClass().replace('.', '/') + ".java";
+            String path = StudioProjectLayout.developerRoot(destinationRoot) + "src/main/java/" + call.factoryClass().replace('.', '/') + ".java";
             return files.stream().anyMatch(file -> file.previous() != null && file.destination().equals(path))
                     ? destinationRoot.resolve(path) : null;
         }
@@ -183,23 +184,31 @@ public final class SourceModuleImport {
     /** Normal and explicitly customisable support sources share the same protected import path. */
     public static List<FileChoice> importableFiles(Analysis analysis) {
         List<FileChoice> result = new ArrayList<>(analysis.files());
-        analysis.managedFiles().stream().filter(file -> SUPPORT_CLASSES.containsValue(file.destination()))
+        analysis.managedFiles().stream().filter(file -> supportDestination(file.destination()))
                 .map(file -> new FileChoice(file.source(), file.destination(), file.bytes(), file.current(), false, false,
                         supportDescription(file.status()))).forEach(result::add);
         return List.copyOf(result);
     }
 
+    private static String supportMarker(Path destination) {
+        return StudioProjectLayout.resolveApplicationFile(SUPPORT_CUSTOMISATIONS, StudioProjectLayout.common(destination));
+    }
+
+    private static boolean supportDestination(String path) {
+        return SUPPORT_CLASSES.containsValue(path.startsWith("jar/src/") ? "user/" + path.substring(4) : path);
+    }
+
     public static boolean preserveSupportCustomisation(Path root, String packageName, String className) throws IOException {
-        String destination = "user/src/main/java/" + packageName.replace('.', '/') + "/" + className + ".java";
-        return SUPPORT_CLASSES.containsValue(destination) && Files.exists(safe(root, destination), LinkOption.NOFOLLOW_LINKS)
-                && supportCustomisations(existing(safe(root, SUPPORT_CUSTOMISATIONS))).contains(destination);
+        String destination = StudioProjectLayout.developerRoot(root) + "src/main/java/" + packageName.replace('.', '/') + "/" + className + ".java";
+        return supportDestination(destination) && Files.exists(safe(root, destination), LinkOption.NOFOLLOW_LINKS)
+                && supportCustomisations(existing(safe(root, supportMarker(root)))).contains(destination);
     }
 
     private static Set<String> supportCustomisations(String encoded) throws IOException {
         Set<String> paths = new TreeSet<>();
         if (encoded != null) for (String path : decode(encoded).lines().toList()) {
             if (path.isBlank() || path.startsWith("#")) continue;
-            if (!SUPPORT_CLASSES.containsValue(path)) throw new IOException("Invalid support customisation path: " + path);
+            if (!supportDestination(path)) throw new IOException("Invalid support customisation path: " + path);
             paths.add(path);
         }
         return paths;
@@ -273,15 +282,17 @@ public final class SourceModuleImport {
         if (units.isEmpty()) throw new IOException("No Java sources found under src/main/java. Select the original Maven project or reactor directory.");
         List<ManagedFile> managed = new ArrayList<>();
         Map<String, String> supportInputs = new TreeMap<>();
-        supportInputs.put(SUPPORT_CUSTOMISATIONS, Objects.toString(existing(safe(destination, SUPPORT_CUSTOMISATIONS)), ""));
+        String customisations = supportMarker(destination);
+        supportInputs.put(customisations, Objects.toString(existing(safe(destination, customisations)), ""));
         supportInputs.putAll(destinationWiring(destination, parser, checkCancelled));
         Map<String, String> expectedSupport = expectedSupport(destination, units, supportInputs, notes);
         for (Iterator<JavaSource> iterator = units.iterator(); iterator.hasNext();) {
             JavaSource java = iterator.next();
             String support = supportPath(java);
             if (support == null) continue;
-            String current = existing(safe(destination, support));
             String expected = expectedSupport.get(support);
+            support = StudioProjectLayout.resolveApplicationFile(support, StudioProjectLayout.common(destination));
+            String current = existing(safe(destination, support));
             SupportStatus status = current == null ? SupportStatus.DESTINATION_MISSING
                     : expected == null ? SupportStatus.UNVERIFIED
                     : !sameJava(parser, decode(current), expected) ? SupportStatus.DESTINATION_DIFFERS
@@ -380,7 +391,7 @@ public final class SourceModuleImport {
                     Set.of("SpringBootApplication", "SpringBootConfiguration").contains(a.getName().getIdentifier())))) {
                 notes.add("Original bootstrap is not copied; Studio owns application startup: " + java.relative()); continue;
             }
-            String target = "user/src/main/java/" + (java.pkg().isEmpty() ? "" : java.pkg().replace('.', '/') + "/") + java.path().getFileName();
+            String target = StudioProjectLayout.developerRoot(destination) + "src/main/java/" + (java.pkg().isEmpty() ? "" : java.pkg().replace('.', '/') + "/") + java.path().getFileName();
             String previous = existing(safe(destination, target));
             boolean referenced = recommended.contains(java);
             boolean duplicate = java.unit().getTypes().stream().anyMatch(type -> ambiguous.contains((java.pkg().isEmpty() ? "" : java.pkg() + ".") + type.getNameAsString()));
@@ -415,7 +426,7 @@ public final class SourceModuleImport {
             if (at < 0) continue;
             String resource = property.source().substring(at + marker.length());
             if (!resources.contains(resource) || Path.of(resource).getFileName().toString().startsWith("application")) continue;
-            String target = "user/src/main/resources/" + resource;
+            String target = StudioProjectLayout.developerRoot(destination) + "src/main/resources/" + resource;
             choices.add(new FileChoice(property.source(), target, encode(property.text().getBytes(StandardCharsets.ISO_8859_1)),
                     existing(safe(destination, target)), true, false, "Named @PropertySource resource of a recommended class; original classpath path is retained."));
         }
@@ -437,7 +448,7 @@ public final class SourceModuleImport {
 
     /** Include developer registrations even when no corresponding file exists in the checkout. */
     private static Map<String, String> destinationWiring(Path destination, JavaParser parser, Runnable checkCancelled) throws IOException {
-        Path sources = safe(destination, "user/src/main/java");
+        Path sources = safe(destination, StudioProjectLayout.developerRoot(destination) + "src/main/java");
         if (!Files.isDirectory(sources, LinkOption.NOFOLLOW_LINKS)) return Map.of();
         Map<String, String> inputs = new TreeMap<>();
         for (Path file : inventory(sources, null, checkCancelled)) {
@@ -473,7 +484,7 @@ public final class SourceModuleImport {
             if (destinationJava != null && parser.parse(decode(destinationJava)).getResult().stream()
                     .flatMap(u -> u.findAll(ClassOrInterfaceDeclaration.class).stream())
                     .anyMatch(t -> t.getNameAsString().equals(nested))) continue;
-            String target = "user/src/main/java/" + binary.replace('.', '/') + ".java";
+            String target = StudioProjectLayout.developerRoot(destination) + "src/main/java/" + binary.replace('.', '/') + ".java";
             ArrayList<Path> matches = new ArrayList<>();
             for (String owner : candidate.ownedPomDirectories()) {
                 Path file = safe(source, (owner.isBlank() ? "" : owner + "/") + "src/main/java/" + outer.replace('.', '/') + ".java");
@@ -702,7 +713,7 @@ public final class SourceModuleImport {
 
     /** Same bounded, encoded snapshot as Analysis.originalPom(), without parsing the entire checkout before Maven sync. */
     public static String destinationPomSnapshot(Path destination) throws IOException {
-        String snapshot = existing(safe(destination, "pom.xml"));
+        String snapshot = existing(safe(destination, StudioProjectLayout.applicationPom(destination)));
         if (snapshot == null) throw new IOException("The destination project has no pom.xml.");
         return snapshot;
     }
@@ -1045,7 +1056,7 @@ public final class SourceModuleImport {
             CompilationUnit unit = parsed.getResult().get();
             String pkg = unit.getPackageDeclaration().map(PackageDeclaration::getNameAsString).orElse("");
             if (scanned.stream().noneMatch(base -> pkg.equals(base) || pkg.startsWith(base + "."))) continue;
-            if (input.getKey().startsWith("user/")) userUnits.put(input.getKey(), unit);
+            if (input.getKey().startsWith("user/") || input.getKey().startsWith("jar/src/")) userUnits.put(input.getKey(), unit);
             for (TypeDeclaration<?> type : unit.getTypes()) {
                 if (type.getAnnotations().stream().map(annotation -> annotation.getName().getIdentifier())
                         .noneMatch(name -> SPRING_COMPONENTS.contains(name) || name.equals("SpringBootApplication"))) continue;
@@ -1249,7 +1260,7 @@ public final class SourceModuleImport {
                             + " at " + call.bean().generatedFile() + ":" + call.bean().line(), blocker)));
         }
         Set<String> referencedPaths = new HashSet<>();
-        analysis.identity().matchedImplementations().forEach(type -> referencedPaths.add("user/src/main/java/" + type.replace('.', '/') + ".java"));
+        analysis.identity().matchedImplementations().forEach(type -> referencedPaths.add(StudioProjectLayout.developerRoot(analysis.destinationRoot()) + "src/main/java/" + type.replace('.', '/') + ".java"));
         for (FileChoice file : analysis.files()) {
             // A reviewed merge or signature change can intentionally differ from the checkout.
             if (finalReview && file.previous() != null) continue;
@@ -1340,7 +1351,7 @@ public final class SourceModuleImport {
                 .filter(action -> requiresReviewAfterRegistration(registration, action))
                 .forEach(action -> { text.append("- ").append(action.subject()).append('\n');
                     action.evidence().forEach(item -> text.append("  ").append(item).append('\n')); });
-        text.append("- Put new Spring wiring under user/ in a package scanned by the generated Application. Match generated @Resource bean names or provide explicit aliases/qualifiers. Do not blindly scan the original configuration; avoid duplicate beans and circular dependencies.\n")
+        text.append("- Put new Spring wiring in developer sources in a package scanned by the generated Application. Match generated @Resource bean names or provide explicit aliases/qualifiers. Do not blindly scan the original configuration; avoid duplicate beans and circular dependencies.\n")
                 .append("- Verify configuration prefixes at the original factory call sites and check the published factory API. Properties are reviewed separately.\n")
                 .append("- Restore non-properties resources, service-provider registrations and any reflection-only classes manually. Source recommendation is conservative.\n")
                 .append("- Compile, package and run with the selected environment and matching JDK. Record bean/binding failures separately from unavailable infrastructure. Compilation or idle process existence does not prove delivery.\n")
@@ -1396,7 +1407,7 @@ public final class SourceModuleImport {
         if (analysis.beans().stream().filter(other -> other.name().equals(bean.name()) || other.type().equals(bean.type())).count() != 1
                 || conflictsWithBean(available, bean))
             return "Check for another use of this class or bean name before registering the original constructor.";
-        String target = "user/src/main/java/" + bean.type().replace('.', '/') + ".java";
+        String target = StudioProjectLayout.developerRoot(analysis.destinationRoot()) + "src/main/java/" + bean.type().replace('.', '/') + ".java";
         List<FileChoice> copies = analysis.files().stream().filter(file -> file.destination().equals(target)).toList();
         if (copies.size() != 1) return "Check the source of " + target + " before registering this bean.";
         FileChoice file = copies.get(0);
@@ -1706,7 +1717,7 @@ public final class SourceModuleImport {
         String className = null, destination = null;
         for (int number = 1; number <= 1000; number++) {
             String candidate = "ImportedSourceComponents" + (number == 1 ? "" : number);
-            String path = "user/src/main/java/" + pkg.replace('.', '/') + "/" + candidate + ".java";
+            String path = StudioProjectLayout.developerRoot(analysis.destinationRoot()) + "src/main/java/" + pkg.replace('.', '/') + "/" + candidate + ".java";
             if (!reserved.contains(path) && !Files.exists(safe(analysis.destinationRoot(), path), LinkOption.NOFOLLOW_LINKS)) {
                 className = candidate; destination = path; break;
             }
@@ -1766,7 +1777,7 @@ public final class SourceModuleImport {
                              boolean acceptIdentity, Map<String, String> reviewedJava, SpringRegistration registration,
                              SourceBuilderSettingsRecovery.Plan builderSettings, Set<String> confirmedDependencies,
                              String finalReview) throws Exception {
-        if (finalReview != null && !Objects.equals(existing(safe(analysis.destinationRoot(), "pom.xml")), analysis.originalPom()))
+        if (finalReview != null && !Objects.equals(existing(safe(analysis.destinationRoot(), StudioProjectLayout.applicationPom(analysis.destinationRoot()))), analysis.originalPom()))
             throw new IOException("pom.xml changed since Maven review. Retry the dependency check.");
         if (builderSettings != null && !builderSettings.equals(SourceBuilderSettingsRecovery.preview(analysis)))
             throw new IOException("Builder settings or source changed since review. Analyse and review again.");
@@ -1808,7 +1819,7 @@ public final class SourceModuleImport {
             }
         }
         for (Entry<String,String> input : analysis.supportInputs().entrySet())
-            if (!Objects.equals(input.getKey().equals(SUPPORT_CUSTOMISATIONS)
+            if (!Objects.equals(input.getKey().equals(supportMarker(analysis.destinationRoot()))
                     ? Objects.toString(existing(safe(analysis.destinationRoot(), input.getKey())), "")
                     : existing(safe(analysis.destinationRoot(), input.getKey())), input.getValue()))
                 throw new IOException(input.getKey().endsWith(".java")
@@ -1860,9 +1871,9 @@ public final class SourceModuleImport {
         List<ManagedFile> customSupport = analysis.managedFiles().stream().filter(file -> files.contains(file.source())
                 && !Objects.equals(writes.get(analysis.destinationRoot().resolve(file.destination())), file.current())).toList();
         if (!customSupport.isEmpty()) {
-            Path marker = safe(analysis.destinationRoot(), SUPPORT_CUSTOMISATIONS);
+            Path marker = safe(analysis.destinationRoot(), supportMarker(analysis.destinationRoot()));
             String previous = existing(marker);
-            if (!Objects.equals(Objects.toString(previous, ""), analysis.supportInputs().get(SUPPORT_CUSTOMISATIONS)))
+            if (!Objects.equals(Objects.toString(previous, ""), analysis.supportInputs().get(supportMarker(analysis.destinationRoot()))))
                 throw new IOException("Support customisations changed since review. Analyse again.");
             Set<String> preserved = supportCustomisations(previous);
             customSupport.forEach(file -> preserved.add(file.destination()));
@@ -1871,7 +1882,7 @@ public final class SourceModuleImport {
                     + String.join("\n", preserved) + "\n").getBytes(StandardCharsets.UTF_8)));
         }
         if (!dependencies.isEmpty()) {
-            Path target = safe(analysis.destinationRoot(), "pom.xml");
+            Path target = safe(analysis.destinationRoot(), StudioProjectLayout.applicationPom(analysis.destinationRoot()));
             if (!Objects.equals(existing(target), analysis.originalPom())) throw new IOException("pom.xml changed since review. Analyse again.");
             originals.put(target, analysis.originalPom()); writes.put(target, encode(pomAfter(analysis, dependencies, confirmedDependencies).getBytes(StandardCharsets.UTF_8)));
         }
@@ -1882,11 +1893,11 @@ public final class SourceModuleImport {
                 originals.put(target, encode(builderSettings.destinationInputs().get(output.getKey()).getBytes(StandardCharsets.UTF_8)));
                 writes.put(target, encode(output.getValue().getBytes(StandardCharsets.UTF_8)));
             }
-            Path backup = safe(analysis.destinationRoot(), "user/import-reviews/model-before-builder-recovery-" + UUID.randomUUID() + ".json");
+            Path backup = safe(analysis.destinationRoot(), StudioProjectLayout.developerRoot(analysis.destinationRoot()) + "import-reviews/model-before-builder-recovery-" + UUID.randomUUID() + ".json");
             originals.put(backup, null);
             writes.put(backup, encode(builderSettings.destinationInputs().get(ProjectArtifactRenderer.MODEL).getBytes(StandardCharsets.UTF_8)));
         }
-        Path report = safe(analysis.destinationRoot(), "user/import-reviews/" + UUID.randomUUID() + ".md");
+        Path report = safe(analysis.destinationRoot(), StudioProjectLayout.developerRoot(analysis.destinationRoot()) + "import-reviews/" + UUID.randomUUID() + ".md");
         originals.put(report, null); writes.put(report, encode(((finalReview == null
                 ? report(analysis, files, dependencies, registration, reviewedJava) : finalReview)
                 + (analysis.identity().requiresApproval() && acceptIdentity ? "\nDeveloper explicitly approved the mismatched/unverified checkout identity.\n" : "")

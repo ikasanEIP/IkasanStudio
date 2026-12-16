@@ -21,6 +21,9 @@ import org.ikasan.studio.core.model.ikasan.instance.Flow;
 import org.ikasan.studio.core.model.ikasan.instance.FlowElement;
 import org.ikasan.studio.core.project.DistributionScaffolding;
 import org.ikasan.studio.core.project.StudioProjectLayout;
+import org.ikasan.studio.core.project.ApplicationLayout;
+import org.ikasan.studio.core.project.FlowOwnership;
+import org.ikasan.studio.core.configuration.EnvironmentProperties;
 
 /** Shared Studio-owned project rendering for IDE migration and offline preview; never writes files. */
 public final class ProjectArtifactRenderer {
@@ -29,13 +32,21 @@ public final class ProjectArtifactRenderer {
 
     public static Map<String, String> render(Path workspace, Module module) throws Exception {
         Path application = StudioProjectLayout.applicationRoot(workspace);
-        Map<String, String> rendered = render(module, Files.readString(application.resolve("pom.xml")));
-        if (application.equals(workspace)) return rendered;
+        boolean common = StudioProjectLayout.common(application);
+        Map<String, String> rendered = render(module, Files.readString(application.resolve(StudioProjectLayout.applicationPom(application))));
+        if (application.equals(workspace) && !common) return rendered;
         Map<String, String> files = new LinkedHashMap<>();
-        rendered.forEach((path, text) -> files.put("jar/" + path, text));
-        files.put("jar/generated/IKASAN_STUDIO.md", AiProjectContractGenerator.studioGuide(module.getMetaVersion(), true));
+        rendered.forEach((path, text) -> files.put(StudioProjectLayout.applicationPath(workspace, path), text));
+        if (common) {
+            ApplicationLayout layout = ApplicationLayout.read(workspace);
+            FlowOwnership owners = FlowOwnership.read(workspace);
+            if (owners != null) owners.applyTo(module, files);
+            files.computeIfPresent(EnvironmentProperties.APPLICATION_CONFIGURATION, (key, text) -> layout.properties(text));
+            files.computeIfPresent("generated/IKASAN_STUDIO.md", (key, text) -> StudioProjectLayout.guidance(text));
+        } else files.put("jar/generated/IKASAN_STUDIO.md", AiProjectContractGenerator.studioGuide(module.getMetaVersion(), true));
         files.put("pom.xml", Files.readString(workspace.resolve("pom.xml")));
-        files.put("distribution/pom.xml", Files.readString(workspace.resolve("distribution/pom.xml")));
+        if (StudioProjectLayout.managedDistribution(workspace))
+            files.put("distribution/pom.xml", Files.readString(workspace.resolve("distribution/pom.xml")));
         for (DistributionScaffolding.FileChange change : DistributionScaffolding.prepare(workspace,
                 ComponentLibrary.getMetaPackManifest(module.getMetaVersion())))
             files.put(change.path(), change.content());
