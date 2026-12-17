@@ -1,21 +1,22 @@
 # Internal meta-pack authoring contract
 
-This project authors a resource-only Ikasan Studio pack. Read the kit README, WORKFLOW.md,
-GENERATION_RULES.md, schemas and public examples before editing. Their paths may be one level
-above the starter workspace; attach them explicitly in Chat when needed. No Studio/Dashboard
-checkout is required. Follow the organisation's approved Copilot, source-access and network policies;
-a local IDE and prompt instructions are not data-isolation controls.
+Read the pack's `HANDOVER.md` first if present, then `AGENTS.md` and the local README.
+Use the team's tested kit, approved dependencies and reference fixture. Keep private work
+inside approved systems. An assistant running in an IDE may use remote inference.
 
-Start each new pack, change or review with **Before starting work** in the starter's
-`AGENTS.md`. Use the current guides in a local IkasanStudio checkout when available.
-Otherwise read `reference/MetaPackCopilotGuide.md` and `reference/CustomMetaPackHandover.md`
-in this kit. Record the Studio revision and flag compatibility issues before editing.
+For a new team handover, see `reference/CustomMetaPackHandover.md` and
+`reference/MetaPackTeamHandoverTemplate.md` in the kit. Complete `HANDOVER.md` only in the
+pack repository. Check the current Studio guides when available. With just the kit, read
+`reference/MetaPackCopilotGuide.md` and `reference/CustomMetaPackHandover.md`.
+Record the Studio revision and flag compatibility issues before editing.
 
 If the API 8 generator or test kit is missing, use the Studio checkout's
 `downloads/prepare_kit.py v5 <new-folder>` on JDK 17. With an extracted kit, use
 `python verify.py` at its root. Use the verified `work/maven-repository` with the existing
 private pack and its approved settings. Keep its source and ID. Report missing private
 dependencies separately from the public starter result.
+Build the team's own POM with `mvn clean verify` on JDK 17 using that repository.
+`verify.py --build-only` tests only the extracted kit's starter.
 For an existing pack, `.github/prompts/00-review-pack.prompt.md` starts a read-only review.
 
 For application acceptance read `docs/APPLICATION_ACCEPTANCE.md` in the kit root.

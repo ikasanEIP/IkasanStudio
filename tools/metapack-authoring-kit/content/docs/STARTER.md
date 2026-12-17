@@ -1,5 +1,8 @@
 # SharedIkasan4 — public starter for internal adaptation
 
+Joining an existing project? Start in that checkout with its `HANDOVER.md` and build
+its own POM. See `reference/CustomMetaPackHandover.md` in the kit for setup.
+
 Read [the kit README](../README.md) first. This starter was assembled from Studio's maintained Maven
 example and already has its required public artifacts in the bundled repository. You do **not** need
 the Studio checkout or a publishToMavenLocal step on the VDI.

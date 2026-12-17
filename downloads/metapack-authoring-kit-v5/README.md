@@ -18,7 +18,9 @@ reported problem and retry with `python C:\ik5\verify.py`. To check files alone 
 
 ## Use the prepared kit
 
-- **Existing pack** — Keep its source, ID and settings. Point IntelliJ's project Maven
+- **Existing pack** — Read its `HANDOVER.md` and [reproduce the team's reference test](../../docs/CustomMetaPackHandover.md#join-an-existing-pack).
+  Maintainers can [prepare the handover once](../../docs/CustomMetaPackHandover.md#hand-over-an-existing-pack).
+  Keep the source, ID and settings. Point IntelliJ's project Maven
   local repository at `C:\ik5\work\maven-repository`. Use your approved Maven settings to
   provision any additional private dependencies there. Run the following in the pack repository.
 

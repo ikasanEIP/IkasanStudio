@@ -127,7 +127,12 @@ class KitTests(unittest.TestCase):
                 handover = (manuals / "CustomMetaPackHandover.md").read_text(encoding="utf-8")
                 self.assertIn("](MetaPackCopilotGuide.md)", handover)
                 self.assertIn("](MetaPackCopilotGuide.md#existing-pack-repositories)", handover)
+                self.assertIn("](MetaPackTeamHandoverTemplate.md)", handover)
+                template = "MetaPackTeamHandoverTemplate.md"
+                self.assertEqual((builder.ROOT / "docs" / template).read_text(encoding="utf-8"),
+                                 (manuals / template).read_text(encoding="utf-8"))
                 copilot = (manuals / "MetaPackCopilotGuide.md").read_text(encoding="utf-8")
+                self.assertIn("](CustomMetaPackHandover.md#join-an-existing-pack)", copilot)
                 self.assertIn("](../docs/APPLICATION_ACCEPTANCE.md)", copilot)
                 self.assertIn("](../docs/APPLICATION_ACCEPTANCE.md)", handover)
                 self.assertIn("](METAPACK.md#distribution-profiles-generator-api-8)", copilot)
@@ -159,6 +164,11 @@ class KitTests(unittest.TestCase):
                 # The offline kit replaces the Maven example's Copilot instructions.
                 offline = (HERE / content / copilot).read_text(encoding="utf-8")
                 self.assertIn("AGENTS.md", offline)
+                readme = (HERE / content / "README.md").read_text(encoding="utf-8")
+                self.assertIn("](reference/MetaPackTeamHandoverTemplate.md)", readme)
+                for entry in (instructions, offline, readme):
+                    self.assertIn("HANDOVER.md", entry)
+                self.assertIn("mvn clean verify", offline)
                 for manual in ("MetaPackCopilotGuide.md", "CustomMetaPackHandover.md"):
                     self.assertIn("docs/" + manual, instructions)
                     self.assertIn("reference/" + manual, offline)

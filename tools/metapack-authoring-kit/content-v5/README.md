@@ -2,7 +2,7 @@
 
 This public kit supplies a complete **VdiExampleIkasan5** pack, the matching Studio generator and test
 kit, public Maven build dependencies, sources, schemas and authoring guidance. No private shared
-components are included. The example ID is deliberately different from both V5.1.0 and SharedIkasan5.
+components are included. The example uses a distinct ID so it can coexist with V5.1.0.
 
 - Meta-pack authoring: **JDK 17**, Maven 3.8.6 or newer Maven 3.x, Python 3.10+.
 - Generated applications: **Ikasan 5.1.0 / JDK 25 LTS**.
@@ -47,7 +47,12 @@ in a separate scratch project on JDK 25. Choose **Studio Standalone** for a loca
 without a configuration server. Verify the [deployment ZIP](reference/ProjectLayout.md#distribution-profiles)
 separately with the profile your CI uses.
 
-## Continue an existing private pack (e.g. SharedIkasan5)
+## Continue an existing private pack
+
+Start with the pack's `HANDOVER.md` and the [first-run checks](reference/CustomMetaPackHandover.md#join-an-existing-pack).
+Maintainers can [prepare that file once](reference/CustomMetaPackHandover.md#hand-over-an-existing-pack)
+using the [blank template](reference/MetaPackTeamHandoverTemplate.md). Keep the completed
+copy in the team repository.
 
 Do **not** replace the existing pack's source or change its ID. The kit is a public baseline and
 an offline source of the matching `studio-generator` and `studio-test-kit` artifacts, both at
@@ -71,8 +76,9 @@ for the private project, adding private library dependencies through approved in
 5. Run your private pack's own `mvn clean verify` on JDK 17, then compile and run a representative
    generated application with JDK 25, using your approved internal Maven repository.
 
-The kit does not modify your existing Maven cache or download anything on the VDI. Do not blindly
-merge repositories: repository identities, private artifacts and newer snapshot revisions may differ.
+Public verification uses an isolated offline repository. Specify a separate application
+cache with `--repository` and use `--resolve` only with approved repositories.
+Avoid merging caches. Repository identities, private artifacts and snapshot revisions may differ.
 If using another local repository is unavoidable, a maintainer should explicitly install the kit's
 matching generator and test-kit binary/POM/source artifacts and provision their declared public
 transitive dependencies through the approved route. Keep an inventory of the artifact hashes and

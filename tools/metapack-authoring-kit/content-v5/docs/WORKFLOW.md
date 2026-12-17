@@ -2,14 +2,23 @@
 
 ## 1. Establish the baseline
 
-Run the unmodified verifier first. Record build-receipt.json, the SHA-256 and the installed Studio
+**Existing pack** — Start with its `HANDOVER.md` and the
+[existing team instructions](../reference/CustomMetaPackHandover.md#join-an-existing-pack).
+Use a verified kit outside the repository. Build the team's own POM and run its reference
+fixture before changing any component. Preserve the pack ID and approved baseline.
+
+**New pack** — Start from the verified `starter/` only. Keep `AGENTS.md` and the
+hidden `.github/` instructions. [Prepare a team handover](../reference/CustomMetaPackHandover.md#hand-over-an-existing-pack)
+with repeatable commands and evidence.
+
+For either route, verify the public kit before using it. Record `build-receipt.json`, the ZIP hash and the installed Studio
 build. The public example targets Ikasan 5.1.0/JDK 25 (authoring JDK 17, generator API 8). Confirm the shared library actually targets
-that release. Choose a stable internal pack ID/coordinates before creating real Studio projects.
+that release. Choose new coordinates only when creating a new pack.
 Keep upstream baseline revision and intentional changes in an internal BASELINE.md.
 
-Copy the kit into an internal repository using your approved tools if desired; GitHub access is not
-required to build it. Do not commit dependency repositories, work/, target/, credentials or private
-artifacts to a public repository. The grouped public Dev Null Producer is a metadata teaching example only.
+Keep the full kit, caches, machine settings, credentials and build output outside the
+pack repository. Store private descriptors, tests and approved fixtures only in the
+team repository. The public example is a teaching aid.
 
 ## 2. Inventory one representative shared component
 
@@ -34,9 +43,10 @@ Add the actual private library dependency to the generated application's descrip
 project's test classpath. Configure its version/BOM handling explicitly. Choose private coordinates if starting a new pack; keep an existing private pack ID stable. Tag actual
 shared descriptors with `"paletteGroup": "Shared"`; the manifest must declare API 8 or higher.
 
-Run verify.py --build-only. It still runs offline. A newly introduced library or Maven plugin requires
-explicit approved provisioning into work/maven-repository. Do not weaken tests or change expected
-business output to get past missing dependencies. A copied base pack requires ongoing upstream review.
+For a separate pack repository, run its own `mvn clean verify` on JDK 17 with the
+kit's writable `work/maven-repository`. Only use `verify.py --build-only` when testing
+edits inside the extracted kit's `starter/`. Provision missing libraries and Maven plugins
+through the approved route. Preserve test expectations. Review upstream changes regularly.
 
 ## 4. Prove import and generated application behaviour
 

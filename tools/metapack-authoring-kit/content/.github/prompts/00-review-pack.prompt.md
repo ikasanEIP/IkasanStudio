@@ -1,4 +1,7 @@
-Review the existing pack without editing it. Follow the pack's own instructions and read
+Review the existing pack without editing it. Start with its HANDOVER.md, README.md,
+AGENTS.md and .github/copilot-instructions.md. Check that a new developer can reproduce
+the reference test with a clean clone and approved artifacts. Flag reliance on a previous
+chat, local build, personal path or cached credentials. Follow the pack's rules and read
 `docs/MetaPackCopilotGuide.md` and `docs/CustomMetaPackHandover.md` in the local IkasanStudio
 checkout. Record the Studio commit. If only the kit is available, use the manuals under
 `reference/` and `build-receipt.json` in the kit root, one level above `starter/`.

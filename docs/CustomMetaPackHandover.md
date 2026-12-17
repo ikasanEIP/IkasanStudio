@@ -2,8 +2,81 @@
 
 ## Start here
 
-Using Copilot? The [meta-pack Copilot guide](MetaPackCopilotGuide.md) includes a review
-prompt for existing packs and a checklist for testing one component through deployment.
+| Your task | Start here |
+| --- | --- |
+| Join a team that already has a pack | [Open the existing pack](#join-an-existing-pack) |
+| Prepare an existing pack for colleagues | [Set up the team handover once](#hand-over-an-existing-pack) |
+| Create an independent pack | [Choose a starter](#create-a-new-pack) |
+
+**Keep the two repositories separate.** Studio publishes generic tooling, instructions and
+public examples. Keep private source, libraries, descriptors, templates, models, settings,
+probes, reports and team instructions inside the approved environment. Use only an approved
+assistant for private work. Reproduce public Studio issues with public classes and synthetic
+data. Keep private screenshots and logs inside the organisation.
+
+## Join an existing pack
+
+Start in the team's pack checkout. Keep its identity, history, components and build.
+The kit's `starter/` and `samples/` are public examples. Leave the pack checkout intact.
+
+1. Read the pack's `HANDOVER.md`, `README.md`, `AGENTS.md` and
+   `.github/copilot-instructions.md`. If the team uses another entry file, follow its
+   README. Use the team's tested Studio revision and dependency sources. Review any
+   newer guidance separately before changing the approved baseline.
+2. [Prepare the matching kit](#restricted-network--vdi-authoring-kit) or use the verified
+   team kit. Check the receipt and archive hashes. Build the **pack's own POM** on JDK 17
+   with the printed Maven repository. `verify.py --build-only` builds only the kit's
+   `starter/`, even when invoked from another checkout.
+3. Run the **team's fixture** with the newly built JAR, saved model and approved library.
+   Use the team's script or follow [application acceptance](../tools/metapack-authoring-kit/content/docs/APPLICATION_ACCEPTANCE.md).
+   Check `report.json` for the intended pack ID, revision, JAR hash and `supplied-model`.
+   The default public flow cannot verify a private component.
+4. Trace one working component from its descriptor through generated Java, Spring wiring
+   and tests. Use the [component checklist](MetaPackCopilotGuide.md#prove-one-component-in-a-scratch-application).
+   Re-run the relevant checks after changes. Record gaps in the pack repository.
+
+A new assistant session can start with this request once the team handover is in place.
+
+> Read HANDOVER.md in this repository and follow its first-run instructions using the
+> approved local tools. Check the working tree first. Reproduce the existing component
+> test before proposing changes. Report each result, missing prerequisite and responsible
+> team. Preserve existing work. Do not edit tracked files, publish or push during setup.
+
+## Hand over an existing pack
+
+The maintainer preparing the first team branch can give this request to an approved
+assistant in the **private pack checkout**. Complete the [team handover template](MetaPackTeamHandoverTemplate.md)
+only in that repository.
+
+> Read the team's existing instructions and acceptance notes. Inspect the working tree,
+> POM, manifest, tests, scripts and recorded results. Use the team handover template
+> linked here to create or update HANDOVER.md at the pack root. Preserve existing rules.
+> Replace examples with tested, repository-relative commands and team-owned access
+> instructions. Flag unknowns with the responsible role. Point README.md, AGENTS.md and
+> .github/copilot-instructions.md at HANDOVER.md. Check for dependencies on a developer's
+> machine, prior conversations or local Maven installs. Show the proposed file list and
+> outstanding checks. Leave the pack logic, revision and remotes unchanged. Do not commit
+> or push.
+
+**Before sharing a development branch**, confirm the Git root, internal destination and
+branch. Use `git status --short --branch --untracked-files=all`, `git diff` and
+`git diff --cached`. Review the commits being shared as well. Check that Git includes
+hidden instructions and all required fixture files. Exclude credentials, machine paths,
+generated workspaces, caches and binaries. Keep private runtime implementations in
+their own library repository. Follow the team's review process and record open checks
+alongside the results already obtained.
+
+**Test the handover** with another developer, a clean clone of that branch, a fresh
+assistant session and a separate application cache. Give them just `HANDOVER.md`.
+Have them reproduce a positive run and a controlled failure without the first developer's
+machine or chat. Fix missing steps in that file. A development branch can be shared for
+this exercise while deployment checks are pending. Record actual Shell launch, service
+integration and CI deployment separately before claiming compatibility with those environments.
+
+## Create a new pack
+
+The [meta-pack Copilot guide](MetaPackCopilotGuide.md) includes a review prompt
+and a checklist for testing one component through deployment.
 
 Choose the Ikasan release your components run against. Both Maven starters use **JDK 17** for pack development. The generated application uses the JDK in the table.
 
@@ -32,7 +105,7 @@ into your own instructions once and keep your private rules.
 1. Build the unmodified example. Follow the [V4 Maven build](../ikasan-studio-ancillary/example-metapack/README.md#build) or prepare the offline kit. The preparation command runs `verify.py` for you. Read the extracted README and open `starter/` in IntelliJ.
 2. [Install the pack JAR](#install-into-studio), restart IntelliJ and select the example in a scratch project. Try the sample model. Choose **Studio Standalone** for a local demo without a configuration server.
 3. Give a new pack its own ID and Maven coordinates. Keep the resource directory, manifest and tests aligned. Reuse the original ID when updating an existing pack.
-4. Add one representative component and verify its generated Java, Spring wiring and configuration against the actual runtime library. The kit includes `docs/WORKFLOW.md`, `docs/GENERATION_RULES.md` and numbered Copilot prompts under `.github/prompts/`. After editing the starter, run `python verify.py --build-only`.
+4. Add one representative component and verify its generated Java, Spring wiring and configuration against the actual runtime library. The kit includes `docs/WORKFLOW.md`, `docs/GENERATION_RULES.md` and numbered Copilot prompts under `.github/prompts/`. Run `mvn clean verify` in your repository. Use `python verify.py --build-only` only for edits inside the kit's `starter/`.
 5. Build and run the [generated application](#check-the-generated-application). Check first delivery, idle readiness and a second delivery in the same process before expanding the catalogue.
 
 ### Check the generated application

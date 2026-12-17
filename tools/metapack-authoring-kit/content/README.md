@@ -56,6 +56,11 @@ into this kit or send it back outside work.
 
 ## Continue an existing private pack
 
+Start with the pack's `HANDOVER.md` and the [first-run checks](reference/CustomMetaPackHandover.md#join-an-existing-pack).
+Maintainers can [prepare that file once](reference/CustomMetaPackHandover.md#hand-over-an-existing-pack)
+using the [blank template](reference/MetaPackTeamHandoverTemplate.md). Keep the completed
+copy in the team repository.
+
 Keep the private source, pack ID and project settings. Use the full path of this kit's
 `work/maven-repository` in IntelliJ and Maven. An older generator or test kit can share the
 same `0.1.0-SNAPSHOT` version. With the kit prepared in `C:\ik4`, run

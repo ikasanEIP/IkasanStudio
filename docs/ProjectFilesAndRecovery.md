@@ -186,9 +186,9 @@ The manager shows **Studio files** between the Base and Override lists. Open a
 file from either list with a double-click or **Open File**, or use the links in
 the Studio section to open the generated or developer-owned properties.
 Project setup creates the Git-ignored `config/local/local-execution-overrides.properties`
-under the application reactor. It starts empty for standard packs. For
-`SharedIkasan5`, it supplies the local logging and embedded web-server SSL
-overrides. New sets preselect it as their final Override, so edits to the file
+under the application reactor. It starts empty for standard packs. One external
+pack receives local logging and embedded web-server SSL overrides for compatibility.
+New sets preselect it as their final Override, so edits to the file
 are shared by sets that reference it.
 New files start as Base. Select a file and use **Make Override** or **Make Base**
 to change its role. Within a role, later files win for duplicate keys. Existing

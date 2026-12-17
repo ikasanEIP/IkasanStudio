@@ -1,5 +1,8 @@
 # VdiExampleIkasan5 — complete public API 8 starter
 
+Joining an existing project? Start in that checkout with its `HANDOVER.md` and build
+its own POM. See `reference/CustomMetaPackHandover.md` in the kit for setup.
+
 This standalone Maven project authors one resource-only pack:
 `org.ikasan.metapack:vdi-ikasan5-metapack:1.0.3`. It is assembled from the current official V5.1.0
 resource tree with its own ID and revision. No Studio checkout or Gradle build is needed on the VDI.
@@ -12,8 +15,8 @@ The Dev Null Producer descriptor has `"paletteGroup": "Example"` to demonstrate 
 all other untagged standard components remain under Core. No private/shared component is included.
 
 If starting a new private pack, choose a distinct ID and Maven coordinates, keep the manifest/runtime
-contract, and adapt the tests and archive paths consistently. If updating an existing pack such as
-SharedIkasan5, do not replace its source or choose a new ID: use the public engine/test-kit repository
+contract, and adapt the tests and archive paths consistently. For an existing pack, preserve
+its source and ID. Use the public engine/test-kit repository
 and verify the existing pack independently. Tag actual private components `"paletteGroup": "Shared"`
 (or another consistent pack-defined group) and keep `generatorApiVersion` at least 8.
 

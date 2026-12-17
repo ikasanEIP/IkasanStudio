@@ -4,17 +4,23 @@ For a **new pack**, choose a starter in the [developer handover](CustomMetaPackH
 Build it unchanged, give the new pack a unique ID and prove one representative component
 before expanding the catalogue. In the offline kit, start with `python verify.py` at the kit root.
 
-For an **existing pack**, keep your repository and compare it with the current baseline for
-the same Ikasan release. Give Copilot this guide, the pack's own instructions, manifest,
-tests and one representative application. Use only material approved for your environment.
-Keep private source, credentials and build logs within their authorised boundaries.
+For an **existing pack**, [join the existing team](CustomMetaPackHandover.md#join-an-existing-pack).
+Start with the pack's `HANDOVER.md` and use the team's tested baseline to reproduce one
+component. Compare with the latest guidance for the same Ikasan release before proposing
+an upgrade. Keep private source, credentials and build logs within their authorised boundaries.
 
 ## Existing pack repositories
 
-Current starters include `AGENTS.md` and `.github/copilot-instructions.md`. If your pack
-predates these instructions, add this paragraph to its `.github/copilot-instructions.md`.
-Make the local Studio checkout visible to Copilot or attach the two manuals when needed.
+[Prepare the team handover](CustomMetaPackHandover.md#hand-over-an-existing-pack) once.
+Put this standing instruction in the pack's `AGENTS.md` and `.github/copilot-instructions.md`
+alongside existing rules. Link `HANDOVER.md` from the README so people can find it even
+when their assistant cannot load repository instructions automatically.
 
+> Read HANDOVER.md at the pack root first. Use its tested toolchain, private dependency
+> sources and fixture. Never assume access to earlier chats or another developer's cache.
+> Check the working tree and preserve existing changes. Keep private data on approved
+> systems and leave public Studio sources unchanged.
+>
 > Before starting pack development or a review, read `docs/MetaPackCopilotGuide.md` and
 > `docs/CustomMetaPackHandover.md` in the current local IkasanStudio checkout. Record
 > the Studio commit in the work summary. With only an offline kit, use the same manuals
@@ -100,8 +106,9 @@ and compare the recorded hash with the approved artifact.
    `distribution/target/<deployment>-distribution-<version>.zip` and its
    `<deployment>-<version>/lib/<deployment>-<version>.jar`. Check the launchers, required
    libraries, settings source and exclusion of test and private overrides against CI.
-5. **Execution.** Build the pack on JDK 17. After editing a kit starter, run
-   `python verify.py --build-only` from the kit root. Install the reviewed pack and run
+5. **Execution.** Run `mvn clean verify` in the pack repository on JDK 17. Only edits
+   inside the kit's `starter/` use `python verify.py --build-only` from the kit root.
+   Install the reviewed pack and run
    `mvn clean verify` from the scratch application root with JDK 17 for Ikasan 4.1.6 or
    JDK 25 for 5.1.0. Start the built distribution, confirm each expected flow runs once,
    verify delivery, wait for idle readiness and verify a second delivery without restarting.

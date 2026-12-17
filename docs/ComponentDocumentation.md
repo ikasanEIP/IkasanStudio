@@ -40,10 +40,10 @@ Place the documentation under the same component resource directory as its JSON
 descriptor; for example, within a complete external pack:
 
 ```text
-src/main/resources/studio/metapack/SharedIkasan5/
+src/main/resources/studio/metapack/ExampleTeamPack/
   metapack.json
   library/
-    .../PayloadFilter/
+    .../ExampleFilter/
       <existing component descriptor>.json
       Readme.md
       Details.md
@@ -68,7 +68,8 @@ only on deliberate user activation. Raw HTML is restricted to safe document
 formatting; scripts, embedded web content and author-defined styles are not
 supported.
 
-Set `generatorApiVersion` to 7 in `metapack.json` and advance the pack revision
+Component documentation requires `generatorApiVersion` 7 or later. Keep API 8
+for packs with distribution profiles. Advance the pack revision
 (and matching Maven artifact version where applicable). Use a new, unused revision
 for every changed JAR you intend to install, even during SNAPSHOT development.
 For example, use 0.3.1-SNAPSHOT rather than overwriting 0.3.0-SNAPSHOT.
@@ -77,7 +78,7 @@ unreadable entry documentation fails pack validation. API 1–6 packs without
 this field continue to work unchanged. The field has no effect on generated
 application code, runtime configuration, component identity or dependencies.
 
-## Instructions for an AI-assisted shared-component meta-pack
+## Instructions for an AI-assisted team meta-pack
 
 1. Read this guide, METAPACK.md and METAPACK_COMPLIANCE.md in the newly pulled
    Studio source. Component documentation first appeared in API 7. The current
@@ -91,12 +92,12 @@ application code, runtime configuration, component identity or dependencies.
    binding and runtime dependency revision. Preserve the approved original
    documentation rather than summarising away usage examples, tables, caveats
    and configuration examples. Report documentation/source discrepancies.
-4. Start with PayloadFilter and AddEventIdBroker. Copy each existing approved
+4. Choose two representative components. Copy each existing approved
    Markdown file and any permitted local assets into its component resource
    directory, adapting relative links as necessary. Set `documentation` to its
    actual filename. If no documentation exists, retain concise verified help
    and explicitly record that absence; do not invent documentation.
-5. Keep the SharedIkasan5 ID, schema 2, Ikasan 5.1.0 runtime, JDK 25 application
+5. For a V5 pack, keep its existing ID, schema 2, Ikasan 5.1.0 runtime, JDK 25 application
    baseline, dependency/BOM decisions, palette grouping and factory generation
    behaviour intact. Advance the external pack revision and matching POM
    version and retain API 8 for distribution profiles. Do not change Studio itself to accommodate a private
@@ -106,9 +107,9 @@ application code, runtime configuration, component identity or dependencies.
    assets are present. Repeat existing JDK 25 generated application/runtime
    checks. Report exact test outcomes and any unresolved dependencies.
 7. Use the matching Studio plugin from the kit. In Manage Meta-Packs choose
-   **Update from JAR…** for SharedIkasan5, restart the IDE and adopt the
+   **Update from JAR…** for the installed pack, restart the IDE and adopt the
    installed revision in an existing locked project if needed. Check the
-   Shared palette, open both component documents from palette/properties/canvas,
+   pack's palette group, open both component documents from palette/properties/canvas,
    verify tables, examples, local links and images, search and copy, and check
    that standard components are unaffected. Test in light and dark themes.
 8. Only after the pilot passes, apply the same source-first documentation

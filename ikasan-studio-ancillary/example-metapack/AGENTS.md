@@ -2,6 +2,11 @@
 
 ## Before starting work
 
+Read the team repository's `HANDOVER.md` first when present. Use its tested toolchain,
+approved library source and reference fixture. If preparing a team handover, follow
+`Hand over an existing pack` in the developer handover below. Complete the team template
+only in the pack repository. Keep private details and reports out of public Studio.
+
 Follow these steps when creating, changing or reviewing a pack.
 
 1. If a local IkasanStudio checkout is available, read its current
