@@ -27,7 +27,7 @@ go straight to [the private project instructions](#continue-an-existing-private-
 5. If included, install the ZIP under `plugin/` using IntelliJ **Settings → Plugins → gear → Install Plugin
    from Disk**, then restart. This is a local development build; see `build-receipt.json` for provenance.
 6. Use **Tools → Ikasan Studio → Versions & Meta-Packs → Manage Meta-Packs… → Install from JAR…** to install
-   `starter/example-pack/target/example-pack-0.1.2-SNAPSHOT.jar`, then restart. The equivalent prebuilt
+   `starter/example-pack/target/example-pack-0.1.3-SNAPSHOT.jar`, then restart. The equivalent prebuilt
    public example is also included at `samples/shared-ikasan4-example-pack.jar`.
 7. Select `SharedIkasan4` in a scratch Studio project. The built public model example is at
    `starter/example-pack/target/samples/model.json`. Its flow uses standard scheduling and three public
@@ -43,16 +43,9 @@ repository or public inventory. Configure IntelliJ's Maven local repository to t
 `work/maven-repository` when importing the starter or resolving its example runtime in a sample app.
 The application's own additional Maven dependencies may require your approved internal repository.
 
-The equivalent command, from `starter/` with an already prepared work repository, is:
-
-```sh
-mvn -B -o -nsu -s ../settings.xml -gs ../settings.xml -Dmaven.repo.local=../work/maven-repository -Djava.awt.headless=true clean install
-```
-
-Use an absolute repository path if your IDE changes the working directory. Do not remove `-o` from
-the neutral-settings command to contact internal repositories: configure an approved separate Maven
-profile/settings file on the VDI for intentional dependency provisioning. Never put its credentials
-into this kit or send it back outside work.
+From `starter/` run **`mvn clean package`** for a JAR or `mvn clean verify` for the
+installer checks. See the [Maven setup guide](docs/MAVEN_SETUP.md) for project defaults
+and moving the starter into its own checkout.
 
 ## Continue an existing private pack
 
@@ -61,11 +54,10 @@ Maintainers can [prepare that file once](reference/CustomMetaPackHandover.md#han
 using the [blank template](reference/MetaPackTeamHandoverTemplate.md). Keep the completed
 copy in the team repository.
 
-Keep the private source, pack ID and project settings. Use the full path of this kit's
-`work/maven-repository` in IntelliJ and Maven. An older generator or test kit can share the
-same `0.1.0-SNAPSHOT` version. With the kit prepared in `C:\ik4`, run
-`mvn -o -nsu "-Dmaven.repo.local=C:\ik4\work\maven-repository" clean verify` in the private
-project on JDK 17. Provision extra artifacts through your approved internal Maven settings.
+Keep the private source, pack ID and project settings. Follow the [one-time Maven setup](docs/MAVEN_SETUP.md)
+for an existing pack. A maintainer can preview `configure_maven.py` from the pack root,
+then commit the reviewed project defaults. Everyone can then run `mvn clean package`
+on JDK 17. Provision extra artifacts through your approved internal Maven settings.
 Use the matching plugin and check the generated application and deployment ZIP separately.
 
 ## Check the generated application

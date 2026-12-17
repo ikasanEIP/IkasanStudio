@@ -59,8 +59,12 @@ when their assistant cannot load repository instructions automatically.
   `build-receipt.json` and refresh stale local artifacts from the matching build.
   If the API 8 artifacts are missing or stale, [prepare the offline kit](CustomMetaPackHandover.md#restricted-network--vdi-authoring-kit)
   from the Studio checkout with `python downloads/prepare_kit.py v4 <new-folder>` or
-  `v5` for Ikasan 5. Use its printed Maven repository with the existing pack's own
-  `clean verify` and approved settings. Report missing private coordinates separately.
+  `v5` for Ikasan 5. Use the kit location in the pack's `.mvn/maven.config`.
+  Run `mvn clean package` for an IDE JAR and `mvn clean verify` for full pack checks
+  from the configured pack root on JDK 17. For an older project or a kit upgrade,
+  [preview the Maven changes](../tools/metapack-authoring-kit/content/docs/MAVEN_SETUP.md).
+  Keep approved checksums until the team has reviewed the new tooling. Avoid
+  installing mutable snapshots into the global Maven cache. Report missing private coordinates separately.
   Changing the API number alone cannot upgrade an older pack.
 - Keep the pack JAR resource-only. Use Java for generated code and tests. Check the
   [authoring guide](../src/main/resources/studio/metapack/METAPACK.md), schemas and

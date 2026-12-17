@@ -15,7 +15,9 @@ If the API 8 generator or test kit is missing, use the Studio checkout's
 `python verify.py` at its root. Use the verified `work/maven-repository` with the existing
 private pack and its approved settings. Keep its source and ID. Report missing private
 dependencies separately from the public starter result.
-Build the team's own POM with `mvn clean verify` on JDK 17 using that repository.
+Run `mvn clean package` from the configured pack root on JDK 17 for an IDE JAR.
+Use `mvn clean verify` for the full pack checks. Follow `docs/MAVEN_SETUP.md` in the kit
+for one-time adoption or a checksum failure. Never refresh pinned hashes automatically.
 `verify.py --build-only` tests only the extracted kit's starter.
 For an existing pack, `.github/prompts/00-review-pack.prompt.md` starts a read-only review.
 

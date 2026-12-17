@@ -4,9 +4,10 @@ Joining an existing project? Start in that checkout with its `HANDOVER.md` and b
 its own POM. See `reference/CustomMetaPackHandover.md` in the kit for setup.
 
 This standalone Maven project authors one resource-only pack:
-`org.ikasan.metapack:vdi-ikasan5-metapack:1.0.3`. It is assembled from the current official V5.1.0
+`org.ikasan.metapack:vdi-ikasan5-metapack:1.0.4`. It is assembled from the current official V5.1.0
 resource tree with its own ID and revision. No Studio checkout or Gradle build is needed on the VDI.
-Run `verify.py` from the kit root using JDK 17, or use the offline Maven command in the kit README.
+After preparing the kit, run `mvn clean package` here on JDK 17. Run `mvn clean verify`
+for installer checks. If you move this starter, follow `docs/MAVEN_SETUP.md` in the kit.
 
 The generated application uses Ikasan 5.1.0/JDK 25 LTS, not the authoring JDK. The public example
 model connects an Event Generating Consumer to a Dev Null Producer and is rendered by the restart

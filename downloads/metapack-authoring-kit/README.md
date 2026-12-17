@@ -21,13 +21,11 @@ reported problem and retry with `python C:\ik4\verify.py`. To check files alone 
 
 - **Existing pack** — Read its `HANDOVER.md` and [reproduce the team's reference test](../../docs/CustomMetaPackHandover.md#join-an-existing-pack).
   Maintainers can [prepare the handover once](../../docs/CustomMetaPackHandover.md#hand-over-an-existing-pack).
-  Keep the source, ID and settings. Point IntelliJ's project Maven
-  local repository at `C:\ik4\work\maven-repository`. Use your approved Maven settings to
-  provision any additional private dependencies there. Run the following in the pack repository.
-
-  ```powershell
-  mvn -o -nsu "-Dmaven.repo.local=C:\ik4\work\maven-repository" clean verify
-  ```
+  Use the folder in the team's `.mvn/maven.config` instead of the example
+  `C:\ik4` above. From the configured pack root on JDK 17 run **`mvn clean package`**
+  for an IDE JAR or `mvn clean verify` for full pack checks. For older projects
+  [preview the one-time setup](../../tools/metapack-authoring-kit/content/docs/MAVEN_SETUP.md)
+  with `configure_maven.py`. Keep the existing pack source and ID.
 
 - **New pack** — Read the extracted README and start with `starter/` (`SharedIkasan4`).
   See the [developer handover](../../docs/CustomMetaPackHandover.md#start-here).

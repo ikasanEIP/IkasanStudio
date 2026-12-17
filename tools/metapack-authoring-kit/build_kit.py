@@ -24,7 +24,7 @@ SOURCE = Path(__file__).resolve().parent
 ARTIFACTS = ("studio-generator", "studio-test-kit", "studio-pack-v4")
 V5_ARTIFACTS = ("studio-generator", "studio-test-kit", "studio-pack-v5-release")
 V5_ID = "VdiExampleIkasan5"
-V5_REVISION = "1.0.3"
+V5_REVISION = "1.0.4"
 V5_JAR = "vdi-ikasan5-metapack-" + V5_REVISION + ".jar"
 NS = "{http://maven.apache.org/POM/4.0.0}"
 # Pin lifecycle plugins too: Maven releases have different lifecycle defaults.
@@ -50,7 +50,8 @@ def prepare_starter(destination):
     copy_public_tree(ROOT / "ikasan-studio-ancillary/example-metapack", destination)
     for path in destination.rglob("*"):
         if path.is_file() and path.suffix in (".xml", ".json", ".java", ".md", ".ftl"):
-            path.write_text(path.read_text(encoding="utf-8").replace("ExampleIkasan4", "SharedIkasan4"), encoding="utf-8")
+            text = path.read_text(encoding="utf-8").replace("ExampleIkasan4", "SharedIkasan4")
+            path.write_text(text.replace("0.1.2-SNAPSHOT", "0.1.3-SNAPSHOT"), encoding="utf-8")
     original = destination / "example-pack/src/main/resources/studio/metapack/ExampleIkasan4"
     original.rename(original.with_name("SharedIkasan4"))
     pin_lifecycle_plugins(destination)
@@ -134,7 +135,8 @@ def copy_reference_docs(kit, v5):
                     SOURCE / "README.md": "KitBuilder.md", pack / "METAPACK.md": "METAPACK.md",
                     pack / "METAPACK_COMPLIANCE.md": "METAPACK_COMPLIANCE.md"})
     targets = {**manuals, example / "AGENTS.md": "../starter/AGENTS.md", pack / "schema": "../schemas/",
-               SOURCE / "content/docs/APPLICATION_ACCEPTANCE.md": "../docs/APPLICATION_ACCEPTANCE.md"}
+               SOURCE / "content/docs/APPLICATION_ACCEPTANCE.md": "../docs/APPLICATION_ACCEPTANCE.md",
+               SOURCE / "content/docs/MAVEN_SETUP.md": "../docs/MAVEN_SETUP.md"}
     # Only repository-relative manual and schema links, leaving inline Markdown examples intact.
     link = re.compile(r"(?<![`!])\[([^\[\]]+)\]\(([\w./-]+\.md|[\w./-]*schema/)(#[^\s)]+)?\)")
     for source, name in manuals.items():
@@ -400,6 +402,10 @@ def main():
     shutil.copytree(ROOT / "headless/studio-test-kit/build/acceptance-lib", kit / "acceptance/lib")
     repository = kit / "dependency-repository"
     seed_studio_artifacts(repository, artifacts)
+    from content.configure_maven import maven_files
+    for path, (_, content) in maven_files(kit, kit / "starter", v5).items():
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(content.encode())
     with ArtifactMirror(args.artifact_cache, args.gradle_artifact_cache) as mirror:
         settings = build / "bootstrap-settings.xml"
         settings.write_text((kit / "settings.xml").read_text().replace(
@@ -423,7 +429,7 @@ def main():
         shutil.copy2(kit / "starter/target" / V5_JAR, samples / V5_JAR)
         shutil.copy2(kit / "starter/target/demo-render/model.json", samples / "model.json")
     else:
-        shutil.copy2(kit / "starter/example-pack/target/example-pack-0.1.2-SNAPSHOT.jar", samples / "shared-ikasan4-example-pack.jar")
+        shutil.copy2(kit / "starter/example-pack/target/example-pack-0.1.3-SNAPSHOT.jar", samples / "shared-ikasan4-example-pack.jar")
         shutil.copy2(kit / "starter/example-runtime/target/example-runtime-0.1.0-SNAPSHOT.jar", samples / "example-runtime-0.1.0-SNAPSHOT.jar")
         shutil.copy2(kit / "starter/example-pack/target/samples/model.json", samples / "model.json")
     if not args.without_plugin:
@@ -470,6 +476,20 @@ def main():
     # Avoid IDE/import caches or private additions silently becoming distribution content.
     (kit / "inventory.json").write_text(json.dumps({"files": inventory(kit)}, indent=2) + "\n", encoding="utf-8")
     run([sys.executable, kit / "verify.py", "--maven", maven], log=build / "offline-verification.log")
+    # Exercise the project's own repository selection with a different mirror ID.
+    # No -Dmaven.repo.local, Studio environment variables or user settings.
+    defaults = [maven, "-B", "-o", "-s", alternate_settings, "-gs", alternate_settings]
+    run([*defaults, "clean", "package"], cwd=kit / "starter", log=build / "packaging.log")
+    output = kit / "starter" / ("target/" + V5_JAR if v5 else "example-pack/target/example-pack-0.1.3-SNAPSHOT.jar")
+    if output.read_bytes() != (kit / receipt["applicationPack"]).read_bytes():
+        raise ValueError("Clean package produced different bytes from the verified starter JAR")
+    receipt["repeatablePackage"] = hashlib.sha256(output.read_bytes()).hexdigest()
+    # A same-coordinate tooling swap must be rejected before pack compilation.
+    mismatch = subprocess.run([*defaults, "-Dstudio-generator.jar.sha256=" + "0" * 64, "validate"],
+                              cwd=kit / "starter", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    (build / "wrong-generator.log").write_text(mismatch.stdout, encoding="utf-8")
+    if mismatch.returncode == 0 or "Wrong studio-generator-" not in mismatch.stdout:
+        raise ValueError("The starter did not diagnose a generator checksum mismatch. See wrong-generator.log.")
     run([sys.executable, "-B", kit / "verify_application.py", "--generate-only",
          "--output", build / "acceptance-preview"], log=build / "acceptance-preview.log")
     receipt["applicationAcceptance"] = "Workspace generated. Application build, ZIP and delivery checks require a separate run."

@@ -29,14 +29,11 @@ runs Maven `clean install` **offline** with neutral settings. Tests check API 8,
 group membership, deterministic model rendering, resource-only packaging and installation/discovery
 in separate JVMs. No Gradle, Kotlin, IntelliJ SDK, Studio checkout or network is needed for this build.
 
-Equivalent command from `starter/` after the work repository has been prepared (substitute absolute
-paths if running from a different directory):
+From `starter/` run **`mvn clean package`** for a JAR or `mvn clean verify` for the
+installer checks. The [Maven setup guide](docs/MAVEN_SETUP.md) covers project defaults
+and moving the starter into its own checkout.
 
-```sh
-mvn -B -o -nsu -s ../settings.xml -gs ../settings.xml -Dmaven.repo.local=../work/maven-repository clean install
-```
-
-The JAR is `starter/target/vdi-ikasan5-metapack-1.0.3.jar`. A prebuilt copy and public model are in
+The JAR is `starter/target/vdi-ikasan5-metapack-1.0.4.jar`. A prebuilt copy and public model are in
 `samples/`. Install the matching development plugin from `plugin/` if included, then install the
 pack through **Tools → Ikasan Studio → Versions & Meta-Packs → Manage Meta-Packs… → Install from JAR…** and restart the IDE. Select
 `VdiExampleIkasan5` in a scratch project alongside V5.1.0. The palette has **All**, **Core**, and
@@ -62,11 +59,10 @@ for the private project, adding private library dependencies through approved in
 
 1. Run the verifier above to prepare `work/maven-repository`. Leave `dependency-repository/`
    pristine; it contains the original public artifacts and checksums.
-2. Open the existing private project in your approved IDE and set its Maven local repository to the
-   **absolute** path of `work/maven-repository`. For command-line builds use
-   `-Dmaven.repo.local=<absolute-path>` with your normal approved Maven settings. Use `-o -nsu` for
-   offline builds after all needed private artifacts have been provisioned. Do not use the kit's
-   neutral public settings to fetch internal dependencies.
+2. Follow the [one-time Maven setup](docs/MAVEN_SETUP.md) for an existing pack.
+   A maintainer can preview `configure_maven.py` from the pack root, then commit the
+   reviewed project defaults. Everyone can then run `mvn clean package` on JDK 17.
+   Use approved settings for extra dependencies.
 3. Keep `generatorApiVersion: 8` and `"paletteGroup": "Shared"` on the relevant private descriptors.
    Keep the actual 5.1.0 BOM, Java 25 and security overrides; advance the private pack revision when
    changing released content. Verify matching POM/manifest revisions.
@@ -79,10 +75,8 @@ for the private project, adding private library dependencies through approved in
 Public verification uses an isolated offline repository. Specify a separate application
 cache with `--repository` and use `--resolve` only with approved repositories.
 Avoid merging caches. Repository identities, private artifacts and snapshot revisions may differ.
-If using another local repository is unavoidable, a maintainer should explicitly install the kit's
-matching generator and test-kit binary/POM/source artifacts and provision their declared public
-transitive dependencies through the approved route. Keep an inventory of the artifact hashes and
-Studio commit. No change to corporate network/proxy settings is required for the public offline build.
+Keep the approved artifact hashes and Studio commit with your handover. Avoid installing
+mutable Studio snapshots over other projects' tooling in the default Maven repository.
 
 ## Check the generated application
 

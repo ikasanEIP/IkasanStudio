@@ -77,7 +77,7 @@ def main():
         print("Generated JDK 25 applications need separate compilation and runtime verification.")
     else:
         print("Offline pack validation, generated-factory compilation, packaged-JAR validation and local install passed.")
-        print("Install starter/example-pack/target/example-pack-0.1.2-SNAPSHOT.jar into Studio, then restart the IDE.")
+        print("Install starter/example-pack/target/example-pack-0.1.3-SNAPSHOT.jar into Studio, then restart the IDE.")
 
 
 if __name__ == "__main__":

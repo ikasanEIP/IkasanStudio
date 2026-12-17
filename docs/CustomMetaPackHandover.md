@@ -25,8 +25,9 @@ The kit's `starter/` and `samples/` are public examples. Leave the pack checkout
    newer guidance separately before changing the approved baseline.
 2. [Prepare the matching kit](#restricted-network--vdi-authoring-kit) or use the verified
    team kit. Check the receipt and archive hashes. Build the **pack's own POM** on JDK 17
-   with the printed Maven repository. `verify.py --build-only` builds only the kit's
-   `starter/`, even when invoked from another checkout.
+   with `mvn clean package` from its configured root. Use `mvn clean verify` for
+   installer checks. See [Maven setup](../tools/metapack-authoring-kit/content/docs/MAVEN_SETUP.md)
+   for older projects. `verify.py --build-only` builds only the kit's `starter/`.
 3. Run the **team's fixture** with the newly built JAR, saved model and approved library.
    Use the team's script or follow [application acceptance](../tools/metapack-authoring-kit/content/docs/APPLICATION_ACCEPTANCE.md).
    Check `report.json` for the intended pack ID, revision, JAR hash and `supplied-model`.
@@ -91,7 +92,9 @@ Choose the Ikasan release your components run against. Both Maven starters use *
   into a new repository, excluding Maven `target/` directories, or use the meta-pack
   archetype above. Keep both `example-runtime/` and `example-pack/` for the first build.
 - **Ikasan 5.1.0 or offline development on either release** — [Prepare the kit from your Studio checkout](#restricted-network--vdi-authoring-kit).
-  Use its verified `starter/` project and keep the extracted kit available for offline builds.
+  Copy its verified `starter/` including `.mvn/` and excluding `target/` directories.
+  [Configure the copy](../tools/metapack-authoring-kit/content/docs/MAVEN_SETUP.md) from its new root.
+  Keep the extracted kit available for offline builds.
   Both starters use API 8 for [distribution profiles](ProjectLayout.md#distribution-profiles).
 
 Keep `AGENTS.md` and the hidden `.github/copilot-instructions.md` in the pack repository.
@@ -182,11 +185,15 @@ starter offline. Each kit includes the matching development plugin in `plugin/`,
 test kit, official baseline, public dependencies, sources, schemas and Copilot guidance.
 For a standalone transfer see the download pages or the [kit builder](../tools/metapack-authoring-kit/README.md).
 
-**Existing pack** — Keep your repository, ID, configuration and tests. Set IntelliJ's Maven local
-repository for this project to the printed `work/maven-repository` path. Use your normal approved
-Maven settings to provision any additional private dependencies and plugins there. From your
-pack directory, run the printed command, for example
-`mvn -o -nsu "-Dmaven.repo.local=C:\ik5\work\maven-repository" clean verify`.
+**Everyday build** — From `starter/` or a configured pack root run **`mvn clean package`**
+on JDK 17. Run `mvn clean verify` for the full pack checks. For a team checkout prepare
+the kit in the relative location recorded in `.mvn/maven.config`, typically a sibling
+called `Meta-Data-Authoring-Kit`. The short paths above are examples for standalone use.
+
+**Existing pack** — Keep your repository, ID, configuration and tests. A maintainer can
+[preview and apply the Maven defaults](../tools/metapack-authoring-kit/content/docs/MAVEN_SETUP.md)
+once with `configure_maven.py`. Commit the reviewed POM and `.mvn/maven.config` together.
+Use approved Maven settings to provision extra dependencies in `work/maven-repository`.
 Keep `dependency-repository/` pristine. Older snapshots with the same version can contain a
 different generator API. For updates, prepare a new directory or close programs using
 the kit and run `python downloads/prepare_kit.py v5 C:\ik5 --upgrade` from Studio

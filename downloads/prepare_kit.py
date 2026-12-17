@@ -133,12 +133,19 @@ def main():
             sys.exit(f"Verification failed. Correct the error and retry with python verify.py in {destination}.")
     print(f"Verified download for Ikasan {receipt['ikasanVersion']}, generator API 8. "
           f"Studio base {receipt.get('studioCommit') or 'unavailable'}", flush=True)
+    destination = destination.resolve()
     print("Kit folder:", destination)
     if not args.inventory_only:
         repository = destination / "work" / "maven-repository"
         print("Maven local repository for the pack:", repository)
-        print("Once private dependencies are available, run this in the existing pack on JDK 17:")
-        print(f'mvn -o -nsu "-Dmaven.repo.local={repository}" clean verify')
+        if (destination / "configure_maven.py").is_file():
+            print("In starter/ or a configured pack root on JDK 17: mvn clean package")
+            print("For the full pack checks: mvn clean verify")
+            print("Maintainers can preview setup for an existing pack from its root:")
+            print(f'python "{destination / "configure_maven.py"}" .')
+            print("Review before adding --apply. See", destination / "docs/MAVEN_SETUP.md")
+        else:
+            print(f'mvn -o -nsu "-Dmaven.repo.local={repository}" clean verify')
         application = destination / "work/application-maven-repository"
         if application.is_dir():
             print(f'Application verifier cache with source-root plugin: --repository "{application}"')

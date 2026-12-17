@@ -44,14 +44,15 @@ differences in [baseline notes]. Keep the existing pack ID and model revision lo
 1. Verify `python --version`, `java -version` and `mvn -version`. Authoring needs Python
    3.10+, JDK 17 and Maven 3.8.6 or newer Maven 3.x. Application builds use JDK 17
    for Ikasan 4.1.6 and JDK 25 for 5.1.0. [How to select both JDKs on this team.]
-2. Set [team environment variables and example values for this shell]. Use short,
-   writable directories outside both repositories. In PowerShell, for a new V5 kit
-   with `STUDIO_HOME` pointing to the approved Studio checkout, use
+2. Prepare the matching kit once in the location recorded in `.mvn/maven.config`.
+   The example assumes sibling directories and the project Maven defaults.
+   [Maintainer, adapt these paths to the team checkout and list extra application
+   variables separately.] In PowerShell for a new V5 kit use
 
    ```powershell
-   $Kit = 'C:\ik5'
-   git -C "$env:STUDIO_HOME" rev-parse HEAD
-   python "$env:STUDIO_HOME\downloads\prepare_kit.py" v5 "$Kit"
+   $Kit = '..\Meta-Data-Authoring-Kit'
+   git -C ..\IkasanStudio rev-parse HEAD
+   python ..\IkasanStudio\downloads\prepare_kit.py v5 "$Kit"
    ```
 
    For V4 use `v4` and a different directory. With an approved extracted archive run
@@ -66,8 +67,13 @@ differences in [baseline notes]. Keep the existing pack ID and model revision lo
    repository to the same absolute directory.
 
    ```powershell
-   mvn -o -nsu "-Dmaven.repo.local=$Kit\work\maven-repository" clean verify
+   mvn clean package
+   mvn clean verify
    ```
+
+   Use `package` to get the IDE JAR and `verify` for installer tests. A maintainer
+   reviews `configure_maven.py` changes once per approved tooling update using
+   `docs/MAVEN_SETUP.md` in the kit. Report unexpected checksum differences.
 
    Expect [tests and binary pack JAR path]. Check [archive contents and manifest].
    `verify.py --build-only` targets the public starter. Use the private build above.

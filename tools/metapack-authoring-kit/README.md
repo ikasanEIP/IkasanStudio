@@ -11,6 +11,11 @@ Both include API 8. See the [one-command setup](../../docs/CustomMetaPackHandove
 For a new pack, start with the extracted README and the verified `starter/` directory.
 Check `generatorApiVersion` in `build-receipt.json` before using a previously extracted kit.
 
+After preparation, run `mvn clean package` in `starter/`. The builder repeats packaging
+offline using the project's default repository, compares the JAR bytes with the verified
+sample and records the SHA-256 in `build-receipt.json`. See [Maven setup](content/docs/MAVEN_SETUP.md)
+to adopt these defaults in an existing pack or a copy outside the kit.
+
 When joining an existing pack, begin with its `HANDOVER.md`. Maintainers can
 [prepare the team handover](../../docs/CustomMetaPackHandover.md#hand-over-an-existing-pack)
 using the blank template in `reference/`. The completed copy stays in the team repository.
