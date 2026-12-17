@@ -78,6 +78,13 @@ matching generator and test-kit binary/POM/source artifacts and provision their 
 transitive dependencies through the approved route. Keep an inventory of the artifact hashes and
 Studio commit. No change to corporate network/proxy settings is required for the public offline build.
 
+## Check the generated application
+
+Run `python verify_application.py --generate-only --output preview` in the extracted kit
+for a fresh workspace using the prebuilt sample. The [application acceptance guide](docs/APPLICATION_ACCEPTANCE.md)
+covers your own pack JAR and model, JDK 25 compilation, ZIP inspection and delivery probes.
+This check is separate from `verify.py`. Use a new output directory for each run.
+
 ## Extend the example
 
 Already have a pack? Use the [Copilot guide](reference/MetaPackCopilotGuide.md) and

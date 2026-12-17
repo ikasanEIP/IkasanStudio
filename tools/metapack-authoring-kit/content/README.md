@@ -63,6 +63,13 @@ same `0.1.0-SNAPSHOT` version. With the kit prepared in `C:\ik4`, run
 project on JDK 17. Provision extra artifacts through your approved internal Maven settings.
 Use the matching plugin and check the generated application and deployment ZIP separately.
 
+## Check the generated application
+
+Run `python verify_application.py --generate-only --output preview` in the extracted kit
+for a fresh workspace using the prebuilt sample. The [application acceptance guide](docs/APPLICATION_ACCEPTANCE.md)
+covers your own pack JAR and model, JDK 17 compilation, ZIP inspection and delivery probes.
+This check is separate from `verify.py`. Use a new output directory for each run.
+
 ## Add the real shared components
 
 Already have a pack? Use the [Copilot guide](reference/MetaPackCopilotGuide.md) and

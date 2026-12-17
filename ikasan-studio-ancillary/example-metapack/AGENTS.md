@@ -31,6 +31,9 @@ export, import and regeneration where runtime import is supported.
 
 Build the pack here with JDK 17. Install it in Studio and generate a separate application.
 Run `mvn clean verify` from that workspace root using the application's JDK.
+For repeatable headless checks use `verify_application.py` and `docs/APPLICATION_ACCEPTANCE.md`
+from the current authoring kit. Supply the actual pack JAR and a representative saved model.
+Record build, ZIP, delivery and deployment evidence separately.
 
 - Studio owns the layout. The application POM `jar/pom.xml` compiles `generated/src/main/java`
   and `jar/src/main/java` into one JAR. Declare compile dependencies in `jarDependencies`.

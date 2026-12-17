@@ -5,6 +5,11 @@ packs. Record hashes and test evidence, including actual runtime delivery separa
 Exercise install/restart/select/generate and managed revision updates/rollback in Studio. Prepare the private
 handover only in the approved internal repository. Never publish or send the private pack outside work.
 
+Use the kit's docs/APPLICATION_ACCEPTANCE.md and verify_application.py with the actual pack JAR,
+a representative saved model and expected runtime libraries. Use the approved private delivery
+probe for --runtime. Record each report.json stage including skipped checks. Keep the public
+smoke test, application report and real deployment evidence separate.
+
 Check the generated application's deployment ZIP independently of the pack JAR. Compare each supported
 profile with reference/ProjectLayout.md and the CI selector. Verify launchers, library paths, configuration
 source and exclusion of test/private settings. Preserve adopted builds. Record missing evidence in

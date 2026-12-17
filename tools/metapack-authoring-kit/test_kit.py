@@ -128,6 +128,8 @@ class KitTests(unittest.TestCase):
                 self.assertIn("](MetaPackCopilotGuide.md)", handover)
                 self.assertIn("](MetaPackCopilotGuide.md#existing-pack-repositories)", handover)
                 copilot = (manuals / "MetaPackCopilotGuide.md").read_text(encoding="utf-8")
+                self.assertIn("](../docs/APPLICATION_ACCEPTANCE.md)", copilot)
+                self.assertIn("](../docs/APPLICATION_ACCEPTANCE.md)", handover)
                 self.assertIn("](METAPACK.md#distribution-profiles-generator-api-8)", copilot)
                 self.assertIn("](METAPACK_COMPLIANCE.md)", copilot)
                 self.assertIn("](ExistingModuleAdoption.md)", copilot)

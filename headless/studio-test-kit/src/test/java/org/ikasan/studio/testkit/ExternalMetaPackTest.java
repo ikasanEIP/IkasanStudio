@@ -55,6 +55,47 @@ class ExternalMetaPackTest {
     @TempDir Path temporary;
 
     @Test
+    void acceptanceRejectsPathsOutsideTheEvidenceDirectoryBeforeReadingTheRequest() {
+        assertThrows(IllegalArgumentException.class, () ->
+                AcceptanceWorkspace.main(new String[]{"../request.json", "workspace"}));
+        assertThrows(IllegalArgumentException.class, () ->
+                AcceptanceWorkspace.main(new String[]{"request.json", temporary.resolve("workspace").toString()}));
+    }
+
+    @Test
+    void acceptanceUsesTheRequestedArchiveAndPreservesExistingWorkspacesAndRevisionLocks() throws Exception {
+        Path pack = customPack("AcceptancePack", false);
+        Path root = temporary.resolve("new workspace");
+        AcceptanceWorkspace.Request request = new AcceptanceWorkspace.Request(pack.toString(), null, null,
+                "orders", "org.example", "test-app", "1.2.3", null, null);
+        AcceptanceWorkspace.generate(request, root);
+        assertTrue(Files.readString(root.resolve("pom.xml")).contains(
+                "<studio.distribution.profile>IKASAN_SHELL</studio.distribution.profile>"));
+        assertTrue(Files.exists(root.resolve("distribution/distribution.xml")));
+        assertTrue(Files.exists(root.resolve("jar/pom.xml")));
+        assertTrue(Files.exists(root.resolve("generated/src/main/java/org/ikasan/studio/boot/Application.java")));
+        Path model = root.resolve("generated/src/main/model/model.json");
+        String original = Files.readString(model);
+        assertTrue(original.contains("AcceptancePack"));
+        assertTrue(original.contains("ReceiptProducer"));
+        assertThrows(FileAlreadyExistsException.class, () -> AcceptanceWorkspace.generate(request, root));
+
+        Path second = temporary.resolve("from model");
+        AcceptanceWorkspace.generate(new AcceptanceWorkspace.Request(pack.toString(), model.toString(),
+                "IKASAN_SHELL_CONFIG_SERVICE", "orders", "org.example", "other", "1", false, false), second);
+        assertTrue(Files.readString(second.resolve("pom.xml")).contains("IKASAN_SHELL_CONFIG_SERVICE"));
+        assertTrue(Files.readString(second.resolve("generated/src/main/model/model.json")).contains("ReceiptProducer"));
+        Path changed = customPack("AcceptancePack", false, "0.2.0");
+        Path stale = temporary.resolve("stale");
+        AcceptanceWorkspace.Request staleRequest = new AcceptanceWorkspace.Request(changed.toString(), model.toString(),
+                null, "orders", "org.example", "other", "1", null, null);
+        assertThrows(StudioBuildException.class, () -> AcceptanceWorkspace.generate(staleRequest, stale));
+        assertFalse(Files.exists(stale));
+        assertEquals(original, Files.readString(model));
+        assertFalse(ComponentLibrary.getMetapackList().contains("AcceptancePack"));
+    }
+
+    @Test
     void validatesInstallsAndDiscoversPackOnlyInNextSession() throws Exception {
         Path source = customPack("AcmePack", false);
         Path installed = temporary.resolve("installed");

@@ -98,6 +98,12 @@ def main():
         print("Maven local repository for the pack:", repository)
         print("Once private dependencies are available, run this in the existing pack on JDK 17:")
         print(f'mvn -o -nsu "-Dmaven.repo.local={repository}" clean verify')
+    runner = destination / "verify_application.py"
+    if runner.is_file():
+        preview = destination.with_name(destination.name + "-preview")
+        print("For a separate application build and delivery check, see", destination / "docs/APPLICATION_ACCEPTANCE.md")
+        print("Preview the public workspace without resolving application dependencies")
+        print(f'python "{runner}" --generate-only --output "{preview}"')
 
 
 if __name__ == "__main__":

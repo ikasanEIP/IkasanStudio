@@ -35,6 +35,14 @@ Both kits ship public engine and test-kit sources, schemas, reference documents,
 prompts, an isolated Maven dependency repository, an inventory and a build receipt.
 By default each includes a matching local **development** plugin ZIP for testing.
 
+## Check a generated application
+
+Follow the [acceptance runner guide](content/docs/APPLICATION_ACCEPTANCE.md). Both kits include
+`verify_application.py`, the closed Java generator classpath and a file delivery fixture.
+The builder generates a workspace using the packaged sample on JDK 17. The optional Maven
+and runtime checks use a separate application cache and JDK. See `report.json` in each
+run's output directory. Never package those workspaces or reports into an authoring kit.
+
 ## What to check before handover
 
 1. Check `build-receipt.json` for the intended runtime, baseline revision, API 8 and the

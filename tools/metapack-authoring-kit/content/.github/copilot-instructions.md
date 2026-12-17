@@ -18,6 +18,12 @@ private pack and its approved settings. Keep its source and ID. Report missing p
 dependencies separately from the public starter result.
 For an existing pack, `.github/prompts/00-review-pack.prompt.md` starts a read-only review.
 
+For application acceptance read `docs/APPLICATION_ACCEPTANCE.md` in the kit root.
+Run `verify_application.py` with the newly built `--pack-jar`, representative `--model`
+and `--require-library` for the private component. Use the approved application repository
+and JDK 17. Add `--runtime --probe` with a reviewed delivery test. Report each stage in
+`report.json` separately, including missing prerequisites. Keep actual CI checks separate.
+
 - The public starter targets Ikasan 4.1.6/JDK 17 and generator API 8. Preserve that baseline unless
   the user explicitly chooses a different runtime and its complete pack is supplied.
 - Preserve the manifest's `distribution` settings and version pins. Review deployment choices in

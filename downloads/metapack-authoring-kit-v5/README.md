@@ -36,6 +36,13 @@ Check `build-receipt.json` for the Studio base, generator API and baseline revis
 An older `0.1.0-SNAPSHOT` may contain incompatible binaries. For updates, prepare a fresh
 folder and switch the Maven path. Keep `dependency-repository/` unchanged.
 
+## Check a generated application
+
+From the prepared kit run `python verify_application.py --generate-only --output C:\checks\v5`.
+Use the [acceptance guide](../../tools/metapack-authoring-kit/content/docs/APPLICATION_ACCEPTANCE.md) for
+a full application build on JDK 25, distribution inspection and delivery checks.
+If the script is missing, prepare this download in a new directory.
+
 ## Manual download
 
 Download `ikasan5-metapack-authoring-kit.zip` and its `.sha256` file from this directory

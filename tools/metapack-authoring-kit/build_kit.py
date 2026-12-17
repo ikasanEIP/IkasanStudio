@@ -133,7 +133,8 @@ def copy_reference_docs(kit, v5):
     manuals.update({example / "README.md": "ExampleMetaPack.md", ROOT / "headless/README.md": "HeadlessEngine.md",
                     SOURCE / "README.md": "KitBuilder.md", pack / "METAPACK.md": "METAPACK.md",
                     pack / "METAPACK_COMPLIANCE.md": "METAPACK_COMPLIANCE.md"})
-    targets = {**manuals, example / "AGENTS.md": "../starter/AGENTS.md", pack / "schema": "../schemas/"}
+    targets = {**manuals, example / "AGENTS.md": "../starter/AGENTS.md", pack / "schema": "../schemas/",
+               SOURCE / "content/docs/APPLICATION_ACCEPTANCE.md": "../docs/APPLICATION_ACCEPTANCE.md"}
     # Only repository-relative manual and schema links, leaving inline Markdown examples intact.
     link = re.compile(r"(?<![`!])\[([^\[\]]+)\]\(([\w./-]+\.md|[\w./-]*schema/)(#[^\s)]+)?\)")
     for source, name in manuals.items():
@@ -369,7 +370,9 @@ def main():
             shutil.copy2(ROOT / name, kit / name)
     tasks = [":" + artifact + ":" + task for artifact in artifacts
              for task in ("jar", "sourcesJar", "generatePomFileForLibraryPublication")]
+    tasks.append(":studio-test-kit:acceptanceLibraries")
     run([ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew"), "-p", "headless", "--offline", *tasks], log=build / "studio-artifacts.log")
+    shutil.copytree(ROOT / "headless/studio-test-kit/build/acceptance-lib", kit / "acceptance/lib")
     repository = kit / "dependency-repository"
     seed_studio_artifacts(repository, artifacts)
     with ArtifactMirror(args.artifact_cache, args.gradle_artifact_cache) as mirror:
@@ -433,6 +436,7 @@ def main():
                "workingTreeHadChanges": dirty, "ikasanVersion": manifest["ikasanVersion"], "packId": manifest["id"],
                "packVersion": manifest["packVersion"], "baselinePackVersion": baseline_revision,
                "generatorApiVersion": manifest["generatorApiVersion"], "jdk": 17,
+               "applicationPack": "samples/" + (V5_JAR if v5 else "shared-ikasan4-example-pack.jar"),
                "generatedApplicationJdk": int(manifest["javaVersion"]), "containsPrivateComponents": False,
                "pluginIncluded": not args.without_plugin, "requestedArtifactPaths": requested,
                "validation": "isolated repository bootstrap; offline verification required before packaging"}
@@ -440,6 +444,9 @@ def main():
     # Avoid IDE/import caches or private additions silently becoming distribution content.
     (kit / "inventory.json").write_text(json.dumps({"files": inventory(kit)}, indent=2) + "\n", encoding="utf-8")
     run([sys.executable, kit / "verify.py", "--maven", maven], log=build / "offline-verification.log")
+    run([sys.executable, "-B", kit / "verify_application.py", "--generate-only",
+         "--output", build / "acceptance-preview"], log=build / "acceptance-preview.log")
+    receipt["applicationAcceptance"] = "Workspace generated. Application build, ZIP and delivery checks require a separate run."
     # Offline verification generates target output and installs the example. Do not ship build output.
     for target in list((kit / "starter").rglob("target")):
         if target.is_dir():

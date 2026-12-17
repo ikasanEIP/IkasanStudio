@@ -40,6 +40,9 @@ business output to get past missing dependencies. A copied base pack requires on
 
 ## 4. Prove import and generated application behaviour
 
+Use [the acceptance runner](APPLICATION_ACCEPTANCE.md) with a representative model,
+the new pack JAR and the approved application JDK. Save each run in a fresh directory.
+
 Use prompt 04. Create synthetic module/configuration REST fixtures using the real class names but
 no production values. Check exact class matching, field mappings, null/omitted values and unknown
 fields. Keep Studio property aliases distinct from genuine REST name differences.

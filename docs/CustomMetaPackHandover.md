@@ -37,6 +37,13 @@ into your own instructions once and keep your private rules.
 
 ### Check the generated application
 
+Use the [generated application check](../tools/metapack-authoring-kit/content/docs/APPLICATION_ACCEPTANCE.md) in a prepared authoring kit.
+Run `python verify_application.py --generate-only --output preview` to create a fresh Studio
+project without IntelliJ. Use `--pack-jar` and `--model` for your own component. Omit
+`--generate-only` to build and inspect its deployment ZIP. Add `--runtime` and a reviewed
+`--probe` for private delivery checks. Keep the pack build, application report and actual
+CI deployment evidence separate.
+
 The authoring project produces a pack JAR for IntelliJ. Use a separate scratch application to
 verify what a developer and CI will receive. Run `mvn clean verify` from that application's
 root with the application JDK.

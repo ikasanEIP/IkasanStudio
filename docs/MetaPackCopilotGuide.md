@@ -63,6 +63,17 @@ Make the local Studio checkout visible to Copilot or attach the two manuals when
 
 ## Prove one component in a scratch application
 
+Use the [generated application check](../tools/metapack-authoring-kit/content/docs/APPLICATION_ACCEPTANCE.md) in a prepared authoring kit.
+Run `python verify_application.py --generate-only --output preview` to create a fresh Studio
+project without IntelliJ. Use `--pack-jar` and `--model` for your own component. Omit
+`--generate-only` to build and inspect its deployment ZIP. Add `--runtime` and a reviewed
+`--probe` for private delivery checks. Keep the pack build, application report and actual
+CI deployment evidence separate.
+If `verify_application.py` is missing, prepare the current downloads in a fresh directory.
+An older API 8 kit can predate this command. Do not use a public fixture result as
+evidence that private dependencies were packaged. Use `--require-library NAME.jar`
+and compare the recorded hash with the approved artifact.
+
 1. **Construction and wiring.** Check public signatures and Spring registration in the
    resolved runtime library. Declare compile dependencies through the component's
    `jarDependencies`. Verify the concrete type, bean name or alias and any qualifier.

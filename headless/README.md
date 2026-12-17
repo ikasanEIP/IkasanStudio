@@ -125,7 +125,14 @@ Imports for the example are `org.ikasan.studio.testkit.MetaPackContract` and `or
 
 The current contract applies to complete packs that supply module and flow templates. Component-extension composition is not implemented. The IntelliJ install action accepts complete custom pack JARs and activates them after restart; see the [handover](../docs/CustomMetaPackHandover.md#install-into-studio).
 The [command-line migration utility](../docs/CommandLineMigration.md) provides preview/apply
-and reusable before/after project verification; build it with `:studio-cli:distZip`. The kit validates/renders using the same engine as the plugin; it does not compile or start the resulting Ikasan application. Add generated-project compilation against exact BOMs and startup/integration checks before treating a pack as certified.
+and reusable before/after project verification. Build it with `:studio-cli:distZip`.
+
+`MetaPackTestKit` contracts cover validation and rendering. For a fresh application build,
+ZIP inspection and optional delivery checks, use the [acceptance runner](../tools/metapack-authoring-kit/content/docs/APPLICATION_ACCEPTANCE.md).
+From a Studio checkout, run `./gradlew -p headless :studio-test-kit:acceptanceLibraries`,
+then `python3 tools/metapack-authoring-kit/content/verify_application.py --pack-jar path/to/pack.jar --generate-only --output build/preview`.
+The Java 17 entry point uses the specified resource archive, Studio bootstrap and renderer.
+The prepared authoring kits already contain this classpath.
 
 The generator and metadata remain compatible with their existing public Java packages. The root build still requires IntelliJ and the ancillary mediator for IDE functionality. To package while another sandbox IDE is running, select an isolated sandbox without closing the user's IDE:
 

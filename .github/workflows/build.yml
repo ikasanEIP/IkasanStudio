@@ -145,6 +145,8 @@ jobs:
           python3 -m unittest discover -s tools/metapack-authoring-kit -v
           python3 downloads/prepare_kit.py v4 "$RUNNER_TEMP/ik4" --inventory-only
           python3 downloads/prepare_kit.py v5 "$RUNNER_TEMP/ik5" --inventory-only
+          python3 -B "$RUNNER_TEMP/ik4/verify_application.py" --generate-only --output "$RUNNER_TEMP/accept-v4"
+          python3 -B "$RUNNER_TEMP/ik5/verify_application.py" --generate-only --output "$RUNNER_TEMP/accept-v5"
 
       # Run tests
       - name: Run Tests
