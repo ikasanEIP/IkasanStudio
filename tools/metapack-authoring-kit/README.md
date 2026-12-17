@@ -44,8 +44,12 @@ By default each includes a matching local **development** plugin ZIP for testing
 Follow the [acceptance runner guide](content/docs/APPLICATION_ACCEPTANCE.md). Both kits include
 `verify_application.py`, the closed Java generator classpath and a file delivery fixture.
 The builder generates a workspace using the packaged sample on JDK 17. The optional Maven
-and runtime checks use a separate application cache and JDK. See `report.json` in each
-run's output directory. Never package those workspaces or reports into an authoring kit.
+and runtime checks use a separate application cache and JDK. `verify.py` initializes
+`work/application-maven-repository` from `application-seed/`. The builder exercises
+the source-root plugin's `add-source` and `add-test-source` goals offline. The application
+still needs its BOM, remaining plugins and runtime artifacts. Once approved, use
+`--resolve --check-offline` with the application cache to verify a repeatable offline build.
+See `report.json` in each run's output directory. Never package private workspaces or reports.
 
 ## What to check before handover
 

@@ -89,7 +89,11 @@ Studio commit. No change to corporate network/proxy settings is required for the
 Run `python verify_application.py --generate-only --output preview` in the extracted kit
 for a fresh workspace using the prebuilt sample. The [application acceptance guide](docs/APPLICATION_ACCEPTANCE.md)
 covers your own pack JAR and model, JDK 25 compilation, ZIP inspection and delivery probes.
-This check is separate from `verify.py`. Use a new output directory for each run.
+Use a new output directory for each run. `verify.py` prepares a separate application cache
+with the source-root plugin. Select it with `--repository work/application-maven-repository`.
+Provision other dependencies through approved settings. Use `--resolve --check-offline`
+to test both resolution and an offline rebuild. Add `--runtime --shell-launch` to test
+the packaged Shell launcher with a compatible profile.
 
 ## Extend the example
 

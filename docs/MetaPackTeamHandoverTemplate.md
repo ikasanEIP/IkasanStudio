@@ -55,8 +55,10 @@ differences in [baseline notes]. Keep the existing pack ID and model revision lo
    ```
 
    For V4 use `v4` and a different directory. With an approved extracted archive run
-   `python "$Kit\verify.py"`. Reuse a matching verified kit or choose a fresh directory
-   for an update. Compare [approved hashes and receipt] with `build-receipt.json`.
+   `python "$Kit\verify.py"`. Reuse a matching verified kit. To update, choose a
+   fresh directory or close the kit and append `--upgrade` to the setup command.
+   The old kit and caches move to a sibling backup after the new kit passes verification.
+   Compare [approved hashes and receipt] with `build-receipt.json`.
    The receipt records the build base, which can precede the commit carrying the ZIP.
    Keep `dependency-repository/` pristine. The public starter test checks the kit only.
 3. Provision [exact private build dependencies and approved commands] into the writable
@@ -71,8 +73,10 @@ differences in [baseline notes]. Keep the existing pack ID and model revision lo
    `verify.py --build-only` targets the public starter. Use the private build above.
 4. Select a separate writable application cache with `--repository` using [approved settings
    and first-run resolution command]. The authoring cache omits some application dependencies and plugins.
-   The application verifier defaults to offline. Use `--resolve` only with approved
-   repositories. Check [runtime coordinates, approved artifact source and SHA-256].
+   The kit seeds `$Kit\work\application-maven-repository` with the source-root plugin.
+   The application verifier defaults to offline. With approved repositories use
+   `--resolve --check-offline` to provision and confirm an offline rebuild.
+   Check [runtime coordinates, approved artifact source and SHA-256].
    Investigate differing hashes before asserting that two builds are equivalent.
 
 ## Reproduce the reference test
@@ -114,6 +118,8 @@ the tested baseline before upgrading. [How the team approves and records upgrade
 [Link to the internal record with date, pack commit and JAR hash, Studio and kit revisions,
 application library origin and hashes, commands, outcomes and owners of outstanding work.]
 Record pack tests, generated build, ZIP inspection, binding, live delivery, IDE checks,
-Shell launch, Configuration Service and CI deployment separately. The application runner
-starts a JVM directly. A passing delivery test leaves the actual launcher and CI untested.
+Shell launch, Configuration Service and CI deployment separately. The runner starts
+a JVM directly unless `--runtime --shell-launch` is selected. Record the OS and profile.
+CI remains a separate check. Keep `file-evidence/`, `probe-evidence/` and any raw
+`--probe-log` diagnostics private.
 Record which teammate reproduced the results from a fresh clone and when.

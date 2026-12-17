@@ -271,6 +271,31 @@ def mark_repository_portable(repository):
         metadata.write_text("\n".join(contents + [marker for marker in markers if marker not in contents]) + "\n", encoding="utf-8")
 
 
+def seed_application_plugins(build, kit, maven, settings):
+    """Resolve the generated reactor's extra source-root plugin in isolation, without a user POM."""
+    project = build / "check-application-plugins"
+    project.mkdir()
+    (project / "pom.xml").write_text("""<project>
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>org.example</groupId><artifactId>plugin-check</artifactId><version>1</version>
+  <build><plugins><plugin>
+    <groupId>org.codehaus.mojo</groupId><artifactId>build-helper-maven-plugin</artifactId><version>1.6</version>
+    <executions><execution><phase>validate</phase>
+      <goals><goal>add-source</goal><goal>add-test-source</goal></goals>
+      <configuration><sources><source>generated</source></sources></configuration>
+    </execution></executions>
+  </plugin></plugins></build>
+</project>
+""", encoding="utf-8")
+    repository = kit / "application-seed"
+    command = [maven, "-B", "-nsu", "-Dmaven.repo.local=" + str(repository)]
+    run([*command, "-s", settings, "-gs", settings, "validate"], project, build / "application-plugins.log")
+    clean_repository(repository)
+    mark_repository_portable(repository)
+    offline = kit / "settings.xml"
+    run([*command, "-o", "-s", offline, "-gs", offline, "validate"], project, build / "offline-plugins.log")
+
+
 def inventory(root):
     return {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
             for p in sorted(root.rglob("*")) if p.is_file() and p != root / "inventory.json"}
@@ -381,6 +406,7 @@ def main():
             "https://repo.maven.apache.org/maven2", "http://127.0.0.1:" + str(mirror.server.server_port)), encoding="utf-8")
         run([maven, "-B", "-nsu", "-s", settings, "-gs", settings, "-Dmaven.repo.local=" + str(repository),
              "-Djava.awt.headless=true", "clean", "install"], cwd=kit / "starter", log=build / "bootstrap.log")
+        seed_application_plugins(build, kit, maven, settings)
         requested = sorted(mirror.requests)
     mark_repository_portable(repository)
     # Also check offline use under the VDI's own mirror ID on a fresh repository copy.

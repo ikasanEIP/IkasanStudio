@@ -127,7 +127,7 @@ def inspect_distribution(workspace, project, required=()):
             dependencies = required_libraries(archive, name + "/lib/", required)
             with zipfile.ZipFile(io.BytesIO(read(app))) as library:
                 check_library(library, False)
-    return {"filename": filename, "sha256": sha256(path), "root": name,
+    return {"filename": filename, "sha256": sha256(path), "root": name, "profile": project["profile"],
             "application": executable if shell else app,
             "mavenArtifactId": artifact + "-distribution", "classifier": None if shell else "dist",
             "requiredLibrarySha256": dependencies, "contents": sorted(files)}

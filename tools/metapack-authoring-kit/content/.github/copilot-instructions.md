@@ -22,8 +22,9 @@ For an existing pack, `.github/prompts/00-review-pack.prompt.md` starts a read-o
 For application acceptance read `docs/APPLICATION_ACCEPTANCE.md` in the kit root.
 Run `verify_application.py` with the newly built `--pack-jar`, representative `--model`
 and `--require-library` for the private component. Use the approved application repository
-and JDK 17. Add `--runtime --probe` with a reviewed delivery test. Report each stage in
-`report.json` separately, including missing prerequisites. Keep actual CI checks separate.
+and JDK 17. Use `--runtime` with `--file-probe` for JSON receipts or `--probe` with a
+reviewed delivery test. Add `--shell-launch` to exercise the packaged Shell script.
+Report each stage in `report.json` separately. Keep raw diagnostics private and verify CI separately.
 
 - The public starter targets Ikasan 4.1.6/JDK 17 and generator API 8. Preserve that baseline unless
   the user explicitly chooses a different runtime and its complete pack is supplied.

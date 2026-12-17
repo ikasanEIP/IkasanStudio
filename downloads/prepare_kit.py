@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the Git downloads and build a public Ikasan meta-pack starter offline in a new folder."""
+"""Check the Git downloads and prepare a public Ikasan meta-pack starter offline."""
 import argparse
 import hashlib
 import json
@@ -73,31 +73,76 @@ def unpack(downloads, target, destination):
     return receipt
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("target", choices=("v4", "v5"))
-    parser.add_argument("destination", type=Path, help="New, short path outside the checkout, e.g. C:\\ik5")
-    parser.add_argument("--maven", help="Path to Maven 3.x (3.8.6 or newer) running on JDK 17.")
-    parser.add_argument("--inventory-only", action="store_true", help="Check the files without running Maven.")
-    args = parser.parse_args()
-    destination = args.destination.absolute()
-    receipt = unpack(Path(__file__).resolve().parent, args.target, destination)
-    print(f"Verified download for Ikasan {receipt['ikasanVersion']}, generator API 8. "
-          f"Studio base {receipt.get('studioCommit') or 'unavailable'}", flush=True)
+def verify(destination, args):
     command = [sys.executable, "-B", "verify.py"]
     if args.maven:
         command.extend(["--maven", args.maven])
     if args.inventory_only:
         command.append("--inventory-only")
-    result = subprocess.run(command, cwd=destination)
-    if result.returncode:
-        sys.exit(f"Verification failed. Correct the error and retry with python verify.py in {destination}.")
+    return subprocess.run(command, cwd=destination).returncode == 0
+
+
+def upgrade(downloads, args, destination):
+    """Verify in a sibling before switching. Preserve the entire old kit, including work/."""
+    previous = destination / "build-receipt.json"
+    if (destination.is_symlink() or not previous.is_file() or previous.is_symlink()
+            or Path.cwd().resolve().is_relative_to(destination.resolve())
+            or downloads.resolve().is_relative_to(destination.resolve())
+            or not (destination / "inventory.json").is_file()
+            or not (destination / "starter").is_dir()):
+        raise ValueError("Use --upgrade only on an existing extracted kit. Choose a new path for a fresh kit.")
+    old = json.loads(previous.read_text(encoding="utf-8"))
+    version = "4.1.6" if args.target == "v4" else "5.1.0"
+    if not isinstance(old, dict) or old.get("ikasanVersion") != version:
+        raise ValueError("The existing kit targets a different runtime. Prepare a separate folder.")
+    with tempfile.TemporaryDirectory(prefix="kit-", dir=destination.parent) as temp:
+        candidate = Path(temp) / "new"
+        receipt = unpack(downloads, args.target, candidate)
+        if not verify(candidate, args):
+            raise ValueError("The new kit failed verification. The existing kit is unchanged.")
+        backup = Path(tempfile.mkdtemp(prefix=destination.name + "-previous-", dir=destination.parent)) / "kit"
+        destination.rename(backup)
+        try:
+            candidate.rename(destination)
+        except BaseException:
+            if not destination.exists():
+                backup.rename(destination)
+            raise
+    print("Previous kit and all local work preserved at", backup)
+    print("Re-provision any private dependencies in the new work repository before building your pack.")
+    return receipt
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("target", choices=("v4", "v5"))
+    parser.add_argument("destination", type=Path, help="New, short path outside the checkout, e.g. C:\\ik5")
+    parser.add_argument("--maven", help="Path to Maven 3.x (3.8.6 or newer) running on JDK 17.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--inventory-only", action="store_true", help="Check the files without running Maven.")
+    mode.add_argument("--upgrade", action="store_true",
+                      help="Verify a new kit first, then move the previous kit and all its work to a sibling backup.")
+    args = parser.parse_args()
+    destination = args.destination.absolute()
+    downloads = Path(__file__).resolve().parent
+    if args.upgrade:
+        receipt = upgrade(downloads, args, destination)
+    else:
+        receipt = unpack(downloads, args.target, destination)
+        if not verify(destination, args):
+            sys.exit(f"Verification failed. Correct the error and retry with python verify.py in {destination}.")
+    print(f"Verified download for Ikasan {receipt['ikasanVersion']}, generator API 8. "
+          f"Studio base {receipt.get('studioCommit') or 'unavailable'}", flush=True)
     print("Kit folder:", destination)
     if not args.inventory_only:
         repository = destination / "work" / "maven-repository"
         print("Maven local repository for the pack:", repository)
         print("Once private dependencies are available, run this in the existing pack on JDK 17:")
         print(f'mvn -o -nsu "-Dmaven.repo.local={repository}" clean verify')
+        application = destination / "work/application-maven-repository"
+        if application.is_dir():
+            print(f'Application verifier cache with source-root plugin: --repository "{application}"')
+            print("For initial application provisioning use --resolve --check-offline with approved Maven settings.")
     runner = destination / "verify_application.py"
     if runner.is_file():
         preview = destination.with_name(destination.name + "-preview")

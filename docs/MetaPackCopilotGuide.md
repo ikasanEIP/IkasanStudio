@@ -72,10 +72,14 @@ when their assistant cannot load repository instructions automatically.
 Use the [generated application check](../tools/metapack-authoring-kit/content/docs/APPLICATION_ACCEPTANCE.md) in a prepared authoring kit.
 Run `python verify_application.py --generate-only --output preview` to create a fresh Studio
 project without IntelliJ. Use `--pack-jar` and `--model` for your own component. Omit
-`--generate-only` to build and inspect its deployment ZIP. Add `--runtime` and a reviewed
-`--probe` for private delivery checks. Keep the pack build, application report and actual
-CI deployment evidence separate.
-If `verify_application.py` is missing, prepare the current downloads in a fresh directory.
+`--generate-only` to build and inspect its deployment ZIP. Select the application cache
+with `--repository`. When authorised, use `--resolve --check-offline` once to provision
+dependencies and prove the build repeats offline. Add `--runtime` with `--file-probe` for
+JSON receipts or `--probe` for a reviewed custom test. Use `--shell-launch` to test a
+packaged Shell script. Keep build, delivery, launcher and real CI evidence separate.
+If `verify_application.py` or a flag is missing, check `--help` against the latest guide.
+Prepare a fresh kit or use `downloads/prepare_kit.py` with `--upgrade` on the existing
+kit. The previous kit and its local work stay in a backup. Keep the pack checkout intact.
 An older API 8 kit can predate this command. Do not use a public fixture result as
 evidence that private dependencies were packaged. Use `--require-library NAME.jar`
 and compare the recorded hash with the approved artifact.

@@ -2,6 +2,7 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+from types import SimpleNamespace
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -292,6 +293,53 @@ class GitDownloadTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "already exists"):
             preparer.unpack(self.downloads, "v5", self.destination)
         self.assertEqual("private changes", pom.read_text())
+
+    def test_upgrade_verifies_candidate_before_preserving_all_local_work(self):
+        self.publish("v5")
+        preparer.unpack(self.downloads, "v5", self.destination)
+        old = self.destination / "starter/pom.xml"
+        old.write_text("team edits")
+        (self.destination / "work").mkdir()
+        (self.destination / "work/local").write_text("preserve")
+        args = SimpleNamespace(target="v5")
+        with patch.object(preparer, "verify", return_value=False), self.assertRaisesRegex(ValueError, "unchanged"):
+            preparer.upgrade(self.downloads, args, self.destination)
+        self.assertEqual("team edits", old.read_text())
+        self.assertFalse(list(self.root.glob("*-previous-*")))
+
+        def verify_new(path, _):
+            self.assertEqual("team edits", old.read_text())
+            self.assertEqual("<project/>", (path / "starter/pom.xml").read_text())
+            return True
+
+        with patch.object(preparer, "verify", side_effect=verify_new):
+            preparer.upgrade(self.downloads, args, self.destination)
+        self.assertEqual("<project/>", old.read_text())
+        backup, = self.root.glob("*-previous-*/kit")
+        self.assertEqual("team edits", (backup / "starter/pom.xml").read_text())
+        self.assertEqual("preserve", (backup / "work/local").read_text())
+        self.assertFalse((self.destination / "work/local").exists())
+
+    def test_upgrade_refuses_non_kit_or_different_target_and_rolls_back_failed_switch(self):
+        args = SimpleNamespace(target="v4")
+        with self.assertRaisesRegex(ValueError, "existing extracted kit"):
+            preparer.upgrade(self.downloads, args, self.destination)
+        self.publish("v5")
+        preparer.unpack(self.downloads, "v5", self.destination)
+        with self.assertRaisesRegex(ValueError, "different runtime"):
+            preparer.upgrade(self.downloads, args, self.destination)
+        original = Path.rename
+
+        def rename(path, dest):
+            if path.name == "new" and dest == self.destination:
+                raise OSError("locked")
+            return original(path, dest)
+
+        (self.destination / "local.txt").write_text("custom")
+        with (patch.object(preparer, "verify", return_value=True), patch.object(Path, "rename", rename),
+              self.assertRaisesRegex(OSError, "locked")):
+            preparer.upgrade(self.downloads, SimpleNamespace(target="v5"), self.destination)
+        self.assertEqual("custom", (self.destination / "local.txt").read_text())
 
     def test_v4_missing_or_corrupt_second_zip_fails_before_extraction(self):
         _, directory = self.publish("v4")

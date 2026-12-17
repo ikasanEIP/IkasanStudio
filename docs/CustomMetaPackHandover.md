@@ -113,9 +113,11 @@ into your own instructions once and keep your private rules.
 Use the [generated application check](../tools/metapack-authoring-kit/content/docs/APPLICATION_ACCEPTANCE.md) in a prepared authoring kit.
 Run `python verify_application.py --generate-only --output preview` to create a fresh Studio
 project without IntelliJ. Use `--pack-jar` and `--model` for your own component. Omit
-`--generate-only` to build and inspect its deployment ZIP. Add `--runtime` and a reviewed
-`--probe` for private delivery checks. Keep the pack build, application report and actual
-CI deployment evidence separate.
+`--generate-only` to build and inspect its deployment ZIP. Select the application cache
+with `--repository`. When authorised, use `--resolve --check-offline` once to provision
+dependencies and prove the build repeats offline. Add `--runtime` with `--file-probe` for
+JSON receipts or `--probe` for a reviewed custom test. Use `--shell-launch` to test a
+packaged Shell script. Keep build, delivery, launcher and real CI evidence separate.
 
 The authoring project produces a pack JAR for IntelliJ. Use a separate scratch application to
 verify what a developer and CI will receive. Run `mvn clean verify` from that application's
@@ -186,7 +188,11 @@ Maven settings to provision any additional private dependencies and plugins ther
 pack directory, run the printed command, for example
 `mvn -o -nsu "-Dmaven.repo.local=C:\ik5\work\maven-repository" clean verify`.
 Keep `dependency-repository/` pristine. Older snapshots with the same version can contain a
-different generator API. For an update, prepare a new directory and switch after verification.
+different generator API. For updates, prepare a new directory or close programs using
+the kit and run `python downloads/prepare_kit.py v5 C:\ik5 --upgrade` from Studio
+(adjust target and path). This verifies the candidate before switching and preserves
+the whole old kit in a sibling backup. Re-provision private artifacts in the new caches.
+Use this option only on the extracted kit directory. Keep the pack repository separate.
 Record the kit's `build-receipt.json` Studio base and ZIP checksums alongside the checkout
 revision. A Git pull alone leaves previously extracted kits unchanged.
 

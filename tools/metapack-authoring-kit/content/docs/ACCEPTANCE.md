@@ -23,7 +23,9 @@ with an assumption that the public starter's results apply to the private compon
 Use the [application acceptance runner](APPLICATION_ACCEPTANCE.md) with your pack JAR,
 saved model and approved probe. Record the report path, model and pack hashes, required
 library hashes and ZIP selector. Keep separate records for the public example and your
-own application. Mark unavailable checks as incomplete.
+own application. Mark unavailable checks as incomplete. Record `build.offlineRepeat`
+when checking cache readiness. Use `--runtime --shell-launch` to verify a packaged
+Shell script and record the OS. The verifier leaves CI deployment to the deployment team.
 
 Record the test project, JDK, profile, commands and results for the [layout checks](GENERATION_RULES.md#application-layout).
 

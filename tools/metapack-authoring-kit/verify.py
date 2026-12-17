@@ -61,6 +61,10 @@ def main():
     if not repository.exists():
         repository.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(root / "dependency-repository", repository)
+    application = root / "work/application-maven-repository"
+    if not application.exists():
+        shutil.copytree(root / "application-seed", application)
+    print("Separate application cache (additional application dependencies may be needed):", application, flush=True)
     settings = str(root / "settings.xml")
     command = [maven, "-B", "-o", "-nsu", "-s", settings, "-gs", settings,
                "-Dmaven.repo.local=" + str(repository),
