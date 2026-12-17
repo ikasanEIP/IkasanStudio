@@ -31,7 +31,6 @@ import org.ikasan.studio.core.metapack.loading.MetaPackResources;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.Candidate;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.Entry;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.RetainedRevision;
-import org.ikasan.studio.core.metapack.loading.MetaPackStore.RevisionConflictException;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore;
 import org.ikasan.studio.core.metapack.model.MetaPackManifest;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
@@ -219,9 +218,14 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
     private void reviewUpdate(MetaPackStore.Entry selected, Path source) throws Exception {
         Candidate candidate = MetaPackUiTasks.run(project, StudioBundle.message("metaPack.Progress"), () -> MetaPackStore.review(source));
         if (!selected.id().equals(candidate.manifest().id())) throw new IllegalArgumentException(StudioBundle.message("metaPack.WrongId", selected.id()));
-        // Catch the common authoring mistake before asking for update confirmation.
-        if (!"removed".equals(selected.pending()) && selected.revision().equals(candidate.manifest().packVersion()))
-            throw new RevisionConflictException(selected.id(), selected.revision(), RevisionConflictException.Kind.CURRENT);
+        // For the current revision the store can only confirm identical bytes or report a conflict.
+        // Recheck the reviewed file and installed digest under the lock before reporting success.
+        if (!"removed".equals(selected.pending()) && selected.revision().equals(candidate.manifest().packVersion())) {
+            stageUpdate(selected, source, candidate);
+            StudioUIUtils.displayIdeaInfoMessage(project, MetaPackInstallWorkflow.unchangedMessage(
+                    MetaPackInstaller.Status.ALREADY_INSTALLED, selected.id(), selected.revision()));
+            return;
+        }
         String review = "removed".equals(selected.pending())
                 ? StudioBundle.message("metaPack.ConfirmRestore", selected.id(), candidate.manifest().packVersion())
                 : StudioBundle.message("metaPack.ConfirmUpdate", selected.id(), selected.revision(), candidate.manifest().packVersion());
@@ -230,10 +234,14 @@ final class MetaPackManagerDialog extends StudioDialogWrapper {
             MetaPackUiTasks.run(project, StudioBundle.message("metaPack.Progress"), () ->
                     MetaPackInstaller.install(source, directory, ProgressManager::checkCanceled, candidate));
         } else {
-            MetaPackUiTasks.run(project, StudioBundle.message("metaPack.Progress"), () -> MetaPackStore.stageUpdate(source, selected.file(), directory,
-                    ProgressManager::checkCanceled, candidate, selected.sha256()));
+            stageUpdate(selected, source, candidate);
         }
         reload();
+    }
+
+    private void stageUpdate(Entry selected, Path source, Candidate candidate) throws Exception {
+        MetaPackUiTasks.run(project, StudioBundle.message("metaPack.Progress"), () -> MetaPackStore.stageUpdate(
+                source, selected.file(), directory, ProgressManager::checkCanceled, candidate, selected.sha256()));
     }
     private void remove() {
         Entry selected = selectedExternal();

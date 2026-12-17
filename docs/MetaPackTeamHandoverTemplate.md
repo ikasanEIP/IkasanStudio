@@ -119,6 +119,26 @@ Read `docs/CustomMetaPackHandover.md` and `docs/MetaPackCopilotGuide.md` in the 
 checkout, or the same files under `reference/` in the kit. Review later guidance against
 the tested baseline before upgrading. [How the team approves and records upgrades.]
 
+## Rebuild and change versions
+
+From the configured pack root on JDK 17, run `mvn clean package` for normal edits.
+Before distributing a JAR, compare two builds with the prepared kit.
+
+```powershell
+python "$Kit\pack.py" check
+python "$Kit\pack.py" reproduce --offline
+```
+
+Use [approved revision policy and release owner]. Identical bytes need no version
+change and reinstallation is a no-op. Investigate a checksum mismatch on unchanged
+inputs. For changed content intended for installation, use an unused revision.
+Preview `python "$Kit\pack.py" set-version <target>` and review the file list before
+adding `--apply`. Include [extra test fixture paths using `--model`, if any].
+Commit the POM, manifest and matching acceptance locks together with the updated
+evidence. Run `mvn clean verify` and the reference test. Use **Update from JAR…**
+for the new build. Leave application revision adoption to each project owner.
+For older pack tests and one-time setup see `docs/MAVEN_SETUP.md` in the kit.
+
 ## Evidence and open work
 
 [Link to the internal record with date, pack commit and JAR hash, Studio and kit revisions,

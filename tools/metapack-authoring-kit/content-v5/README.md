@@ -78,6 +78,13 @@ Avoid merging caches. Repository identities, private artifacts and snapshot revi
 Keep the approved artifact hashes and Studio commit with your handover. Avoid installing
 mutable Studio snapshots over other projects' tooling in the default Maven repository.
 
+## Repeat builds and revision changes
+
+From `starter/` use `python ../pack.py check` and `python ../pack.py reproduce --offline`.
+The [version and adoption guide](docs/MAVEN_SETUP.md#repeatable-builds-and-coordinated-versions)
+shows how to coordinate POM, manifest and acceptance fixture versions in your own pack.
+An identical external JAR can be installed again without changing Studio's state.
+
 ## Check the generated application
 
 Run `python verify_application.py --generate-only --output preview` in the extracted kit

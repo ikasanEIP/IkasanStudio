@@ -1,2 +1,2 @@
-fcd44771379ef4348c78c97fe4337385536248e19932f8651c0c2eef2a3f27f5  ikasan-metapack-authoring-kit-part1.zip
-05eb4f5854de2b967d9d472eee8b9c9c2bb7c0f9ccb39646cad3a0de5b97ea18  ikasan-metapack-authoring-kit-part2.zip
+7f8ff7d3f2afafffa81b8b6a604e0487ffdda786ddc3394159893bb47bf48fda  ikasan-metapack-authoring-kit-part1.zip
+5b9f36b55c9fb1ca52481f7365059c60f3ce939a741b4b41002cb49fae7ddbc5  ikasan-metapack-authoring-kit-part2.zip

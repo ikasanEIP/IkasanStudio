@@ -27,6 +27,35 @@ preparer = module("../../downloads/prepare_kit")
 
 
 class KitTests(unittest.TestCase):
+    @patch.dict("os.environ", {"SOURCE_DATE_EPOCH": "1735689600"})
+    def test_repository_install_times_and_download_order_do_not_change_kit_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            outputs = []
+            for run, stamp in enumerate(("20250612121517", "20250612121625")):
+                root = Path(directory) / str(run) / "kit"
+                repo = root / "dependency-repository"
+                repo.mkdir(parents=True)
+                marker = repo / "_remote.repositories"
+                entries = ["lib.jar>mirror=", "lib.pom>mirror="]
+                if run:
+                    entries.reverse()
+                marker.write_text("#" + stamp + "\n" + "\n".join(entries))
+                xml = repo / "maven-metadata-local.xml"
+                xml.write_text(f"<metadata><lastUpdated>{stamp}</lastUpdated><updated>{stamp}</updated></metadata>")
+                (repo / "lib.pom").write_bytes(b"unchanged pom")
+                (repo / "lib.jar").write_bytes(b"unchanged jar")
+                builder.mark_repository_portable(repo)
+                self.assertEqual(2, xml.read_text().count("20250101000000"))
+                self.assertEqual(b"unchanged pom", (repo / "lib.pom").read_bytes())
+                self.assertEqual(b"unchanged jar", (repo / "lib.jar").read_bytes())
+                before = builder.inventory(root)
+                builder.mark_repository_portable(repo)
+                self.assertEqual(before, builder.inventory(root))
+                archive = root.with_suffix(".zip")
+                builder.archive_kit(root, archive)
+                outputs.append(archive.read_bytes())
+            self.assertEqual(outputs[0], outputs[1])
+
     def test_tool_preflight_checks_maven_and_java_independently(self):
         verifier.validate_tools("Apache Maven 3.8.6\nJava version: 17.0.12, vendor: Example")
         verifier.validate_tools("Apache Maven 3.9.9\nJava version: 17.0.1, vendor: Example")

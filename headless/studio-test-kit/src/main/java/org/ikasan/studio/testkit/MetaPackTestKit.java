@@ -7,14 +7,32 @@ import org.ikasan.studio.core.metapack.loading.ComponentLibraryLoader;
 import org.ikasan.studio.core.metapack.validation.MetaPackValidator;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.ikasan.studio.core.model.ikasan.instance.Flow;
 
 /** Headless operations for pack authors. Packs are resources on the caller's application classpath. */
 public final class MetaPackTestKit {
     private MetaPackTestKit() { }
+
+    /** Locate the sole binary produced by a clean pack build without embedding its version in a test. */
+    public static Path packagedJar(Path target) throws IOException {
+        try (Stream<Path> files = Files.list(target)) {
+            List<Path> jars = files.filter(Files::isRegularFile)
+                    .filter(path -> path.getFileName().toString().endsWith(".jar")).sorted().toList();
+            if (jars.size() != 1) {
+                throw new IOException("Expected one pack JAR in " + target + ", found " + jars.size()
+                        + ". Run mvn clean verify or select the binary explicitly if you build additional JARs.");
+            }
+            return jars.get(0);
+        }
+    }
 
     public static void validatePack(String packId) throws StudioBuildException {
         ComponentLibraryLoader loader = new ComponentLibraryLoader();

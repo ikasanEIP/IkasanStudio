@@ -82,6 +82,74 @@ in that relative path. Never commit absolute paths or machine settings.
   Compare using `Get-FileHash` or `sha256sum`. The timestamp controls archive dates.
   It cannot make changed resources, line endings, dependency versions or POMs identical.
 
+## Repeatable builds and coordinated versions
+
+For everyday edits, use `mvn clean package`. Rebuilding unchanged inputs or exercising a
+development version in a scratch application needs no version change. Keep the same
+pack ID. Never assign different bytes to a revision already installed or distributed,
+including a SNAPSHOT. A changed POM can itself change the binary because Maven embeds it.
+
+From the pack root, use the prepared kit beside the checkout. Inside the public
+`starter/`, shorten the script path to `../pack.py`.
+
+```sh
+python ../Meta-Data-Authoring-Kit/pack.py check
+python ../Meta-Data-Authoring-Kit/pack.py reproduce --offline
+```
+
+`check` reads the direct pack POM version, `metapack.json` and matching fixture locks.
+`reproduce` runs two clean packages on the current sources and compares their binary
+names and SHA-256 values. Each build must produce one JAR with the expected pack ID
+and revision. Use a trusted project. Maven runs the project's build and replaces
+`target/` as usual. Omit `--offline` if you need approved dependency resolution.
+If the hashes differ, investigate inputs before installing either build. An identical
+rebuild confirms repeatability on that toolchain. Compare with the team's recorded
+artifact hash separately to establish whether the installed revision changed.
+
+### Change a version once
+
+Choose an unused target under the team's version policy. Replace the example value
+in both commands. Preview the file list first.
+
+```sh
+python ../Meta-Data-Authoring-Kit/pack.py set-version 1.2.3-SNAPSHOT
+python ../Meta-Data-Authoring-Kit/pack.py set-version 1.2.3-SNAPSHOT --apply
+git diff
+mvn clean verify
+```
+
+Repeat the command with that same version to confirm no further edits are needed.
+Run the team's acceptance tests with the rebuilt JAR. Review and commit the coordinated
+changes, including fixture locks and the evidence required by the team.
+
+* The helper supports a literal Maven `project/version` and one pack manifest. The V4
+  reactor changes its pack module only. Parent and dependency versions stay unchanged.
+  For inherited or expression-based revisions, use your project's own release procedure.
+* It updates `studio.metaPackRevision` in `acceptance/model.json` and
+  `acceptance/<case>/model.json` when `studio.metaPack` matches. Other pack IDs and
+  unlocked models are skipped. Include `--model tests/example/model.json` on both
+  commands and on `check` for each additional locked fixture in this checkout. Never
+  pass a live application model. Use Studio's reviewed revision adoption for projects.
+* Inconsistent revisions, invalid JSON and ambiguous edits stop the operation.
+  Review existing differences before retrying. Check custom scripts for hard-coded
+  filenames. The helper leaves Java, scripts, documentation and other projects alone.
+
+### Adopt in an existing repository
+
+1. Upgrade the kit outside the pack. Keep your existing source, pack ID, POM, tests and
+   history. Preview `configure_maven.py` and apply the reviewed Maven defaults as above.
+   Older API 8 kits may lack `pack.py`. After an upgrade check the generator and test-kit
+   pins even when their Maven coordinates are unchanged.
+2. If `PackArchiveIT.java` embeds a revision, follow the updated starter. Resolve the
+   one binary with `Path jar = MetaPackTestKit.packagedJar(Path.of("target"));` and
+   reuse that path when excluding the JAR from a probe's classpath. The helper rejects
+   ambiguous outputs. For multiple attached JARs, pass the exact binary path from Maven.
+3. Run `check`, `reproduce` and `mvn clean verify`. If the resulting JAR differs from an
+   already installed build, follow the version procedure above before distributing it.
+4. Test with the matching Studio plugin from `plugin/`. Re-selecting identical bytes
+   leaves the installation unchanged. A first install or scheduled update still takes
+   effect on restart. For new bytes under an existing ID, use **Update from JAR…**.
+
 ## Troubleshooting and upgrades
 
 | Symptom | Action |

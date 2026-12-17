@@ -3,6 +3,7 @@ package org.ikasan.studio.intellij.metapack;
 import java.io.IOException;
 import java.nio.file.Path;
 import org.ikasan.studio.core.metapack.loading.MetaPackInstaller.PackIdConflictException;
+import org.ikasan.studio.core.metapack.loading.MetaPackInstaller.Status;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -15,6 +16,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 class MetaPackManagerGuidanceTest {
     private static Entry entry(String id, String pending, String problem) {
         return new Entry(id, "1.0.0", Path.of(id + ".jar"), pending, problem, "checksum");
+    }
+
+    @Test void identicalJarMessagesDistinguishInstalledFromPendingWithoutAskingForAction() {
+        assertThat(MetaPackInstallWorkflow.unchangedMessage(Status.ALREADY_INSTALLED, "Example", "1.2.3"))
+                .contains("Example", "1.2.3", "already installed", "Nothing changed").doesNotContain("restart");
+        assertThat(MetaPackInstallWorkflow.unchangedMessage(Status.ALREADY_STAGED, "Example", "1.2.4"))
+                .contains("Example", "1.2.4", "already scheduled", "Nothing changed");
     }
 
     @Test void installedPackConflictExplainsUpdateWithoutUninstalling() {

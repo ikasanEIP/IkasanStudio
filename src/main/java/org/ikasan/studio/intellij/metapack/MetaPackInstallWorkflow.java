@@ -14,7 +14,9 @@ import java.nio.file.Path;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.ikasan.studio.core.metapack.loading.MetaPackInstaller;
+import org.ikasan.studio.core.metapack.loading.MetaPackInstaller.Installation;
 import org.ikasan.studio.core.metapack.loading.MetaPackInstaller.PackIdConflictException;
+import org.ikasan.studio.core.metapack.loading.MetaPackInstaller.Status;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.RevisionConflictException;
 import org.ikasan.studio.core.metapack.model.MetaPackManifest;
 import org.ikasan.studio.intellij.project.StudioProjectFiles;
@@ -35,12 +37,12 @@ final class MetaPackInstallWorkflow {
         descriptor.setDescription(StudioBundle.message("metaPack.InstallDescription"));
         StudioProjectFiles.chooseFilePaths(project, descriptor, chosen -> {
             if (project.isDisposed() || !ownerOpen.getAsBoolean() || chosen == null || chosen.isEmpty()) return;
-            MetaPackManifest installed;
+            Installation result;
             try {
                 Path source = Path.of(chosen.get(0));
-                installed = MetaPackUiTasks.run(project, StudioBundle.message("metaPack.Progress"), true,
-                        () -> MetaPackInstaller.install(source, new StudioMetaPackDirectoryProvider().directory(),
-                                ProgressManager::checkCanceled));
+                result = MetaPackUiTasks.run(project, StudioBundle.message("metaPack.Progress"), true,
+                        () -> MetaPackInstaller.installWithResult(source, new StudioMetaPackDirectoryProvider().directory(),
+                                ProgressManager::checkCanceled, null));
             } catch (ProcessCanceledException cancelled) {
                 return;
             } catch (Exception failure) {
@@ -52,9 +54,17 @@ final class MetaPackInstallWorkflow {
                 return;
             }
             if (project.isDisposed() || !ownerOpen.getAsBoolean()) return;
-            onInstalled.accept(installed);
-            if (!project.isDisposed() && ownerOpen.getAsBoolean()) showRestartPrompt(project, installed, beforeRestart);
+            onInstalled.accept(result.manifest());
+            if (project.isDisposed() || !ownerOpen.getAsBoolean()) return;
+            if (result.status() == Status.INSTALLED) showRestartPrompt(project, result.manifest(), beforeRestart);
+            else StudioUIUtils.displayIdeaInfoMessage(project, unchangedMessage(result.status(),
+                    result.manifest().id(), result.manifest().packVersion()));
         });
+    }
+
+    static String unchangedMessage(Status status, String id, String revision) {
+        return StudioBundle.message(status == Status.ALREADY_STAGED
+                ? "metaPack.AlreadyStaged" : "metaPack.AlreadyInstalled", id, revision);
     }
 
     static String failureMessage(Exception failure) {

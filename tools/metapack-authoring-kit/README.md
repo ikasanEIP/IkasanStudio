@@ -44,6 +44,20 @@ Both kits ship public engine and test-kit sources, schemas, reference documents,
 prompts, an isolated Maven dependency repository, an inventory and a build receipt.
 By default each includes a matching local **development** plugin ZIP for testing.
 
+## Repeatable kit builds
+
+Use the same Studio sources and revision, JDK, Maven, Gradle and Python toolchain,
+plugin input and dependency bytes. The builder removes volatile Resolver comments
+from the isolated public repositories, sorts repository markers and dates the local
+install metadata and receipt from `SOURCE_DATE_EPOCH` or the Git commit time. An
+export without Git metadata defaults to 1980-01-01 UTC. The receipt's `sourceDateUtc`
+records this input date. Record actual test times in the build log. Generated
+download archives and their checksum files are excluded from the source dirty flag.
+
+The builder compares clean package output with the verified sample. CI also runs
+`python ../pack.py reproduce --offline` inside each prepared starter. For an existing
+project follow the [version and adoption procedure](content/docs/MAVEN_SETUP.md#repeatable-builds-and-coordinated-versions).
+
 ## Check a generated application
 
 Follow the [acceptance runner guide](content/docs/APPLICATION_ACCEPTANCE.md). Both kits include

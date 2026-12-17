@@ -143,8 +143,11 @@ jobs:
       - name: Test Meta-Pack Kit Builder and Verify Git Downloads
         run: |
           python3 -m unittest discover -s tools/metapack-authoring-kit -v
-          python3 downloads/prepare_kit.py v4 "$RUNNER_TEMP/ik4" --inventory-only
-          python3 downloads/prepare_kit.py v5 "$RUNNER_TEMP/ik5" --inventory-only
+          for version in 4 5; do
+            kit="$RUNNER_TEMP/ik$version"
+            python3 downloads/prepare_kit.py "v$version" "$kit"
+            (cd "$kit/starter" && python3 ../pack.py reproduce --offline)
+          done
           python3 -B "$RUNNER_TEMP/ik4/verify_application.py" --generate-only --output "$RUNNER_TEMP/accept-v4"
           python3 -B "$RUNNER_TEMP/ik5/verify_application.py" --generate-only --output "$RUNNER_TEMP/accept-v5"
 

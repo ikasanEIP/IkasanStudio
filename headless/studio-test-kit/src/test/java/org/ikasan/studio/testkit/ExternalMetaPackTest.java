@@ -16,6 +16,7 @@ import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,6 +35,7 @@ import org.ikasan.studio.core.metapack.loading.MetaPackArchive;
 import org.ikasan.studio.core.metapack.loading.ComponentDocumentation;
 import org.ikasan.studio.core.metapack.model.ComponentMeta;
 import org.ikasan.studio.core.metapack.loading.MetaPackInstaller.PackIdConflictException;
+import org.ikasan.studio.core.metapack.loading.MetaPackInstaller.Status;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.Candidate;
 import org.ikasan.studio.core.metapack.loading.MetaPackStore.Entry;
 import org.ikasan.studio.core.metapack.model.MetaPackManifest;
@@ -96,20 +98,42 @@ class ExternalMetaPackTest {
     }
 
     @Test
+    void packagedJarRejectsMissingOrAmbiguousArtifacts() throws Exception {
+        assertThrows(IOException.class, () -> MetaPackTestKit.packagedJar(temporary));
+        Path binary = Files.createFile(temporary.resolve("demo-1.2.3.jar"));
+        assertEquals(binary, MetaPackTestKit.packagedJar(temporary));
+        Files.createFile(temporary.resolve("demo-1.2.4-SNAPSHOT.jar"));
+        assertThrows(IOException.class, () -> MetaPackTestKit.packagedJar(temporary));
+    }
+
+    @Test
     void validatesInstallsAndDiscoversPackOnlyInNextSession() throws Exception {
         Path source = customPack("AcmePack", false);
         Path installed = temporary.resolve("installed");
         assertNull(MetaPackResources.resource("studio/metapack/AcmePack/metapack.json"));
-        MetaPackManifest manifest = MetaPackInstaller.install(source, installed, () -> { });
+        MetaPackInstaller.Installation result = MetaPackInstaller.installWithResult(source, installed, () -> { }, null);
+        assertEquals(Status.INSTALLED, result.status());
+        MetaPackManifest manifest = result.manifest();
         assertEquals("AcmePack", manifest.id());
         assertTrue(Files.exists(installed.resolve("AcmePack.jar")));
         assertFalse(ComponentLibrary.getMetapackList().contains("AcmePack"));
+        Path current = installed.resolve("AcmePack.jar");
+        Files.setLastModifiedTime(current, FileTime.fromMillis(1_000_000_000_000L));
+        long modified = Files.getLastModifiedTime(current).toMillis();
+        Path copy = Files.copy(source, temporary.resolve("renamed.jar"));
+        assertEquals(Status.ALREADY_INSTALLED, MetaPackInstaller.installWithResult(copy, installed, () -> { }, null).status());
+        assertEquals(manifest, MetaPackInstaller.install(source, installed, () -> { }));
+        Path newer = customPack("AcmePack", false, "1.0.1");
         PackIdConflictException conflict = assertThrows(PackIdConflictException.class,
-                () -> MetaPackInstaller.install(source, installed, () -> { }));
+                () -> MetaPackInstaller.install(newer, installed, () -> { }));
         assertEquals(PackIdConflictException.Kind.INSTALLED_EXTERNAL, conflict.kind());
         assertEquals("AcmePack", conflict.packId());
         inFreshSession(installed, "AcmePack", false);
-        assertEquals("ACTIVE_EXTERNAL", freshCall(installed, "installConflict", new Class<?>[]{Path.class, Path.class}, source, installed));
+        assertEquals("ALREADY_INSTALLED", freshCall(installed, "installStatus", new Class<?>[]{Path.class, Path.class}, source, installed));
+        assertEquals("ACTIVE_EXTERNAL", freshCall(installed, "installConflict", new Class<?>[]{Path.class, Path.class}, newer, installed));
+        assertEquals(modified, Files.getLastModifiedTime(current).toMillis());
+        assertFalse(Files.exists(installed.resolve(".pending")));
+        assertFalse(Files.exists(installed.resolve(".history")));
         assertArrayEquals(Files.readAllBytes(source), Files.readAllBytes(installed.resolve("AcmePack.jar")));
     }
 
@@ -168,7 +192,11 @@ class ExternalMetaPackTest {
         MetaPackStore.stageUpdate(update, current, directory, () -> { }, reviewed, entry.sha256());
         assertArrayEquals(before, Files.readAllBytes(current), "Scheduling must preserve the current session's archive");
         assertEquals("update", MetaPackStore.list(directory).get(0).pending());
-        assertThrows(IOException.class, () -> MetaPackStore.stageUpdate(update, current, directory, () -> { }));
+        byte[] plan = Files.readAllBytes(directory.resolve(".pending/ManagedPack.json"));
+        MetaPackStore.stageUpdate(update, current, directory, () -> { }, reviewed, entry.sha256());
+        assertEquals(Status.ALREADY_STAGED, MetaPackInstaller.installWithResult(update, directory, () -> { }, reviewed).status());
+        assertThrows(IOException.class, () -> MetaPackInstaller.install(original, directory, () -> { }));
+        assertArrayEquals(plan, Files.readAllBytes(directory.resolve(".pending/ManagedPack.json")));
         assertEquals("0.2.0", freshCall(directory, "revision", new Class<?>[]{String.class}, "ManagedPack"));
         assertEquals("0.2.0", MetaPackStore.manifest(current).packVersion());
         assertTrue((Boolean) freshCall(directory, "rejectsLockedModel", new Class<?>[]{String.class}, lockedModel));
@@ -187,6 +215,8 @@ class ExternalMetaPackTest {
         Path current = directory.resolve("RemovablePack.jar");
         MetaPackStore.stageRemoval(current, directory);
         assertTrue(Files.exists(current));
+        assertThrows(IOException.class, () -> MetaPackInstaller.install(current, directory, () -> { }));
+        assertEquals("remove", MetaPackStore.list(directory).get(0).pending());
         MetaPackStore.cancel(directory, "RemovablePack");
         assertNull(MetaPackStore.list(directory).get(0).pending());
         MetaPackStore.stageRemoval(current, directory);
@@ -212,6 +242,8 @@ class ExternalMetaPackTest {
         MetaPackStore.stageUpdate(replacement, current, directory, () -> { });
         byte[] original = Files.readAllBytes(current);
         Files.writeString(directory.resolve(".pending/IntegrityPack.jar"), "changed", StandardOpenOption.APPEND);
+        assertThrows(IOException.class, () -> MetaPackInstaller.install(replacement, directory, () -> { }));
+        assertThrows(IOException.class, () -> MetaPackStore.stageUpdate(replacement, current, directory, () -> { }));
         Map<?,?> problems = (Map<?, ?>) freshCall(directory, "activate", new Class<?>[0]);
         assertFalse(problems.isEmpty());
         assertArrayEquals(original, Files.readAllBytes(current));
@@ -226,12 +258,21 @@ class ExternalMetaPackTest {
         Path initial = customPack("ContractPack", false);
         MetaPackInstaller.install(initial, directory, () -> { });
         Path current = directory.resolve("ContractPack.jar");
+        Candidate reviewed = MetaPackStore.review(initial);
+        assertEquals(reviewed.manifest(), MetaPackStore.stageUpdate(initial, current, directory, () -> { }, reviewed, reviewed.sha256()));
+        assertFalse(Files.exists(directory.resolve(".pending")));
+        assertThrows(IOException.class, () -> MetaPackStore.stageUpdate(initial, current, directory, () -> { }, reviewed, "stale"));
+        assertThrows(IOException.class, () -> MetaPackInstaller.install(initial, directory, () -> { },
+                new Candidate(reviewed.manifest(), "stale")));
+        byte[] installed = Files.readAllBytes(current);
+        Files.writeString(initial, "changed", StandardOpenOption.APPEND);
+        assertThrows(MetaPackStore.RevisionConflictException.class, () -> MetaPackInstaller.install(initial, directory, () -> { }));
         MetaPackStore.RevisionConflictException conflict = assertThrows(MetaPackStore.RevisionConflictException.class,
                 () -> MetaPackStore.stageUpdate(initial, current, directory, () -> { }));
         assertEquals(MetaPackStore.RevisionConflictException.Kind.CURRENT, conflict.kind());
         assertEquals("ContractPack", conflict.packId());
         assertEquals("0.1.0-SNAPSHOT", conflict.revision());
-        assertArrayEquals(Files.readAllBytes(initial), Files.readAllBytes(current));
+        assertArrayEquals(installed, Files.readAllBytes(current));
         Path update = customPack("ContractPack", false, "0.2.0");
         assertThrows(IllegalStateException.class, () -> MetaPackStore.stageUpdate(update, current, directory,
                 () -> { throw new IllegalStateException("cancelled"); }));
@@ -478,6 +519,11 @@ class ExternalMetaPackTest {
                     .path("bundledDocumentation").path("markdown").asText());
             return document.markdown();
         }
+        @SuppressWarnings("unused")
+        public static String installStatus(Path source, Path installed) throws Exception {
+            return MetaPackInstaller.installWithResult(source, installed, () -> { }, null).status().name();
+        }
+
         @SuppressWarnings("unused")
         public static String installConflict(Path source, Path installed) {
             PackIdConflictException conflict = assertThrows(PackIdConflictException.class,

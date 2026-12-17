@@ -17,7 +17,11 @@ public class ExternalPackProbe {
         String id = "ExampleIkasan5";
         if (args[0].equals("install")) {
             if (ComponentLibrary.getMetapackList().contains(id)) throw new AssertionError("V5 already baked into host");
-            MetaPackInstaller.install(Path.of(args[1]), Path.of(System.getProperty("demo.pack.directory")), () -> {});
+            Path jar = Path.of(args[1]);
+            Path directory = Path.of(System.getProperty("demo.pack.directory"));
+            MetaPackInstaller.install(jar, directory, () -> {});
+            if (MetaPackInstaller.installWithResult(jar, directory, () -> {}, null).status()
+                    != MetaPackInstaller.Status.ALREADY_INSTALLED) throw new AssertionError("Repeat install changed the pack");
             if (ComponentLibrary.getMetapackList().contains(id)) throw new AssertionError("Install mutated fixed session");
             System.out.println("PASS: host has no V5; installer accepted external JAR; restart required");
         } else {

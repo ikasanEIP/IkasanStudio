@@ -23,6 +23,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path(__file__).resolve().parent
 ARTIFACTS = ("studio-generator", "studio-test-kit", "studio-pack-v4")
 V5_ARTIFACTS = ("studio-generator", "studio-test-kit", "studio-pack-v5-release")
+V4_REVISION = "0.1.3-SNAPSHOT"
+V4_JAR = "example-pack-" + V4_REVISION + ".jar"
 V5_ID = "VdiExampleIkasan5"
 V5_REVISION = "1.0.4"
 V5_JAR = "vdi-ikasan5-metapack-" + V5_REVISION + ".jar"
@@ -51,7 +53,7 @@ def prepare_starter(destination):
     for path in destination.rglob("*"):
         if path.is_file() and path.suffix in (".xml", ".json", ".java", ".md", ".ftl"):
             text = path.read_text(encoding="utf-8").replace("ExampleIkasan4", "SharedIkasan4")
-            path.write_text(text.replace("0.1.2-SNAPSHOT", "0.1.3-SNAPSHOT"), encoding="utf-8")
+            path.write_text(text.replace("0.1.2-SNAPSHOT", V4_REVISION), encoding="utf-8")
     original = destination / "example-pack/src/main/resources/studio/metapack/ExampleIkasan4"
     original.rename(original.with_name("SharedIkasan4"))
     pin_lifecycle_plugins(destination)
@@ -114,7 +116,7 @@ def prepare_v5_starter(destination):
     ET.register_namespace("", NS[1:-1])
     tree.write(pom, encoding="utf-8", xml_declaration=True)
     for path in (destination / "src/test").rglob("*.java"):
-        updated = path.read_text(encoding="utf-8").replace("ExampleIkasan5", V5_ID).replace("ikasan5-metapack-1.0.4.jar", V5_JAR)
+        updated = path.read_text(encoding="utf-8").replace("ExampleIkasan5", V5_ID)
         path.write_text(updated, encoding="utf-8")
     shutil.copy2(SOURCE / "v5-starter/PackContractTest.java", destination / "src/test/java/org/ikasan/metapack/PackContractTest.java")
     pin_lifecycle_plugins(destination)
@@ -262,15 +264,38 @@ def clean_repository(repository):
             path.unlink()
 
 
+def source_date():
+    """Use a reproducible input date, including for a checkout extracted without Git."""
+    epoch = os.environ.get("SOURCE_DATE_EPOCH")
+    if epoch is None:
+        try:
+            epoch = subprocess.check_output(["git", "log", "-1", "--format=%ct"], cwd=ROOT,
+                                            text=True, stderr=subprocess.DEVNULL).strip()
+        except (OSError, subprocess.CalledProcessError):
+            return datetime(1980, 1, 1, tzinfo=timezone.utc)
+    if not re.fullmatch(r"[0-9]{1,12}", epoch) or int(epoch) > 253402300799:
+        raise ValueError("SOURCE_DATE_EPOCH must be a UTC Unix timestamp in seconds.")
+    return datetime.fromtimestamp(int(epoch), timezone.utc)
+
+
 def mark_repository_portable(repository):
     # Only the isolated, public kit repository is touched. Maven's enhanced local
     # repository manager otherwise keys downloads to the bootstrap mirror ID, so
     # those same verified bytes could be unavailable with a VDI's approved settings.
+    updated = source_date().strftime("%Y%m%d%H%M%S")
+    for metadata in repository.rglob("maven-metadata-local.xml"):
+        # The local install time of the public starter varies even for identical artifacts.
+        text = metadata.read_text(encoding="utf-8")
+        text = re.sub(r"<(lastUpdated|updated)>[0-9]{14}</\1>",
+                      lambda match: f"<{match[1]}>{updated}</{match[1]}>", text)
+        metadata.write_text(text, encoding="utf-8", newline="\n")
     for metadata in repository.rglob("_remote.repositories"):
+        # Resolver inserts a wall-clock comment and writes entries in download order.
         contents = metadata.read_text(encoding="utf-8").splitlines()
         markers = [path.name + ">=" for path in sorted(metadata.parent.iterdir())
                    if path.is_file() and path.suffix in (".jar", ".pom")]
-        metadata.write_text("\n".join(contents + [marker for marker in markers if marker not in contents]) + "\n", encoding="utf-8")
+        origins = sorted(line for line in contents if line and not line.startswith(("#", "!")) and line not in markers)
+        metadata.write_text("\n".join(origins + markers) + "\n", encoding="utf-8", newline="\n")
 
 
 def seed_application_plugins(build, kit, maven, settings):
@@ -429,7 +454,7 @@ def main():
         shutil.copy2(kit / "starter/target" / V5_JAR, samples / V5_JAR)
         shutil.copy2(kit / "starter/target/demo-render/model.json", samples / "model.json")
     else:
-        shutil.copy2(kit / "starter/example-pack/target/example-pack-0.1.3-SNAPSHOT.jar", samples / "shared-ikasan4-example-pack.jar")
+        shutil.copy2(kit / "starter/example-pack/target" / V4_JAR, samples / "shared-ikasan4-example-pack.jar")
         shutil.copy2(kit / "starter/example-runtime/target/example-runtime-0.1.0-SNAPSHOT.jar", samples / "example-runtime-0.1.0-SNAPSHOT.jar")
         shutil.copy2(kit / "starter/example-pack/target/samples/model.json", samples / "model.json")
     if not args.without_plugin:
@@ -456,7 +481,9 @@ def main():
     clean_repository(repository)
     try:
         revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, stderr=subprocess.DEVNULL).strip()
-        dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip())
+        dirty = bool(subprocess.check_output(["git", "status", "--porcelain", "--", ".",
+                     ":(exclude)downloads/metapack-authoring-kit*/*.zip*",
+                     ":(exclude)downloads/metapack-authoring-kit*/SHA256SUMS.txt"], cwd=ROOT, text=True).strip())
     except (OSError, subprocess.CalledProcessError):
         revision, dirty = None, None  # Source ZIPs have no Git metadata; file hashes still identify delivered bytes.
     manifest_files = list((kit / "starter").rglob("metapack.json"))
@@ -464,7 +491,7 @@ def main():
     if len(manifest_files) != 1:
         raise ValueError("Expected exactly one starter manifest")
     manifest = json.loads(manifest_files[0].read_text(encoding="utf-8"))
-    receipt = {"createdUtc": datetime.now(timezone.utc).isoformat(), "studioCommit": revision,
+    receipt = {"sourceDateUtc": source_date().isoformat(), "studioCommit": revision,
                "workingTreeHadChanges": dirty, "ikasanVersion": manifest["ikasanVersion"], "packId": manifest["id"],
                "packVersion": manifest["packVersion"], "baselinePackVersion": baseline_revision,
                "generatorApiVersion": manifest["generatorApiVersion"], "jdk": 17,
@@ -480,7 +507,7 @@ def main():
     # No -Dmaven.repo.local, Studio environment variables or user settings.
     defaults = [maven, "-B", "-o", "-s", alternate_settings, "-gs", alternate_settings]
     run([*defaults, "clean", "package"], cwd=kit / "starter", log=build / "packaging.log")
-    output = kit / "starter" / ("target/" + V5_JAR if v5 else "example-pack/target/example-pack-0.1.3-SNAPSHOT.jar")
+    output = kit / "starter" / ("target/" + V5_JAR if v5 else "example-pack/target/" + V4_JAR)
     if output.read_bytes() != (kit / receipt["applicationPack"]).read_bytes():
         raise ValueError("Clean package produced different bytes from the verified starter JAR")
     receipt["repeatablePackage"] = hashlib.sha256(output.read_bytes()).hexdigest()

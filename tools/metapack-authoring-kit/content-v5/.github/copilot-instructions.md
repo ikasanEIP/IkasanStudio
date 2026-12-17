@@ -21,6 +21,12 @@ for one-time adoption or a checksum failure. Never refresh pinned hashes automat
 `verify.py --build-only` tests only the extracted kit's starter.
 For an existing pack, `.github/prompts/00-review-pack.prompt.md` starts a read-only review.
 
+For revision checks, run the kit's `pack.py check` and `pack.py reproduce --offline`
+from the pack root. Unchanged bytes need no revision change. For a changed build
+intended for installation, preview `pack.py set-version <target>` and review the
+POM, manifest and fixture paths before applying with `--apply`. Preserve live project
+locks. Check `docs/MAVEN_SETUP.md` for older hard-coded JAR names and adoption steps.
+
 For application acceptance read `docs/APPLICATION_ACCEPTANCE.md` in the kit root.
 Run `verify_application.py` with the newly built `--pack-jar`, representative `--model`
 and `--require-library` for the private component. Use the approved application repository

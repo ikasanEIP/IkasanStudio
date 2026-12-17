@@ -60,6 +60,13 @@ then commit the reviewed project defaults. Everyone can then run `mvn clean pack
 on JDK 17. Provision extra artifacts through your approved internal Maven settings.
 Use the matching plugin and check the generated application and deployment ZIP separately.
 
+## Repeat builds and revision changes
+
+From `starter/` use `python ../pack.py check` and `python ../pack.py reproduce --offline`.
+The [version and adoption guide](docs/MAVEN_SETUP.md#repeatable-builds-and-coordinated-versions)
+shows how to coordinate POM, manifest and acceptance fixture versions in your own pack.
+An identical external JAR can be installed again without changing Studio's state.
+
 ## Check the generated application
 
 Run `python verify_application.py --generate-only --output preview` in the extracted kit

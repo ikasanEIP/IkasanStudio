@@ -37,6 +37,10 @@ Check `build-receipt.json` for the Studio base, generator API and baseline revis
 An older `0.1.0-SNAPSHOT` may contain incompatible binaries. Keep `dependency-repository/`
 and `application-seed/` unchanged.
 
+Run the prepared kit's `pack.py check` and `pack.py reproduce --offline` from the pack
+root for a version check and two clean builds. See the [version and adoption guide](../../tools/metapack-authoring-kit/content/docs/MAVEN_SETUP.md#repeatable-builds-and-coordinated-versions)
+before installing a changed revision.
+
 ## Update a prepared kit
 
 Use a fresh folder or close programs using the existing kit and run this from Studio.

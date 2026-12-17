@@ -144,7 +144,6 @@ public final class MetaPackStore {
                 throw new IOException("The installed pack changed after review; refresh and review again");
             MetaPackManifest before = manifest(current);
             checkId(before.id());
-            if (Files.exists(plan(directory, before.id()))) throw new IOException("Cancel the pending change before scheduling another one");
             Path staged = Files.createTempFile(directory, ".update-", ".tmp");
             Path candidate = null;
             boolean published = false;
@@ -156,14 +155,15 @@ public final class MetaPackStore {
                 MetaPackManifest after = MetaPackInstaller.validate(archive);
                 if (!before.id().equals(after.id())) throw new IOException("An update must retain the pack ID " + before.id());
                 if (!before.ikasanVersion().equals(after.ikasanVersion())) throw new IOException("Changing the Ikasan runtime requires a separate pack ID and an explicit migration");
-                if (Objects.equals(before.packVersion(), after.packVersion()))
-                    throw new RevisionConflictException(after.id(), after.packVersion(), RevisionConflictException.Kind.CURRENT);
                 String hash = sha256(staged);
                 if (reviewed != null && (!hash.equals(reviewed.sha256()) || !after.equals(reviewed.manifest())))
                     throw new IOException("The candidate changed after review; review again");
                 requireImmutableRevision(directory, after, hash);
                 checkCancelled.run();
                 if (!sha256(current).equals(originalHash)) throw new IOException("The installed pack changed during review; refresh and review again");
+                if (alreadyStaged(directory, before.id(), originalHash, hash) || originalHash.equals(hash)) return after;
+                if (Objects.equals(before.packVersion(), after.packVersion()))
+                    throw new RevisionConflictException(after.id(), after.packVersion(), RevisionConflictException.Kind.CURRENT);
                 candidate = pending(directory).resolve(before.id() + ".jar");
                 Files.createDirectories(candidate.getParent());
                 Files.move(staged, candidate); // Never replace another pending candidate.
@@ -176,6 +176,20 @@ public final class MetaPackStore {
                 if (!published && candidateMoved) Files.deleteIfExists(candidate);
             }
         });
+    }
+
+    /** Under the management lock, accept only an intact repeat of the same pending update. */
+    static boolean alreadyStaged(Path directory, String id, String current, String candidate) throws Exception {
+        Path file = plan(directory, id);
+        if (!Files.exists(file)) return false;
+        Change change = readChange(file);
+        if (!"update".equals(change.operation()) || !current.equals(change.expectedSha256())
+                || !candidate.equals(change.candidateSha256()))
+            throw new IOException("Cancel the pending change before scheduling another one");
+        Path staged = pending(directory).resolve(id + ".jar");
+        if (!Files.isRegularFile(staged, LinkOption.NOFOLLOW_LINKS) || !candidate.equals(sha256(staged)))
+            throw new IOException("Pending update is missing or changed. Cancel it and review again.");
+        return true;
     }
 
     public static void stageRemoval(Path current, Path directory) throws Exception {

@@ -326,13 +326,24 @@ Use a Studio build containing this installer implementation. The first implement
 5. Configure a new Studio module and select the custom pack ID. Existing models retain their original pack ID. Merely installing a pack does not migrate projects. For an existing project targeting the same runtime and Java baseline, use **Change Meta-Pack…** to preview and apply a compatible switch; see [changing meta-packs](IkasanVersionMigration.md#change-meta-pack-without-upgrading-the-runtime).
 6. Exercise discovery, palette/icons, properties, generation and closing/reopening the project in the sandbox before distributing the pack to colleagues.
 
-Installation copies the validated JAR into `<IDE configuration directory>/ikasan-studio/meta-packs/<id>.jar`, outside the plugin installation. Plugin updates therefore do not overwrite the pack. Sources are fixed for the IDE session; installation does not change templates used by open projects. Duplicate IDs, including bundled IDs and pending installations, are rejected. Two manually supplied JARs with the same external ID make that ID unavailable, rather than selecting a revision by filename order. Invalid sources produce startup diagnostics and are excluded from the chooser.
+Studio keeps the validated JAR at `<IDE configuration directory>/ikasan-studio/meta-packs/<id>.jar`.
+The active pack stays fixed for the session. Selecting the **same bytes** again, even
+from a different filename or before the first restart, succeeds without replacing the
+JAR, adding history or prompting for another restart. An existing restart requirement
+still applies. A matching, intact pending update is left in place. Resolve a conflicting
+pending operation first. Bundled IDs remain reserved. Two manually supplied JARs with
+the same external ID make the ID unavailable.
+
+For a changed binary, choose an unused pack revision. The kit's
+[version and reproducibility commands](../tools/metapack-authoring-kit/content/docs/MAVEN_SETUP.md#repeatable-builds-and-coordinated-versions)
+check two clean builds and coordinate the Maven version, manifest and matching
+acceptance fixture locks. Keep application model adoption separate.
 
 ### Update, remove or restore an external pack
 
 Open **Tools → Ikasan Studio → Versions & Meta-Packs → Manage Meta-Packs…** with a project open. This lists external installations and their pending operations; bundled packs remain managed by plugin releases.
 
-- **Update from JAR…** validates the candidate and shows the installed and proposed revisions before scheduling it. The pack ID and target Ikasan runtime must remain the same; use a new pack ID and explicit migration for another runtime. The update must have a different `packVersion`. A previously retained revision cannot be reused with different artifact bytes.
+- **Update from JAR…** validates the candidate. An identical JAR needs no confirmation. For changed bytes, review the proposed revision before scheduling the update. Keep the same pack ID and Ikasan runtime. Use a new pack ID and explicit migration for another runtime. Each changed binary needs a distinct `packVersion`, including SNAPSHOT builds. This protection also applies to retained revisions.
 - **Remove after Restart…** schedules removal and explains the impact on projects using the pack.
 - **Cancel Pending Change** cancels a scheduled update or removal before restart.
 - **Restore Previous Revision…** selects a retained JAR and schedules rollback using the same review and validation path. Removed packs with retained backups also appear in this dialog; restoring one installs its retained JAR for activation after restart.

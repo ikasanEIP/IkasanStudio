@@ -17,8 +17,10 @@ path of work/maven-repository. The terminal verifier's private local-repository 
 change IntelliJ's global Maven settings. Normal sample application development needs its own complete
 application dependencies too; the kit warms only the included authoring/build tests.
 
-**Installer rejects an ID:** use a distinct custom ID. Bundled IDs cannot be overwritten. Installing a
-pack is not installing its business library; configure generated-application dependencies separately.
+**Installer reports a conflict.** Keep an existing custom ID. Use **Update from JAR…**
+for a new revision. Bundled IDs are reserved. An identical binary succeeds without
+changes in the matching Studio plugin. If rebuilt bytes vary, [check repeatability](MAVEN_SETUP.md#repeatable-builds-and-coordinated-versions).
+Keep the generated application's runtime dependencies separate.
 
 **Revision lock failure:** restore the recorded pack revision or use Studio's reviewed adoption flow.
 Do not edit revision strings just to bypass validation. Do not replace released bytes under one revision.

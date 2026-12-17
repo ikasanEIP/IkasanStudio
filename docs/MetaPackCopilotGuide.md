@@ -71,6 +71,22 @@ when their assistant cannot load repository instructions automatically.
   [compliance requirements](../src/main/resources/studio/metapack/METAPACK_COMPLIANCE.md).
   In the kit, also use `docs/GENERATION_RULES.md` and `docs/ACCEPTANCE.md`.
 
+## Rebuild or change the pack revision
+
+Use [the kit's Maven guide](../tools/metapack-authoring-kit/content/docs/MAVEN_SETUP.md#repeatable-builds-and-coordinated-versions)
+from the pack checkout. Run `pack.py check` and `pack.py reproduce --offline` using the
+prepared kit. Resolve missing dependencies through approved settings. Record the JAR
+SHA-256. Keep the revision for unchanged bytes. Re-selecting an identical external
+JAR in the matching Studio plugin leaves the installation and any restart requirement
+unchanged. Investigate a nonrepeatable build before changing any version.
+
+For changed bytes that will be installed or shared, preview `pack.py set-version <target>`
+using the team's chosen revision. Review the affected POM, manifest and fixture locks
+before repeating with `--apply`. Reapplying the same target makes no changes. Check for
+custom filenames or additional fixtures, run `mvn clean verify` and re-run acceptance.
+Leave application project locks to Studio's adoption workflow. Include the commands
+and approved tooling pins in the private handover.
+
 ## Prove one component in a scratch application
 
 Use the [generated application check](../tools/metapack-authoring-kit/content/docs/APPLICATION_ACCEPTANCE.md) in a prepared authoring kit.

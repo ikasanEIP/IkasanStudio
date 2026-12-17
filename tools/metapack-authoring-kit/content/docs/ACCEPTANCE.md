@@ -15,7 +15,9 @@ with an assumption that the public starter's results apply to the private compon
 - REST imports select the right runtime class and apply only verified configuration bindings.
 - First delivery, idle readiness and later delivery pass without application/flow restart or bean reset.
 - Configured failure policy/rollback and explicit stop release resources as appropriate.
+- [Check versions and reproducibility](MAVEN_SETUP.md#repeatable-builds-and-coordinated-versions). Two clean packages produce the same JAR SHA-256. Record the hash.
 - Actual JAR passes installer validation and contains only the complete pack's allowed resources.
+- Reinstalling the identical external JAR leaves the installation unchanged. Changed bytes under its existing revision are rejected.
 - Install, IDE restart, selection, generation and revision update/rollback work in the target Studio build.
 
 ## Generated application and deployment

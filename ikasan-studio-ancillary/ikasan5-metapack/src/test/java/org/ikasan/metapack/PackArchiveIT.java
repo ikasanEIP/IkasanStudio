@@ -9,6 +9,7 @@ import java.util.jar.JarFile;
 import java.util.stream.Collectors;
 import org.ikasan.studio.core.metapack.loading.MetaPackArchive;
 import org.ikasan.studio.core.metapack.loading.MetaPackInstaller;
+import org.ikasan.studio.testkit.MetaPackTestKit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -20,15 +21,15 @@ class PackArchiveIT {
     @Test void installAndRestartDiscoverTheExternalPackWithoutBundledResources() throws Exception {
         Path installed = temporary.resolve("installed");
         Files.createDirectories(installed);
-        Path jar = Path.of("target/ikasan5-metapack-1.0.4.jar").toAbsolutePath();
-        probe(installed, "install", jar.toString());
-        probe(installed, "discover", Path.of("target/demo-render").toAbsolutePath().toString());
+        Path jar = MetaPackTestKit.packagedJar(Path.of("target")).toAbsolutePath().normalize();
+        probe(installed, jar, "install", jar.toString());
+        probe(installed, jar, "discover", Path.of("target/demo-render").toAbsolutePath().toString());
     }
 
-    private void probe(Path directory, String mode, String argument) throws Exception {
+    private void probe(Path directory, Path jar, String mode, String argument) throws Exception {
         String classpath = Arrays.stream(System.getProperty("java.class.path").split(File.pathSeparator))
                 .filter(entry -> !Path.of(entry).toAbsolutePath().normalize().equals(Path.of("target/classes").toAbsolutePath().normalize()))
-                .filter(entry -> !Path.of(entry).toAbsolutePath().normalize().equals(Path.of("target/ikasan5-metapack-1.0.4.jar").toAbsolutePath().normalize()))
+                .filter(entry -> !Path.of(entry).toAbsolutePath().normalize().equals(jar))
                 .collect(Collectors.joining(File.pathSeparator));
         Process process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "-Ddemo.pack.directory=" + directory.toAbsolutePath(), "-cp", classpath,
@@ -41,7 +42,7 @@ class PackArchiveIT {
     }
 
     @Test void packagedArtifactIsAcceptedByTheStudioInstaller() throws Exception {
-        Path jar = Path.of("target/ikasan5-metapack-1.0.4.jar");
+        Path jar = MetaPackTestKit.packagedJar(Path.of("target"));
         assertEquals("ExampleIkasan5", MetaPackInstaller.validate(MetaPackArchive.open(jar)).id());
         try (JarFile archive = new JarFile(jar.toFile())) {
             assertFalse(archive.stream().anyMatch(entry -> entry.getName().endsWith(".class")));
