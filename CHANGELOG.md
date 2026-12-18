@@ -5,6 +5,7 @@ version's notes, or the Unreleased notes while that version is being prepared.
 
 ## [Unreleased]
 
+- New projects explain their shared settings in `ikasan-studio.properties` beside the parent POM. Studio reads existing layouts in place and offers a reviewed recovery when the settings can be reconstructed safely.
 - **Enable Studio on Existing Module…** previews changes in a Maven checkout with a `jar/` module. Keep verified original flow builders or transfer selected flows to Studio. Review optional library source evidence locally before applying changes.
 - New setup and archetype projects compile sibling `generated/` and `jar/src/` trees into one application JAR. Shared module settings live under `config/`. The default `local` run configuration layers test and private overrides. Earlier Studio layouts stay in place.
 

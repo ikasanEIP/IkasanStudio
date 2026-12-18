@@ -18,7 +18,7 @@ workspace root containing the parent `pom.xml`. Keep the existing directories in
 
 | Workspace | Saved model | Developer Java |
 | --- | --- | --- |
-| New or adopted, with `.ikasan-studio/layout.properties` and `jar/pom.xml` | `generated/src/main/model/model.json` | `jar/src/main/java` |
+| New or adopted, with `ikasan-studio.properties` (formerly `.ikasan-studio/layout.properties`) and `jar/pom.xml` | `generated/src/main/model/model.json` | `jar/src/main/java` |
 | Older root reactor | `generated/src/main/model/model.json` | `user/src/main/java` |
 | Older nested reactor | `jar/generated/src/main/model/model.json` | `jar/user/src/main/java` |
 
@@ -132,8 +132,9 @@ or review it before sharing.
 
 Comparison checks both build results, executed test identities, Maven arguments,
 developer files, test sources and the saved model. For marked workspaces it protects
-`jar/src/` including test overrides, top-level `config/*.properties`, the layout marker
-and any `.ikasan-studio/flow-owners.json`. In older reactors it protects the developer
+`jar/src/` including test overrides, top-level `config/*.properties`, `ikasan-studio.properties`
+and any `ikasan-studio-flow-owners.json`. Earlier workspaces keep the equivalent files under
+`.ikasan-studio/`. In older reactors it protects the developer
 `user/` tree. All layouts include generated verification tests and other modules'
 `src/` trees. Symlinked project directories and source files are unsupported.
 

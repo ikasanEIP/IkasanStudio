@@ -4,7 +4,8 @@ New projects created by **Set up Ikasan Studio Project…** or the updated optio
 
 ```text
 pom.xml                                      Parent reactor
-.ikasan-studio/layout.properties              Layout and stable configuration name
+ikasan-studio.properties                     Shared Studio project settings
+ikasan-studio-flow-owners.json               Flow ownership in adopted projects only
 generated/
   src/main/model/model.json                  Saved Studio model
   src/main/java/                             Studio-owned Java
@@ -25,7 +26,26 @@ distribution/                                Deployment POM and assembly
 user-flow-tests/                             Optional developer-owned flow tests
 ```
 
-Commit the model, layout marker, source and safe settings together. Preserve `generated/src/main/model/` when cleaning. Maven's build helper adds the sibling Java trees to `jar/`. A project named `orders` produces one application artifact named `orders-jar`.
+Commit the model, Studio project settings, source and safe application settings together. Preserve `generated/src/main/model/` when cleaning. Maven's build helper adds the sibling Java trees to `jar/`. A project named `orders` produces one application artifact named `orders-jar`.
+
+### Studio project settings
+
+Open **`ikasan-studio.properties` beside the parent `pom.xml`** to see how Studio recognises the project. Studio adds a comment above every setting. These settings belong to the whole team. The running application reads its own configuration from the files described below.
+
+| Setting in an example project | What Studio uses it for |
+| --- | --- |
+| `formatVersion=2` | Identifies the project file format. Leave this at 2 when upgrading Ikasan or changing meta-packs. |
+| `module=orders` | Locates `config/orders.properties` and `jar/src/test/resources/orders-override.properties`. Changing the display name on the canvas keeps these paths stable. |
+| `ownership=studio` | Studio maintains the distribution. For `adopted`, the existing build controls packaging. Commit `ikasan-studio-flow-owners.json` alongside the settings and use [the adoption review](ExistingModuleAdoption.md) to transfer flows. |
+| `applicationRoot=.` | The directory containing this file is the Maven workspace. Keep the dot for sibling `generated/` and `jar/` directories. |
+
+New projects ignore the entire `.ikasan-studio/` directory. It holds local history and recovery copies, which may contain source code or private settings. Leave it out of version control.
+
+**If the file is missing**, restore it from version control and select **Retry** in Studio. Generation pauses while the configuration is missing or inconsistent. For a Studio-managed project, Studio can offer a preview when the parent and application POMs, shared settings filename and generated configuration import agree. Check the displayed settings before selecting **Recreate ikasan-studio.properties**. Studio checks the evidence again and never replaces an existing file. If Studio cannot establish ownership, restore the original files together. Never switch an adopted project to `studio` to bypass an ownership warning.
+
+**Existing projects** can keep `.ikasan-studio-project`, `.ikasan-studio/layout.properties` and, if present, `.ikasan-studio/flow-owners.json`. Keep those files tracked while using that format. Opening or saving the project does not rename them.
+
+To switch a sibling-layout project deliberately, first check that everyone uses a Studio version that reads the visible file. Close the project and move the `module` and `ownership` settings from the old layout file into `ikasan-studio.properties` alongside `formatVersion=2` and `applicationRoot=.`. Move any ownership file to `ikasan-studio-flow-owners.json`. Remove the old layout file and `.ikasan-studio-project` in the same change. Review the Git diff before ignoring `/.ikasan-studio/`. Reopen the project and check the model, packaging and local configuration paths. Keep older split `user/` or `jar/user/` reactors in their original format.
 
 ### Application settings and local overrides
 

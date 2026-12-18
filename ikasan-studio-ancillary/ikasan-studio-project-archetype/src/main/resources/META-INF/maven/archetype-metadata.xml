@@ -29,7 +29,6 @@ under the License.
     <fileSet encoding="UTF-8">
       <directory/>
       <includes>
-        <include>.ikasan-studio-project</include>
         <include>.gitignore</include>
         <include>AGENTS.md</include>
         <include>CLAUDE.md</include>
@@ -49,11 +48,8 @@ under the License.
       <directory/>
       <includes>
         <include>*.txt</include>
+        <include>ikasan-studio.properties</include>
       </includes>
-    </fileSet>
-    <fileSet filtered="true" encoding="UTF-8">
-      <directory>.ikasan-studio</directory>
-      <includes><include>layout.properties</include></includes>
     </fileSet>
     <fileSet filtered="true" encoding="UTF-8"><directory>generated</directory></fileSet>
     <fileSet filtered="true" encoding="UTF-8"><directory>config</directory></fileSet>

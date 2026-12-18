@@ -47,6 +47,8 @@ Setup supports a simple, single-module Maven JAR project. Studio backs up and re
 
 Setup saves original changed files and its plan in `.ikasan-studio/setup/<id>/`. It rejects changes made during setup preparation and rolls back its writes if setup fails. Keep that backup until you have checked the resulting project.
 
+Open [`ikasan-studio.properties`](ProjectLayout.md#studio-project-settings) beside `pom.xml`. Each setting has a comment explaining its purpose. Commit this file with `generated/src/main/model/model.json` so your teammates open the same project. Leave the local backup directory out of Git.
+
 Existing Studio archetype projects remain supported and open normally; archetype use is optional. In the designer, review module properties, enable **useEmbeddedH2** for this example, and leave **flowStartupType** as **AUTOMATIC**. Apply edits with **Update Code**.
 
 Before configuring external test services, review **LOCAL_TEST_ENVIRONMENT.md** in the workspace root. It is developer-owned guidance, not automatically loaded runtime configuration. Add `/LOCAL_TEST_ENVIRONMENT.md` to `.gitignore` when it contains local values.

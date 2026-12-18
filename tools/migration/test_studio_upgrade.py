@@ -20,7 +20,7 @@ class SiblingLayoutTest(unittest.TestCase):
         self.root = Path(workspace.name)
         self.write('pom.xml', '<project/>')
         self.write('jar/pom.xml', '<project/>')
-        self.write(tool.LAYOUT, 'module=orders\nownership=studio\n')
+        self.write(tool.LAYOUT, 'formatVersion=2\nmodule=orders\nownership=studio\napplicationRoot=.\n')
         self.write(tool.MODEL, '{"version":"V3.3.9","flows":[]}')
         self.write(self.SOURCE, 'import javax.jms.Message;\r\nclass Order {}\r\n')
         self.write('config/orders.properties', 'orders.enabled=true')
@@ -76,8 +76,25 @@ class SiblingLayoutTest(unittest.TestCase):
         self.write(self.SOURCE, 'import jakarta.jms.Message;\r\nclass Order { int changed; }\r\n')
         self.assertEqual('FAIL', tool.comparison(before, self.verify('edited'), plan)['status'])
 
+    def test_legacy_adoption_keeps_its_original_file_names(self):
+        (self.root / tool.LAYOUT).unlink()
+        self.write(tool.LEGACY_LAYOUT, 'module=orders\nownership=adopted\n')
+        self.write(tool.LEGACY_FLOW_OWNERS, '{"flows":[]}')
+        protected = self.verify('legacy')['userSourceHashes']
+        self.assertIn(tool.LEGACY_LAYOUT.as_posix(), protected)
+        self.assertIn(tool.LEGACY_FLOW_OWNERS.as_posix(), protected)
+        self.assertNotIn(tool.LAYOUT.as_posix(), protected)
+
+    def test_conflicting_or_orphaned_ownership_files_stop_verification(self):
+        self.write(tool.LEGACY_FLOW_OWNERS, '{"flows":[]}')
+        with self.assertRaisesRegex(ValueError, 'conflicting'):
+            tool.sources(self.root)
+        (self.root / tool.LAYOUT).unlink()
+        with self.assertRaisesRegex(ValueError, 'Restore'):
+            tool.sources(self.root)
+
     def test_adopted_workspace_protects_developer_inputs_and_tests(self):
-        self.write(tool.LAYOUT, 'module=orders\nownership=adopted\n')
+        self.write(tool.LAYOUT, 'formatVersion=2\nmodule=orders\nownership=adopted\napplicationRoot=.\n')
         self.write(tool.FLOW_OWNERS, '{"flows":[]}')
         self.write('jar/src/main/resources/custom.xml', '<settings/>')
         self.write('jar/src/test/java/OrderTest.java', 'test')

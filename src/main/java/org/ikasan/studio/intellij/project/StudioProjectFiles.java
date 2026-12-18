@@ -2,6 +2,7 @@ package org.ikasan.studio.intellij.project;
 
 import org.ikasan.studio.core.configuration.EnvironmentProperties;
 import org.ikasan.studio.core.project.ApplicationLayout;
+import org.ikasan.studio.core.project.ProjectConfigurationRecovery;
 import org.ikasan.studio.core.project.FlowOwnership;
 import com.intellij.ide.highlighter.JavaFileType;
 import com.intellij.openapi.application.ApplicationManager;
@@ -492,8 +493,10 @@ public class StudioProjectFiles {
 
     /** Called during background initialisation, before showing the project editor. */
     public static void loadLayout(Project project, Path workspace) throws IOException {
-        project.putUserData(LAYOUT, StudioProjectLayout.common(workspace) ? ApplicationLayout.read(workspace) : null);
-        project.putUserData(OWNERSHIP, FlowOwnership.read(workspace));
+        ApplicationLayout layout = ApplicationLayout.readIfPresent(workspace);
+        FlowOwnership owners = FlowOwnership.read(workspace, layout);
+        project.putUserData(LAYOUT, layout);
+        project.putUserData(OWNERSHIP, owners);
     }
 
     static void validateOwnership(Project project, Module module) {
@@ -510,8 +513,14 @@ public class StudioProjectFiles {
         return project.getUserData(LAYOUT);
     }
 
+    static void recreateConfiguration(Path workspace, ApplicationLayout reviewed) throws IOException {
+        Path file = ProjectConfigurationRecovery.create(workspace, reviewed);
+        LocalFileSystem.getInstance().refreshAndFindFileByNioFile(file);
+    }
+
     public static boolean common(VirtualFile base) {
-        return base != null && base.findFileByRelativePath(StudioProjectLayout.COMMON) != null;
+        return base != null && (base.findChild(StudioProjectLayout.COMMON) != null
+                || base.findFileByRelativePath(StudioProjectLayout.LEGACY_COMMON) != null);
     }
 
     public static String developerProperties(Project project) {

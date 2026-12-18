@@ -4,6 +4,9 @@ import com.github.javaparser.JavaParser;
 import com.github.javaparser.ParseResult;
 import com.github.javaparser.ParserConfiguration;
 import com.github.javaparser.ast.CompilationUnit;
+import com.github.javaparser.ast.ImportDeclaration;
+import com.github.javaparser.ast.PackageDeclaration;
+import com.github.javaparser.ast.body.BodyDeclaration;
 import com.github.javaparser.ast.body.FieldDeclaration;
 import com.github.javaparser.ast.body.MethodDeclaration;
 import com.github.javaparser.ast.body.VariableDeclarator;
@@ -42,6 +45,7 @@ import org.ikasan.studio.core.io.ComponentIO;
 import org.ikasan.studio.core.metapack.ComponentLibrary;
 import org.ikasan.studio.core.metapack.model.MetaPackManifest;
 import org.ikasan.studio.core.model.ikasan.instance.Flow;
+import org.ikasan.studio.core.model.ikasan.instance.FlowElement;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
 import org.ikasan.studio.core.project.FlowOwnership.Original;
 import org.ikasan.studio.core.project.MavenProjectBootstrap.Change;
@@ -88,7 +92,8 @@ public final class ExistingModuleAdoption {
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         for (String path : List.of("pom.xml", "jar/pom.xml", layout.defaults(), layout.testOverrides(),
                 "jar/src/main/resources/application.properties", "distribution/pom.xml", "distribution/distribution.xml",
-                StudioProjectLayout.COMMON, StudioProjectLayout.ADOPTION, ProjectArtifactRenderer.MODEL)) {
+                StudioProjectLayout.COMMON, StudioProjectLayout.ADOPTION, StudioProjectLayout.LEGACY_COMMON,
+                StudioProjectLayout.LEGACY_ADOPTION, ProjectArtifactRenderer.MODEL)) {
             String bytes = MavenProjectBootstrap.bytes(root, path);
             digest.update((path + "=" + bytes + "\n").getBytes(StandardCharsets.UTF_8));
             if (bytes != null && (path.equals(layout.defaults()) || path.endsWith("/application.properties"))) {
@@ -121,7 +126,7 @@ public final class ExistingModuleAdoption {
                 ParseResult<CompilationUnit> parsed = parser.parse(new String(bytes, StandardCharsets.UTF_8));
                 if (!parsed.isSuccessful()) throw new IOException("Cannot review Java source " + relative);
                 CompilationUnit unit = parsed.getResult().orElseThrow();
-                String pkg = unit.getPackageDeclaration().map(p -> p.getNameAsString()).orElse("");
+                String pkg = unit.getPackageDeclaration().map(PackageDeclaration::getNameAsString).orElse("");
                 if (relative.startsWith("jar/src/main/java/org/ikasan/studio/boot/imported/") && existing != null) continue;
                 if (inPackage(pkg, "org.ikasan.studio.boot") || inPackage(pkg, module.getApplicationPackageName())) {
                     if (!unit.findAll(AnnotationExpr.class).isEmpty() || inPackage(pkg, "org.ikasan.studio.boot"))
@@ -144,7 +149,7 @@ public final class ExistingModuleAdoption {
                                 String declared = variable.getType().asClassOrInterfaceType().getNameWithScope();
                                 String qualified = unit.getImports().stream()
                                         .filter(i -> !i.isStatic() && !i.isAsterisk() && i.getNameAsString().endsWith("." + declared))
-                                        .map(i -> i.getNameAsString()).findFirst().orElse(declared);
+                                        .map(ImportDeclaration::getNameAsString).findFirst().orElse(declared);
                                 if (!qualified.startsWith("org.ikasan.builder."))
                                     injections.add(new Injection(type.getFullyQualifiedName().orElseThrow(), qualified,
                                             variable.getNameAsString(), relative + ":" + variable.getBegin().orElseThrow().line));
@@ -152,17 +157,17 @@ public final class ExistingModuleAdoption {
                         }
                     }
                     if (!type.isPublic() || type.getAnnotations().size() != 1
-                            || !refersTo(unit, type.getAnnotation(0).getNameAsString(), "org.springframework.context.annotation.Configuration")
+                            || doesNotReferTo(unit, type.getAnnotation(0).getNameAsString(), "org.springframework.context.annotation.Configuration")
                             || !type.isClassOrInterfaceDeclaration() || type.asClassOrInterfaceDeclaration().isAbstract()
                             || type.asClassOrInterfaceDeclaration().isInterface()
                             || !type.asClassOrInterfaceDeclaration().getExtendedTypes().isEmpty()
-                            || type.getMembers().stream().anyMatch(member -> member.isTypeDeclaration())) continue;
+                            || type.getMembers().stream().anyMatch(BodyDeclaration::isTypeDeclaration)) continue;
                     List<MethodDeclaration> beans = type.getMethods().stream().filter(m -> m.isAnnotationPresent("Bean")).toList();
                     if (beans.size() != 1) continue;
                     MethodDeclaration method = beans.get(0);
-                    if (!method.isPublic() || !refersTo(unit, method.getTypeAsString(), "org.ikasan.spec.flow.Flow")
+                    if (!method.isPublic() || doesNotReferTo(unit, method.getTypeAsString(), "org.ikasan.spec.flow.Flow")
                             || method.getAnnotations().size() != 1 || !method.getAnnotation(0).isMarkerAnnotationExpr()
-                            || !refersTo(unit, method.getAnnotation(0).getNameAsString(), "org.springframework.context.annotation.Bean")) continue;
+                            || doesNotReferTo(unit, method.getAnnotation(0).getNameAsString(), "org.springframework.context.annotation.Bean")) continue;
                     List<MethodCallExpr> calls = method.findAll(MethodCallExpr.class).stream()
                             .filter(call -> call.getNameAsString().equals("getFlowBuilder")).toList();
                     if (calls.size() != 1 || calls.get(0).getArguments().size() != 1
@@ -193,7 +198,7 @@ public final class ExistingModuleAdoption {
             if (original == null && !managed)
                 findings.add(name + "   No unique, isolated public flow @Bean was verified. Review before generating this flow.");
             rows.add(new Row(name, flow.getFlowElementsNoExternalEndPoints().stream()
-                    .map(component -> component.getComponentName()).toList(), original, managed));
+                    .map(FlowElement::getComponentName).toList(), original, managed));
         }
         if (rows.isEmpty()) throw new IOException("Import a model containing at least one flow.");
         MetaPackManifest pack = ComponentLibrary.getMetaPackManifest(module.getMetaVersion());
@@ -201,14 +206,14 @@ public final class ExistingModuleAdoption {
                 List.copyOf(launchers), List.copyOf(injections), HexFormat.of().formatHex(digest.digest()));
     }
 
-    private static boolean refersTo(CompilationUnit unit, String declared, String required) {
-        if (required.equals(declared)) return true;
+    private static boolean doesNotReferTo(CompilationUnit unit, String declared, String required) {
+        if (required.equals(declared)) return false;
         int split = required.lastIndexOf('.');
-        if (!required.substring(split + 1).equals(declared)) return false;
+        if (!required.substring(split + 1).equals(declared)) return true;
         List<String> explicitImports = unit.getImports().stream().filter(i -> !i.isAsterisk() && !i.isStatic())
-                .map(i -> i.getNameAsString()).filter(name -> name.endsWith("." + declared)).toList();
-        if (!explicitImports.isEmpty()) return explicitImports.equals(List.of(required));
-        return unit.getImports().stream().anyMatch(i -> !i.isStatic() && i.isAsterisk()
+                .map(ImportDeclaration::getNameAsString).filter(name -> name.endsWith("." + declared)).toList();
+        if (!explicitImports.isEmpty()) return !explicitImports.equals(List.of(required));
+        return unit.getImports().stream().noneMatch(i -> !i.isStatic() && i.isAsterisk()
                 && i.getNameAsString().equals(required.substring(0, split)));
     }
 
@@ -271,7 +276,6 @@ public final class ExistingModuleAdoption {
         Map<String,String> rendered = ProjectArtifactRenderer.render(module, MavenProjectBootstrap.xml(jar));
         owners.applyTo(module, rendered);
         if (first) {
-            output.put(StudioProjectLayout.COMMON, layout.marker());
             if (!Files.exists(MavenProjectBootstrap.safe(root, EnvironmentProperties.LOCAL_EXECUTION_OVERRIDES)))
                 output.put(EnvironmentProperties.LOCAL_EXECUTION_OVERRIDES, EnvironmentProperties.initialLocalExecutionOverrides(module.getMetaVersion()));
             if (!Files.exists(MavenProjectBootstrap.safe(root, layout.defaults())))
@@ -279,9 +283,10 @@ public final class ExistingModuleAdoption {
             if (!Files.exists(MavenProjectBootstrap.safe(root, layout.testOverrides())))
                 output.put(layout.testOverrides(), ApplicationLayout.INITIAL_TEST_OVERRIDES);
             String ignore = Files.exists(MavenProjectBootstrap.safe(root, ".gitignore")) ? read(root, ".gitignore") : "";
-            output.put(".gitignore", ignore + "\n# Private Studio settings and recovery data\n/jar/persistence/\n/config/local/\n/.ikasan-studio/setup/\n");
+            output.put(".gitignore", ignore + "\n# Private Studio settings and runtime data\n/jar/persistence/\n/config/local/\n\n"
+                    + StudioProjectLayout.GIT_IGNORE);
         }
-        output.put(StudioProjectLayout.ADOPTION, owners.document());
+        output.put(StudioProjectLayout.ownershipFile(root), owners.document());
         String applicationPom = rendered.remove("pom.xml");
         if (!first && MavenProjectBootstrap.xml(jar).equals(applicationPom)) applicationPom = read(root, "jar/pom.xml");
         output.put("jar/pom.xml", applicationPom);
@@ -345,7 +350,7 @@ public final class ExistingModuleAdoption {
                     + "   Verify " + call.factoryClass() + " after Maven reload."));
             findings.addAll(analysis.notes().stream().filter(note -> note.startsWith("Cannot parse")).toList());
         } finally { MavenProjectBootstrap.removeTree(staging); }
-        if (first) output.put(".ikasan-studio-project", "formatVersion=2\napplicationRoot=.\ncreatedBy=ikasan-studio-plugin\n");
+        if (first) output.put(StudioProjectLayout.COMMON, layout.marker());
         List<Change> changes = new ArrayList<>();
         for (Map.Entry<String,String> entry : output.entrySet()) {
             String path = entry.getKey();

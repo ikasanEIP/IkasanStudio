@@ -32,14 +32,14 @@ public final class ProjectArtifactRenderer {
 
     public static Map<String, String> render(Path workspace, Module module) throws Exception {
         Path application = StudioProjectLayout.applicationRoot(workspace);
-        boolean common = StudioProjectLayout.common(application);
+        ApplicationLayout layout = ApplicationLayout.readIfPresent(workspace);
+        boolean common = layout != null;
         Map<String, String> rendered = render(module, Files.readString(application.resolve(StudioProjectLayout.applicationPom(application))));
         if (application.equals(workspace) && !common) return rendered;
         Map<String, String> files = new LinkedHashMap<>();
         rendered.forEach((path, text) -> files.put(StudioProjectLayout.applicationPath(workspace, path), text));
         if (common) {
-            ApplicationLayout layout = ApplicationLayout.read(workspace);
-            FlowOwnership owners = FlowOwnership.read(workspace);
+            FlowOwnership owners = FlowOwnership.read(workspace, layout);
             if (owners != null) owners.applyTo(module, files);
             files.computeIfPresent(EnvironmentProperties.APPLICATION_CONFIGURATION, (key, text) -> layout.properties(text));
             files.computeIfPresent("generated/IKASAN_STUDIO.md", (key, text) -> StudioProjectLayout.guidance(text));

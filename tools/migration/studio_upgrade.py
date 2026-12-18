@@ -16,17 +16,32 @@ import time
 import xml.etree.ElementTree as ET
 
 MODEL = Path('generated/src/main/model/model.json')
-LAYOUT = Path('.ikasan-studio/layout.properties')
-FLOW_OWNERS = Path('.ikasan-studio/flow-owners.json')
+LAYOUT = Path('ikasan-studio.properties')
+FLOW_OWNERS = Path('ikasan-studio-flow-owners.json')
+LEGACY_LAYOUT = Path('.ikasan-studio/layout.properties')
+LEGACY_FLOW_OWNERS = Path('.ikasan-studio/flow-owners.json')
 FORMAT = 'ikasan-project-verification-1'
 
 
+def layout_files(project):
+    """Protect whichever project and ownership files Studio actually reads."""
+    for name in (LAYOUT, FLOW_OWNERS, LEGACY_LAYOUT, LEGACY_FLOW_OWNERS):
+        path = project / name
+        if path.parent.is_symlink() or path.is_symlink():
+            raise ValueError(f'Studio layout symlinks are not supported: {path}')
+        if path.exists() and not path.is_file():
+            raise ValueError(f'Expected a Studio configuration file at {path}')
+    current = [name for name in (LAYOUT, FLOW_OWNERS) if (project / name).is_file()]
+    legacy = [name for name in (LEGACY_LAYOUT, LEGACY_FLOW_OWNERS) if (project / name).is_file()]
+    if current and legacy:
+        raise ValueError(f'Check conflicting Studio files at {current[0]} and {legacy[0]}.')
+    if current == [FLOW_OWNERS] or legacy == [LEGACY_FLOW_OWNERS]:
+        raise ValueError(f'Restore the Studio configuration matching {(current or legacy)[0]}.')
+    return current or legacy
+
+
 def sibling_layout(project):
-    """Use the same marker as StudioProjectLayout, including adopted Maven projects."""
-    marker = project / LAYOUT
-    if marker.parent.is_symlink() or marker.is_symlink():
-        raise ValueError(f'Studio layout symlinks are not supported: {marker}')
-    return marker.is_file()
+    return bool(layout_files(project))
 
 
 def application_root(project):
@@ -47,7 +62,8 @@ def digest(path):
 def sources(project):
     """Hash developer inputs, including generated verification tests, before and after each build."""
     result = {}
-    sibling = sibling_layout(project)
+    configuration = layout_files(project)
+    sibling = bool(configuration)
     reactor = Path('.') if sibling else application_root(project).relative_to(project)
     generated_main = reactor / 'generated/src/main'
     # jar/pom.xml is migrated. Only the older developer module is protected in full.
@@ -59,10 +75,8 @@ def sources(project):
             raise ValueError(f'Source symlinks are not supported: {rel}')
         result[rel.as_posix()] = digest(path)
 
-    if sibling:
-        record(LAYOUT)
-        if (project / FLOW_OWNERS).exists() or (project / FLOW_OWNERS).is_symlink():
-            record(FLOW_OWNERS)
+    for path in configuration:
+        record(path)
     for base, dirs, files in os.walk(project, followlinks=False):
         folder = Path(base).relative_to(project)
         if 'src' not in folder.parts:
@@ -254,7 +268,7 @@ def verify(args):
         raise ValueError('Run verification from the Studio workspace root containing pom.xml.')
     if sibling:
         if not (project / 'jar/pom.xml').is_file():
-            raise ValueError(f'Found {LAYOUT} but the application POM jar/pom.xml is missing.')
+            raise ValueError('The Studio application POM jar/pom.xml is missing.')
     elif not (application / 'user').is_dir():
         raise ValueError(f'Expected {LAYOUT} and jar/pom.xml, or an older Studio reactor with user/ or jar/user/.')
     model_path = application / MODEL

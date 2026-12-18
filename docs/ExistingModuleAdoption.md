@@ -22,7 +22,7 @@ For a side-by-side evaluation, use [Import Module](SourceAssistedModuleImport.md
 
 ## Ownership and deployment
 
-Commit `.ikasan-studio/layout.properties`, `.ikasan-studio/flow-owners.json` and `generated/src/main/model/model.json` together. Studio protects the saved definition of each delegated flow. Change its builder in Java or run **Enable Studio on Existing Module…** again to transfer it to Studio before editing its diagram. Subsequent reviews use the saved model. Transferred flows stay selected. There is no automatic reverse synchronization of Java edits back into the diagram.
+Commit `ikasan-studio.properties`, `ikasan-studio-flow-owners.json` and `generated/src/main/model/model.json` together. Earlier adoptions keep their [original project settings and ownership paths](ProjectLayout.md#studio-project-settings). Studio protects the saved definition of each delegated flow. Change its builder in Java or run **Enable Studio on Existing Module…** again to transfer it to Studio before editing its diagram. Subsequent reviews use the saved model. Transferred flows stay selected. There is no automatic reverse synchronization of Java edits back into the diagram.
 
 The original parent, `bin/` and `distribution/` remain under your control. Studio Run and Debug use `org.ikasan.studio.boot.Application`. Where an explicit Spring Boot plugin has no configured main class, the review proposes pinning the unique original launcher for Maven. Check inherited plugins and any broad component scans in the old launcher. Switching the CI entry point to the Studio application is a separate deployment decision.
 

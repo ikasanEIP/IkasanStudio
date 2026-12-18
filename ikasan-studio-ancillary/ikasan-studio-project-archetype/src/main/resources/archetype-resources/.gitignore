@@ -6,4 +6,10 @@
 /jar/persistence/
 
 /config/local/
-/.ikasan-studio/setup/
+
+# Keep project settings and flow ownership in Git, even with broader ignore rules.
+!/ikasan-studio.properties
+!/ikasan-studio-flow-owners.json
+
+# Local Studio history and recovery copies
+/.ikasan-studio/

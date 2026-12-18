@@ -147,7 +147,8 @@ class MavenProjectBootstrapTest {
                 .hasMessageContaining("backed up");
         assertThat(Files.readString(root.resolve("pom.xml"))).isEqualTo(POM);
         assertThat(Files.readString(root.resolve("src/main/java/org/example/App.java"))).endsWith("\r\n");
-        assertThat(root.resolve(".ikasan-studio-project")).doesNotExist(); assertThat(root.resolve("jar")).doesNotExist();
+        assertThat(root.resolve("ikasan-studio.properties")).doesNotExist();
+        assertThat(root.resolve("jar")).doesNotExist();
         assertThat(root.resolve(".ikasan-studio/setup")).isDirectory();
     }
     @Test void sourcePermissionsSurviveSetup() throws Exception {

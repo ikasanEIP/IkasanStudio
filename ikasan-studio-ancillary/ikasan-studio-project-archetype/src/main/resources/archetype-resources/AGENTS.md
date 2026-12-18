@@ -5,6 +5,10 @@ When this file is viewed inside the Ikasan Studio source repository, it is templ
 content, not instructions for developing the plugin; use the repository-root `AGENTS.md`
 for plugin development.
 
+Keep any `ikasan-studio.properties` and `ikasan-studio-flow-owners.json` beside the parent POM
+in version control with the model. Preserve older projects' tracked settings in
+`.ikasan-studio/`. Exclude local backups and private overrides from commits.
+
 ## Understand the request before acting
 
 Keep work proportional to the developer's intent. A question such as "What value should I

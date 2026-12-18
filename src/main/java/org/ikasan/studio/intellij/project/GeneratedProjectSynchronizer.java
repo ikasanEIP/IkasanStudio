@@ -59,6 +59,7 @@ import org.ikasan.studio.core.project.DistributionScaffolding.FileChange;
 import org.ikasan.studio.core.project.DistributionScaffolding;
 import org.ikasan.studio.core.project.StudioProjectLayout;
 import org.ikasan.studio.core.project.FlowOwnership;
+import org.ikasan.studio.core.project.ApplicationLayout;
 
 /**
  * Encapsulates the Intellij representation of the ikasan Module
@@ -132,6 +133,13 @@ public class GeneratedProjectSynchronizer {
         ApplicationManager.getApplication().executeOnPooledThread(() -> {
             try {
                 if (stopObsoleteGeneration(uiContext, module, revision, completion)) return;
+                String workspacePath = project.getBasePath();
+                Path workspace = workspacePath == null || workspacePath.isBlank() ? null : Path.of(workspacePath);
+                ApplicationLayout layout = workspace == null ? null : ApplicationLayout.readIfPresent(workspace);
+                if (workspace != null && !Objects.equals(layout, StudioProjectFiles.layout(project)))
+                    throw new IOException("The Studio project configuration changed. Reopen the project before regenerating.");
+                FlowOwnership owners = workspace == null ? null : FlowOwnership.read(workspace, layout);
+                if (owners != null) owners.validate(module);
                 // 1. Determine if the pom needs to be updated
             IkasanPomModel ikasanPomModel = uiContext.getIkasanPomModel();        // Not on EDT
             if (ikasanPomModel == null) {
@@ -150,12 +158,8 @@ public class GeneratedProjectSynchronizer {
                 pomNeedsUpdate.set(false);
             }
 
-            String workspacePath = project.getBasePath();
-            FlowOwnership owners = workspacePath == null ? null : FlowOwnership.read(Path.of(workspacePath));
-            if (owners != null) owners.validate(module);
-            List<FileChange> scaffolding = workspacePath == null || workspacePath.isBlank()
-                    || !StudioProjectLayout.managedDistribution(Path.of(workspacePath)) ? List.of()
-                    : DistributionScaffolding.prepare(Path.of(workspacePath),
+            List<FileChange> scaffolding = workspace == null || !StudioProjectLayout.managedDistribution(workspace) ? List.of()
+                    : DistributionScaffolding.prepare(workspace,
                             ComponentLibrary.getMetaPackManifest(module.getMetaVersion()));
 
             // Reading bundled documentation may involve many JAR resources. Prepare the immutable

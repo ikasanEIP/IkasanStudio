@@ -1,20 +1,77 @@
 package org.ikasan.studio.intellij.project;
 
 import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.vfs.VirtualFile;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import com.intellij.testFramework.HeavyPlatformTestCase;
 import com.intellij.testFramework.PlatformTestUtil;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import org.ikasan.studio.core.project.ApplicationLayout;
+import org.ikasan.studio.core.project.StudioProjectLayout;
+import org.ikasan.studio.ui.StudioBundle;
 import org.jetbrains.idea.maven.project.MavenProjectsManager;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 
 public class StudioImportReadinessHeavyTest extends HeavyPlatformTestCase {
+    public void testMissingConfigurationCanBeReviewedBeforeMavenImportAndRecreatedInVfs() throws Exception {
+        createTestProjectStructure("src/test/testData/ikasanStandardSampleApps/general/");
+        String basePath = myProject.getBasePath();
+        assertNotNull(basePath);
+        Path root = Path.of(basePath);
+        Files.writeString(root.resolve("pom.xml"), """
+                <project><artifactId>orders</artifactId><modules><module>jar</module><module>distribution</module></modules>
+                <properties><studio.distribution.profile>IKASAN_SHELL</studio.distribution.profile>
+                <studio.application.artifactId>orders-jar</studio.application.artifactId></properties></project>
+                """);
+        Files.writeString(Files.createDirectories(root.resolve("jar")).resolve("pom.xml"), """
+                <project><parent><artifactId>orders</artifactId></parent><artifactId>orders-jar</artifactId></project>
+                """);
+        Files.writeString(Files.createDirectories(root.resolve("config")).resolve("orders.properties"), "");
+        Files.writeString(Files.createDirectories(root.resolve("generated/src/main/resources")).resolve("application.properties"),
+                "spring.config.import=optional:file:./config/orders.properties");
+        Files.writeString(Files.createDirectories(root.resolve("generated/src/main/model")).resolve("model.json"), "{}");
+        StudioProjectInitialisationService service = new StudioProjectInitialisationService(myProject);
+        Disposer.register(getTestRootDisposable(), service);
+        service.start();
+        PlatformTestUtil.waitWithEventsDispatching("Studio did not offer configuration recovery before Maven import",
+                () -> service.getState() == StudioProjectInitialisationService.State.CONFIGURATION_REQUIRED, 10);
+        assertEquals(new ApplicationLayout("orders"), service.getRecovery());
+        assertTrue(service.getDetail().contains(service.getRecovery().marker()));
+        Path file = root.resolve(StudioProjectLayout.COMMON);
+        assertFalse(Files.exists(file));
+        service.recreateConfiguration();
+        PlatformTestUtil.waitWithEventsDispatching("Studio did not recheck the project after recovery",
+                () -> service.getState() == StudioProjectInitialisationService.State.WAITING_FOR_PROJECT_IMPORT, 10);
+        assertEquals(new ApplicationLayout("orders").marker(), Files.readString(file));
+        assertTrue(StudioProjectFiles.common(StudioProjectFiles.getWorkspaceBaseDir(myProject)));
+    }
+
+    public void testConfigurationReviewWithoutProjectPathCanBeRetried() {
+        Project project = Mockito.mock(Project.class);
+        Mockito.when(project.getMessageBus()).thenReturn(myProject.getMessageBus());
+        AtomicInteger checks = new AtomicInteger();
+        StudioProjectInitialisationService service = new StudioProjectInitialisationService(project,
+                () -> new StudioProjectInitialisationService.ImportReadiness(false, null, false, false,
+                        checks.incrementAndGet() == 1), 1000);
+        Disposer.register(getTestRootDisposable(), service);
+        service.start();
+        PlatformTestUtil.waitWithEventsDispatching("Missing path did not stop recovery",
+                () -> service.getState() == StudioProjectInitialisationService.State.CONFIGURATION_REQUIRED, 10);
+        assertNull(service.getRecovery());
+        assertEquals(StudioBundle.message("projectConfig.NoDirectory"), service.getDetail());
+        service.start();
+        PlatformTestUtil.waitWithEventsDispatching("Recovery remained busy after retry",
+                () -> service.getState() == StudioProjectInitialisationService.State.WAITING_FOR_PROJECT_IMPORT, 10);
+    }
+
     public void testOrdinaryMavenProjectOffersSetupAndCanRecheckEligibility() {
         AtomicInteger checks = new AtomicInteger();
         StudioProjectInitialisationService service = new StudioProjectInitialisationService(myProject,

@@ -17,6 +17,7 @@ import com.intellij.util.Alarm.ThreadToUse;
 import com.intellij.util.Alarm;
 import com.intellij.util.concurrency.AppExecutorUtil;
 import com.intellij.util.messages.Topic;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -33,6 +34,9 @@ import org.ikasan.studio.core.diagnostics.StudioDiagnosticEvent;
 import org.ikasan.studio.core.generator.ProjectArtifactRenderer;
 import org.ikasan.studio.core.io.ComponentIO;
 import org.ikasan.studio.core.project.MavenProjectBootstrap;
+import org.ikasan.studio.core.project.ApplicationLayout;
+import org.ikasan.studio.core.project.ProjectConfigurationRecovery;
+import org.ikasan.studio.core.project.StudioProjectLayout;
 import org.ikasan.studio.core.project.MavenProjectBootstrap.Eligibility;
 import org.ikasan.studio.core.metapack.ComponentLibrary;
 import org.ikasan.studio.core.metapack.ModelPackRepair.Plan;
@@ -53,6 +57,7 @@ public final class StudioProjectInitialisationService implements Disposable {
     public enum State {
         NOT_STARTED,
         SETUP_AVAILABLE,
+        CONFIGURATION_REQUIRED,
         WAITING_FOR_PROJECT_IMPORT,
         WAITING_FOR_INDEXES,
         READING_PROJECT,
@@ -68,10 +73,14 @@ public final class StudioProjectInitialisationService implements Disposable {
         void stateChanged(State state, String detail);
     }
 
-    record ImportReadiness(boolean imported, String detail, boolean setupRequired, boolean setupSupported) {
+    record ImportReadiness(boolean imported, String detail, boolean setupRequired, boolean setupSupported, boolean missingConfiguration) {
+        ImportReadiness(boolean imported, String detail, boolean setupRequired, boolean setupSupported) {
+            this(imported, detail, setupRequired, setupSupported, false);
+        }
         ImportReadiness(boolean imported, String detail) { this(imported, detail, false, false); }
     }
     @Getter private volatile boolean setupSupported;
+    @Getter private volatile ApplicationLayout recovery;
 
     private final Project project;
     private final Alarm importRecheck;
@@ -126,6 +135,9 @@ public final class StudioProjectInitialisationService implements Disposable {
                 .finishOnUiThread(ModalityState.defaultModalityState(), imported -> {
                     if (disposed || project.isDisposed()) {
                         inProgress.set(false);
+                    } else if (imported.missingConfiguration()) {
+                        transition(State.READING_PROJECT, null);
+                        ApplicationManager.getApplication().executeOnPooledThread(this::reviewConfiguration);
                     } else if (imported.setupRequired()) {
                         inProgress.set(false);
                         setupSupported = imported.setupSupported();
@@ -193,7 +205,13 @@ public final class StudioProjectInitialisationService implements Disposable {
             try {
                 if (disposed || project.isDisposed()) return;
                 ImportReadiness readiness = ReadAction.nonBlocking(importReadiness::get).expireWith(this).executeSynchronously();
-                if (project.getBasePath() != null) StudioProjectFiles.loadLayout(project, Path.of(project.getBasePath()));
+                try {
+                    String basePath = project.getBasePath();
+                    if (basePath != null) StudioProjectFiles.loadLayout(project, Path.of(basePath));
+                } catch (IOException invalid) {
+                    configurationProblem(StudioBundle.message("projectConfig.Invalid", invalid.getMessage()), null);
+                    return;
+                }
                 if (readiness.setupRequired()) {
                     setupSupported = readiness.setupSupported();
                     inProgress.set(false);
@@ -268,6 +286,53 @@ public final class StudioProjectInitialisationService implements Disposable {
         });
     }
 
+    private void configurationProblem(String detail, ApplicationLayout candidate) {
+        recovery = candidate;
+        inProgress.set(false);
+        transition(State.CONFIGURATION_REQUIRED, detail);
+    }
+
+    private Path recoveryRoot() {
+        String basePath = project.getBasePath();
+        if (basePath != null) return Path.of(basePath);
+        configurationProblem(StudioBundle.message("projectConfig.NoDirectory"), null);
+        return null;
+    }
+
+    private void reviewConfiguration() {
+        if (disposed || project.isDisposed()) return;
+        Path root = recoveryRoot();
+        if (root == null) return;
+        try {
+            ApplicationLayout candidate = ProjectConfigurationRecovery.preview(root).orElse(null);
+            String message = candidate == null ? StudioBundle.message("projectConfig.Restore")
+                    : StudioBundle.message("projectConfig.Preview") + "\n\n" + candidate.marker();
+            configurationProblem(message, candidate);
+        } catch (IOException invalid) {
+            configurationProblem(StudioBundle.message("projectConfig.Restore") + "\n\n" + invalid.getMessage(), null);
+        }
+    }
+
+    public void recreateConfiguration() {
+        ApplicationLayout reviewed = recovery;
+        if (disposed || project.isDisposed() || state != State.CONFIGURATION_REQUIRED
+                || reviewed == null || !inProgress.compareAndSet(false, true)) return;
+        transition(State.READING_PROJECT, null);
+        ApplicationManager.getApplication().executeOnPooledThread(() -> {
+            if (disposed || project.isDisposed()) return;
+            Path root = recoveryRoot();
+            if (root == null) return;
+            try {
+                StudioProjectFiles.recreateConfiguration(root, reviewed);
+                recovery = null;
+                inProgress.set(false);
+                start();
+            } catch (IOException failure) {
+                configurationProblem(StudioBundle.message("projectConfig.Invalid", failure.getMessage()), null);
+            }
+        });
+    }
+
     public void restoreModelBackup(int index) {
         if (project.isDisposed() || !validModelBackupIndexes.contains(index) || !inProgress.compareAndSet(false, true)) {
             return;
@@ -291,6 +356,9 @@ public final class StudioProjectInitialisationService implements Disposable {
 
     private static ImportReadiness inspectImportReadiness(Project project) {
         String base = project.getBasePath();
+        // The missing file also affects content-root detection. Offer recovery before waiting for Maven.
+        if (base != null && StudioProjectLayout.missingConfiguration(Path.of(base)))
+            return new ImportReadiness(false, null, false, false, true);
         if (base != null && Files.isRegularFile(Path.of(base, "pom.xml"))
                 && !MavenProjectBootstrap.isStudioProject(Path.of(base))) {
             Eligibility setup =

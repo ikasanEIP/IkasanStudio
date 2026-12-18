@@ -1,20 +1,49 @@
 package org.ikasan.studio.core.project;
 
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 
 /** Resolves the application reactor without changing the layout of existing projects. */
 public final class StudioProjectLayout {
-    public static final String COMMON = ".ikasan-studio/layout.properties";
-    public static final String ADOPTION = ".ikasan-studio/flow-owners.json";
+    public static final String COMMON = "ikasan-studio.properties";
+    public static final String ADOPTION = "ikasan-studio-flow-owners.json";
+    public static final String LEGACY_MARKER = ".ikasan-studio-project";
+    public static final String LEGACY_COMMON = ".ikasan-studio/layout.properties";
+    public static final String LEGACY_ADOPTION = ".ikasan-studio/flow-owners.json";
+
+    static final String GIT_IGNORE = """
+            # Keep project settings and flow ownership in Git, even with broader ignore rules.
+            !/ikasan-studio.properties
+            !/ikasan-studio-flow-owners.json
+
+            # Local Studio history and recovery copies
+            /.ikasan-studio/
+            """;
 
     public static boolean common(Path root) {
-        return Files.isRegularFile(root.resolve(COMMON), java.nio.file.LinkOption.NOFOLLOW_LINKS);
+        // An invalid marker still needs validation. Never silently fall back to the old user/ tree.
+        return Files.exists(root.resolve(COMMON), LinkOption.NOFOLLOW_LINKS)
+                || Files.exists(root.resolve(LEGACY_COMMON), LinkOption.NOFOLLOW_LINKS);
+    }
+
+    public static boolean missingConfiguration(Path root) {
+        return !common(root) && (Files.exists(root.resolve(ADOPTION), LinkOption.NOFOLLOW_LINKS)
+                || Files.exists(root.resolve(LEGACY_ADOPTION), LinkOption.NOFOLLOW_LINKS)
+                || (Files.isRegularFile(root.resolve("jar/pom.xml"))
+                    && Files.exists(root.resolve("generated/src/main/model/model.json"), LinkOption.NOFOLLOW_LINKS)
+                    && !Files.isRegularFile(root.resolve("generated/pom.xml"))));
+    }
+
+    /** Continue writing ownership changes to the original file in existing adopted projects. */
+    public static String ownershipFile(Path root) {
+        return Files.exists(root.resolve(LEGACY_COMMON), LinkOption.NOFOLLOW_LINKS) ? LEGACY_ADOPTION : ADOPTION;
     }
 
     public static boolean managedDistribution(Path root) {
         if (!common(root)) return isNested(root);
-        if (Files.exists(root.resolve(ADOPTION))) return false;
+        if (Files.exists(root.resolve(ADOPTION), LinkOption.NOFOLLOW_LINKS)
+                || Files.exists(root.resolve(LEGACY_ADOPTION), LinkOption.NOFOLLOW_LINKS)) return false;
         try {
             return !ApplicationLayout.read(root).adopted();
         } catch (java.io.IOException | IllegalArgumentException invalid) {

@@ -116,8 +116,8 @@ public final class PortableModuleBundle {
         entries.put(MANIFEST, StudioJson.newObjectMapper().writerWithDefaultPrettyPrinter().writeValueAsBytes(manifest));
         entries.put(MODEL, modelJson.getBytes(StandardCharsets.UTF_8));
         // Keep the v1 archive names so flat, nested and single-JAR projects can exchange sources.
-        ApplicationLayout layout = StudioProjectLayout.common(app) ? ApplicationLayout.read(app) : null;
-        FlowOwnership ownership = FlowOwnership.read(app);
+        ApplicationLayout layout = ApplicationLayout.readIfPresent(app);
+        FlowOwnership ownership = FlowOwnership.read(app, layout);
         if (ownership != null && !ownership.original().isEmpty())
             throw new IOException("Transfer the remaining original flows to Studio before exporting this module.");
         entries.put(APPLICATION_POM, read(app, StudioProjectLayout.applicationPom(app)));
@@ -253,7 +253,8 @@ public final class PortableModuleBundle {
         module.setPort(identity.http());
         module.setH2DbPortNumber(identity.h2());
         module.setH2WebPortNumber(identity.h2Web());
-        boolean common = StudioProjectLayout.common(app);
+        ApplicationLayout layout = ApplicationLayout.readIfPresent(app);
+        boolean common = layout != null;
         byte[] originalAppPom = read(app, StudioProjectLayout.applicationPom(app));
         byte[] originalUserPom = common ? originalAppPom : read(app, "user/pom.xml");
         Model destination = parse(text(originalAppPom));
@@ -340,7 +341,6 @@ public final class PortableModuleBundle {
             throw new IOException("Destination already has a flow-test module; use a blank project.");
         Map<String, String> rendered = ProjectArtifactRenderer.render(module, text(xml(destination)));
         if (common) {
-            ApplicationLayout layout = ApplicationLayout.read(app);
             rendered.computeIfPresent(EnvironmentProperties.APPLICATION_CONFIGURATION, (key, text) -> layout.properties(text));
             rendered.computeIfPresent("generated/IKASAN_STUDIO.md", (key, text) -> StudioProjectLayout.guidance(text));
         }

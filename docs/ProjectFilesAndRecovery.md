@@ -6,10 +6,13 @@ New model saves contain three separate documents in the same atomic file: Ikasan
 
 | Location | Ownership and handling |
 | --- | --- |
+| `ikasan-studio.properties` | Commit the commented [Studio project settings](ProjectLayout.md#studio-project-settings) beside the parent POM. If missing, restore from Git or review Studio's recovery preview. |
+| `ikasan-studio-flow-owners.json` | Commit this with the settings and model when adopting an existing module. Restore all three from the same revision. |
 | `generated/src/main/model/model.json` | Source-of-truth visual model. Commit it; its location under `generated/` does not make it disposable. |
 | Other Studio-generated Java/configuration in `generated/` | Output from the selected pack. Regeneration can replace it. Make persistent changes through model properties or supported user implementations. |
 | `jar/src/` | Developer-owned implementations and resources. Studio creates stubs; existing implementations are protected unless you explicitly approve regeneration. |
 | Root and module Maven POMs | Build configuration. Studio updates relevant generated dependencies/settings; review diffs, especially during migration. |
+| `.ikasan-studio/setup/` | Local backups of files changed during setup or adoption. Keep these private. Older workspaces may also have tracked [project settings](ProjectLayout.md#studio-project-settings) under `.ikasan-studio/`. |
 | `.ikasan-studio/migrations/` | Local migration recovery snapshots, including file contents. Preserve when recovering a migration. |
 | `.ikasan-studio/module-imports/` | Exact-byte [portable module import](PortableModuleBundles.md) recovery snapshots. Retain until the imported application has been verified; these may contain sensitive source and configuration. |
 

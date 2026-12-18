@@ -18,6 +18,8 @@ import org.ikasan.studio.core.metapack.ComponentLibrary;
 import org.ikasan.studio.core.metapack.model.ComponentMeta;
 import org.ikasan.studio.core.model.ikasan.instance.*;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
+import org.ikasan.studio.core.project.ApplicationLayout;
+import org.ikasan.studio.core.project.StudioProjectLayout;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -81,5 +83,15 @@ class ImplementationReadinessStubsTest {
 
         assertThat(withMarker).as(pack + ": the stubs are expected to contain scaffold markers").isNotEmpty();
         assertThat(flagged).as(pack + ": every stub with a TODO marker must be reported").containsAll(withMarker);
+
+        // A layout migration moves developer sources without changing the model or the stubs.
+        Files.move(root.resolve("user"), root.resolve("jar"));
+        Path layout = root.resolve(StudioProjectLayout.COMMON);
+        Files.createDirectories(layout.getParent());
+        Files.writeString(layout, new ApplicationLayout("example").marker());
+        List<ImplementationReadiness.Finding> migrated = ImplementationReadiness.scanProject(root).findings();
+        assertThat(migrated).noneMatch(finding -> "MISSING_SOURCE".equals(finding.code()));
+        assertThat(migrated).filteredOn(finding -> finding.file().startsWith("jar/src/main/java/"))
+                .extracting(ImplementationReadiness.Finding::flow).containsAll(withMarker);
     }
 }

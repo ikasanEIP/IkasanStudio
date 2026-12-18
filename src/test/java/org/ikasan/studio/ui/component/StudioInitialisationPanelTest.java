@@ -14,6 +14,31 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class StudioInitialisationPanelTest {
+    @Test void configurationRecoveryNeedsExplicitReviewAndHidesUnrelatedRepairActions() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            AtomicInteger requests = new AtomicInteger();
+            StudioInitialisationPanel panel = new StudioInitialisationPanel(() -> { }, index -> { }, () -> { }, () -> { });
+            panel.setRecreateAction(requests::incrementAndGet);
+            JButton recreate = Arrays.stream(panel.getComponents()).filter(JButton.class::isInstance)
+                    .map(JButton.class::cast).filter(button -> button.getText().equals(StudioBundle.message("projectConfig.Recreate")))
+                    .findFirst().orElseThrow();
+            assertThat(recreate.isVisible()).isFalse();
+            panel.showConfigurationProblem("Check settings", true);
+            assertThat(recreate.isVisible()).isTrue();
+            assertThat(findRepair(panel).isVisible()).isFalse();
+            assertThat(requests.get()).isZero();
+            recreate.doClick();
+            assertThat(requests.get()).isOne();
+            panel.showConfigurationProblem("Restore from version control", false);
+            assertThat(recreate.isVisible()).isFalse();
+            assertThat(findLink(panel, StudioBundle.message("label.Retry")))
+                    .isNotNull().matches(Component::isVisible);
+            panel.showConfigurationProblem("Check settings", true);
+            panel.showReadingProject();
+            assertThat(recreate.isVisible()).isFalse();
+        });
+    }
+
     @Test void repairIsDiscoverableOnFailureAndHiddenDuringLoading() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             StudioInitialisationPanel panel = new StudioInitialisationPanel(() -> { }, index -> { }, () -> { }, () -> { });

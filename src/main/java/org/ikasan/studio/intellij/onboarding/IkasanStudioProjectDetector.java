@@ -16,7 +16,7 @@ import org.ikasan.studio.core.project.StudioProjectLayout;
  * Recognises projects created by current and earlier Ikasan Studio archetypes.
  */
 public final class IkasanStudioProjectDetector {
-    public static final String PROJECT_MARKER = ".ikasan-studio-project";
+    public static final String PROJECT_MARKER = StudioProjectLayout.COMMON;
     private static final Logger LOG = Logger.getInstance(IkasanStudioProjectDetector.class);
 
     private IkasanStudioProjectDetector() {
@@ -26,7 +26,8 @@ public final class IkasanStudioProjectDetector {
         if (projectRoot == null || !Files.isDirectory(projectRoot)) {
             return false;
         }
-        if (Files.isRegularFile(projectRoot.resolve(PROJECT_MARKER))) {
+        if (StudioProjectLayout.common(projectRoot) || StudioProjectLayout.missingConfiguration(projectRoot)
+                || Files.isRegularFile(projectRoot.resolve(StudioProjectLayout.LEGACY_MARKER))) {
             return true;
         }
 

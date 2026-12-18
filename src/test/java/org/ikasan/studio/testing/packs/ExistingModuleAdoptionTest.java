@@ -83,6 +83,9 @@ class ExistingModuleAdoptionTest {
         assertThat(root.resolve("generated")).doesNotExist();
         String originalPom = Files.readString(root.resolve("jar/pom.xml"));
         Path backup = ExistingModuleAdoption.apply(root, plan, () -> { });
+        assertThat(Files.readString(root.resolve("ikasan-studio.properties"))).contains("ownership=adopted");
+        assertThat(root.resolve("ikasan-studio-flow-owners.json")).isRegularFile();
+        assertThat(root.resolve(StudioProjectLayout.LEGACY_ADOPTION)).doesNotExist();
         assertThat(Files.readString(backup.resolve("original/jar/pom.xml"))).isEqualTo(originalPom);
         assertThat(Files.readString(root.resolve("jar/pom.xml"))).contains("<custom>keep</custom>", "../generated/src/main/java");
         assertThat(StudioProjectLayout.managedDistribution(root)).isFalse();
@@ -106,6 +109,21 @@ class ExistingModuleAdoptionTest {
         assertThat(Files.readString(root.resolve("config/orders.properties"))).contains("${local.flag}");
     }
 
+    @Test void legacyAdoptionKeepsItsOriginalOwnershipPathWhenPromotingAFlow() throws Exception {
+        Preview initial = ExistingModuleAdoption.prepare(root, new Request(fixture(), Set.of(), List.of(), true), () -> { });
+        ExistingModuleAdoption.apply(root, initial, () -> { });
+        Files.move(root.resolve(StudioProjectLayout.ADOPTION), root.resolve(StudioProjectLayout.LEGACY_ADOPTION));
+        Files.delete(root.resolve(StudioProjectLayout.COMMON));
+        Files.writeString(root.resolve(StudioProjectLayout.LEGACY_COMMON), "module=orders\nownership=adopted\n");
+        assertThat(FlowOwnership.read(root).original()).isNotEmpty();
+        String saved = Files.readString(root.resolve(ProjectArtifactRenderer.MODEL));
+        Preview promotion = ExistingModuleAdoption.prepare(root, new Request(saved, Set.of("Orders"), List.of(), true), () -> { });
+        ExistingModuleAdoption.apply(root, promotion, () -> { });
+        assertThat(FlowOwnership.read(root).original()).isEmpty();
+        assertThat(root.resolve(StudioProjectLayout.ADOPTION)).doesNotExist();
+        assertThat(root.resolve(StudioProjectLayout.COMMON)).doesNotExist();
+    }
+
     @Test void seedsLocalPersistenceOnlyWhenTheModuleHasNoTestOverrides() throws Exception {
         String json = fixture();
         Path overrides = root.resolve("jar/src/test/resources/orders-override.properties");
@@ -126,7 +144,7 @@ class ExistingModuleAdoptionTest {
         write(ORIGINAL, SOURCE);
         AtomicInteger afterWrites = new AtomicInteger();
         assertThatThrownBy(() -> ExistingModuleAdoption.apply(root, plan, () -> {
-            if (Files.exists(root.resolve(StudioProjectLayout.COMMON)) && afterWrites.incrementAndGet() == 5)
+            if (Files.exists(root.resolve(StudioProjectLayout.ADOPTION)) && afterWrites.incrementAndGet() == 5)
                 throw new CancellationException();
         })).isInstanceOf(IOException.class).hasRootCauseInstanceOf(CancellationException.class);
         assertThat(root.resolve(StudioProjectLayout.COMMON)).doesNotExist();

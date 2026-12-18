@@ -3,6 +3,7 @@ package org.ikasan.studio.core.project;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -38,13 +39,21 @@ public record FlowOwnership(String applicationPackage, Map<String, Original> ori
     }
 
     public static FlowOwnership read(Path workspace) throws IOException {
-        Path file = EnvironmentProperties.safePath(workspace, StudioProjectLayout.ADOPTION);
-        boolean adopted = StudioProjectLayout.common(workspace) && ApplicationLayout.read(workspace).adopted();
+        return read(workspace, ApplicationLayout.readIfPresent(workspace));
+    }
+
+    public static FlowOwnership read(Path workspace, ApplicationLayout layout) throws IOException {
+        String path = StudioProjectLayout.ownershipFile(workspace);
+        String other = path.equals(StudioProjectLayout.ADOPTION) ? StudioProjectLayout.LEGACY_ADOPTION : StudioProjectLayout.ADOPTION;
+        if (Files.exists(workspace.resolve(other), LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("Unexpected " + other + ". Check the project configuration and flow ownership files together.");
+        Path file = EnvironmentProperties.safePath(workspace, path);
+        boolean adopted = layout != null && layout.adopted();
         if (!Files.exists(file)) {
-            if (adopted) throw new IOException("Restore the missing " + StudioProjectLayout.ADOPTION + " before regenerating.");
+            if (adopted) throw new IOException("Restore the missing " + path + " before regenerating.");
             return null;
         }
-        if (!adopted) throw new IOException("The layout marker does not match the flow ownership document.");
+        if (!adopted) throw new IOException("Found " + path + " without ownership=adopted. Restore the matching project settings.");
         if (Files.size(file) > 1024 * 1024) throw new IOException("Flow ownership document is too large");
         ObjectMapper mapper = StudioJson.newObjectMapper();
         FlowOwnership owners = mapper.readValue(Files.readString(file), FlowOwnership.class);

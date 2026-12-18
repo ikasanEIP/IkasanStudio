@@ -18,8 +18,10 @@ For bundled or exported custom packs, first validate the model or inspect genera
 These commands check metadata/revision locks and render an inspection preview; they do not run application tests or rewrite the project. Pack checksums and IDs/revisions are verified automatically. Custom JARs are resources, not executable classpath dependencies. Missing or altered artifacts require a fresh export. The tools folder is relocatable and needs no IntelliJ installation. Application dependencies and external services must still be supplied separately. Custom packs do not widen the supported V3.3.9 ↔ V4.1.6 migration paths.
 
 Run from the Studio workspace root containing the parent `pom.xml`. The verifier recognises
-`.ikasan-studio/layout.properties` for sibling `generated/` and `jar/` projects, including
-adopted modules. It also supports older `user/` and `jar/user/` projects. Use the same
+`ikasan-studio.properties` for sibling `generated/` and `jar/` projects, including
+adopted modules with `ikasan-studio-flow-owners.json`. It also recognises the previous
+`.ikasan-studio/layout.properties` and `.ikasan-studio/flow-owners.json` paths
+and older `user/` and `jar/user/` projects. Use the same
 verifier for both runs. Replace `/path/to/tools` with this folder.
 
 ```sh

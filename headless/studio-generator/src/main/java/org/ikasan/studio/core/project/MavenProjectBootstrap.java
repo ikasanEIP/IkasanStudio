@@ -66,7 +66,8 @@ public final class MavenProjectBootstrap {
     }
 
     public static boolean isStudioProject(Path root) {
-        return Files.exists(root.resolve(".ikasan-studio-project"))
+        return StudioProjectLayout.common(root) || StudioProjectLayout.missingConfiguration(root)
+                || Files.exists(root.resolve(StudioProjectLayout.LEGACY_MARKER))
                 || Files.exists(root.resolve("jar/generated/src/main/model/model.json"))
                 || Files.exists(root.resolve("generated/src/main/model/model.json"))
                 || (Files.exists(root.resolve("generated/pom.xml")) && Files.exists(root.resolve("user/pom.xml")));
@@ -186,7 +187,8 @@ public final class MavenProjectBootstrap {
         }
         String ignore = bytes(root, ".gitignore");
         String text = ignore == null ? "" : new String(Base64.getDecoder().decode(ignore), StandardCharsets.UTF_8);
-        String addition = "\n# Ikasan Studio local data and setup recovery\n/temporary-files/\n/jar/persistence/\n/config/local/\n/.ikasan-studio/setup/\n";
+        String addition = "\n# Ikasan Studio local data\n/temporary-files/\n/jar/persistence/\n/config/local/\n\n"
+                + StudioProjectLayout.GIT_IGNORE;
         changes.add(new Change(".gitignore", ignore, encode((text + addition).getBytes(StandardCharsets.UTF_8))));
         // Publish the Maven reactor only after its sources and build files are complete.
         Change parentPom = changes.stream().filter(change -> change.path().equals("pom.xml")).findFirst().orElseThrow();
@@ -194,7 +196,9 @@ public final class MavenProjectBootstrap {
         changes.remove(parentPom); changes.remove(savedModel);
         changes.add(savedModel); changes.add(parentPom);
         // Marker is last: project detection cannot observe a half-initialised project.
-        changes.add(new Change(".ikasan-studio-project", null, encode("formatVersion=2\ncreatedBy=ikasan-studio-plugin\napplicationRoot=.\n".getBytes(StandardCharsets.UTF_8))));
+        Change configuration = changes.stream().filter(change -> change.path().equals(StudioProjectLayout.COMMON)).findFirst().orElseThrow();
+        changes.remove(configuration);
+        changes.add(configuration);
         String model = output.get("generated/src/main/model/model.json");
         ComponentIO.validatePersistedModuleJson(model, "project setup preview", false);
         return new Plan(options, pack.packVersion(), model, changes, new ArrayList<>(existingSources.keySet()));
@@ -236,7 +240,7 @@ public final class MavenProjectBootstrap {
         try {
             for (Change change : prepared.changes()) {
                 checkCancelled.run(); verify(root, change);
-                if (setup && change.path().equals(".ikasan-studio-project") && !sourceInventory(root).isEmpty())
+                if (setup && change.path().equals(StudioProjectLayout.COMMON) && !sourceInventory(root).isEmpty())
                     throw new IOException("New source files appeared during setup; setup was cancelled.");
                 Path target = safe(root, change.path());
                 if (change.path().startsWith("jar/src/") && prepared.sources().contains(change.path().substring(4))) {
@@ -266,7 +270,7 @@ public final class MavenProjectBootstrap {
             }
             List<String> cleanupDirectories = new ArrayList<>();
             if (setup) cleanupDirectories.addAll(RESERVED);
-            else if (prepared.changes().stream().anyMatch(change -> change.path().equals(".ikasan-studio-project")))
+            else if (prepared.changes().stream().anyMatch(change -> change.path().equals(StudioProjectLayout.COMMON)))
                 cleanupDirectories.add("generated");
             for (String directory : cleanupDirectories) try { removeEmpty(root.resolve(directory)); }
             catch (IOException cleanup) { result.addSuppressed(cleanup); }

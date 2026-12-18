@@ -8,6 +8,7 @@ import java.util.*;
 import org.ikasan.studio.core.StudioBuildUtils;
 import org.ikasan.studio.core.persistence.json.IkasanModelDocuments;
 import org.ikasan.studio.core.persistence.json.StudioJson;
+import org.ikasan.studio.core.project.StudioProjectLayout;
 
 /** Conservative saved-source observations, never a proof of runtime readiness. */
 public final class ImplementationReadiness {
@@ -22,6 +23,7 @@ public final class ImplementationReadiness {
     public record Report(String checkedAt, String scope, boolean runtimeVerified, List<Finding> findings) { }
     public static Report scan(Path root, JsonNode model) {
         List<Finding> findings = new ArrayList<>(ModelPropertyValidation.scan(model));
+        String sourceRoot = StudioProjectLayout.developerRoot(root) + "src/main/java/";
         for (JsonNode flow : model.path("flows")) {
             List<JsonNode> components = new ArrayList<>();
             if (flow.has("consumer")) components.add(flow.get("consumer"));
@@ -29,7 +31,7 @@ public final class ImplementationReadiness {
             for (JsonNode component : components) {
                 String className = component.path("userImplementedClassName").asText("");
                 if (className.isBlank()) continue;
-                String path = "user/src/main/java/" + model.path("applicationPackageName").asText("").replace('.', '/')
+                String path = sourceRoot + model.path("applicationPackageName").asText("").replace('.', '/')
                         + "/" + StudioBuildUtils.toJavaPackageName(flow.path("name").asText()) + "/" + className + ".java";
                 Path file = root.resolve(path).normalize();
                 if (!file.startsWith(root.toAbsolutePath().normalize()) || !className.matches("[A-Za-z_$][A-Za-z0-9_$]*")) continue;

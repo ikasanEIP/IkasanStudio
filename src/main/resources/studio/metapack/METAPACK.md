@@ -252,7 +252,7 @@ For the suggested **local** Run and Debug set, these files load in order. Later 
 3. `jar/src/test/resources/<name>-override.properties` supplies team-safe test defaults.
 4. Git-ignored `config/local/local-execution-overrides.properties` supplies private values.
 
-Use the stable module name from `.ikasan-studio/layout.properties`. **Project defaults** uses
+Use the stable module name from `ikasan-studio.properties` (formerly `.ikasan-studio/layout.properties`). **Project defaults** uses
 the first two layers. Saved sets retain their file selections. New local test overrides set
 `persistence.dir=./jar/persistence` relative to the workspace root. Keep test overrides and
 private settings out of deployment ZIPs. See the [layout guide](../../../../../docs/ProjectLayout.md)
@@ -266,7 +266,7 @@ paths such as `user/src/main/java` to `jar/src/main/java` in new workspaces. Avo
 path substitutions in pack templates.
 
 When a team [enables Studio in an existing checkout](../../../../../docs/ExistingModuleAdoption.md),
-respect the flow ownership recorded in `.ikasan-studio/flow-owners.json`. The team retains
+respect the flow ownership recorded in `ikasan-studio-flow-owners.json` (formerly `.ikasan-studio/flow-owners.json`). The team retains
 its original parent, launch scripts and deployment assembly. A pack default does not switch
 that CI build to Studio's packaging.
 

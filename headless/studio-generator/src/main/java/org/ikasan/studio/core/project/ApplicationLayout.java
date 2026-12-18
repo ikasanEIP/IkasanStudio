@@ -1,8 +1,8 @@
 package org.ikasan.studio.core.project;
 
 import java.io.IOException;
-import java.io.Reader;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Properties;
@@ -23,17 +23,61 @@ public record ApplicationLayout(String name, boolean adopted) {
         if (!DistributionSettings.validName(name)) throw new IllegalArgumentException("Invalid module file name");
     }
 
-    public static ApplicationLayout read(Path root) throws IOException {
-        Properties properties = new Properties();
-        try (Reader reader = Files.newBufferedReader(EnvironmentProperties.safePath(root, StudioProjectLayout.COMMON))) {
-            properties.load(reader);
-        }
-        String mode = properties.getProperty("ownership", "studio");
-        if (!List.of("studio", "adopted").contains(mode)) throw new IOException("Unknown Studio ownership mode");
-        return new ApplicationLayout(properties.getProperty("module"), mode.equals("adopted"));
+    /** Only the original split reactors can be used without a layout file. */
+    public static ApplicationLayout readIfPresent(Path root) throws IOException {
+        if (StudioProjectLayout.common(root)) return read(root);
+        if (StudioProjectLayout.missingConfiguration(root))
+            throw new IOException("Missing " + StudioProjectLayout.COMMON
+                    + ". Restore the project configuration from version control or reopen the project to review recovery.");
+        return null;
     }
 
-    public String marker() { return "module=" + name + "\nownership=" + (adopted ? "adopted" : "studio") + "\n"; }
+    public static ApplicationLayout read(Path root) throws IOException {
+        boolean legacy = Files.exists(root.resolve(StudioProjectLayout.LEGACY_COMMON), LinkOption.NOFOLLOW_LINKS);
+        if (legacy && Files.exists(root.resolve(StudioProjectLayout.COMMON), LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("Found both " + StudioProjectLayout.COMMON + " and " + StudioProjectLayout.LEGACY_COMMON
+                    + ". Review the two files and keep one project configuration.");
+        String path = legacy ? StudioProjectLayout.LEGACY_COMMON : StudioProjectLayout.COMMON;
+        Path file = EnvironmentProperties.safePath(root, path);
+        if (!Files.isRegularFile(file) || Files.size(file) > 64 * 1024)
+            throw new IOException("Expected a project configuration file up to 64 KiB at " + path);
+        Properties properties;
+        try {
+            properties = EnvironmentProperties.parse(Files.readString(file));
+        } catch (IOException invalid) {
+            throw new IOException("Check " + path + ". " + invalid.getMessage(), invalid);
+        }
+        if (!legacy && !"2".equals(properties.getProperty("formatVersion")))
+            throw new IOException("Unsupported or missing formatVersion in " + path + ". This Studio version reads format 2.");
+        if (!legacy && !".".equals(properties.getProperty("applicationRoot")))
+            throw new IOException("Expected applicationRoot=. in " + path);
+        String mode = properties.getProperty("ownership", legacy ? "studio" : "");
+        if (!List.of("studio", "adopted").contains(mode))
+            throw new IOException("Expected ownership=studio or ownership=adopted in " + path);
+        String name = properties.getProperty("module");
+        if (!DistributionSettings.validName(name)) throw new IOException("Invalid or missing module name in " + path);
+        return new ApplicationLayout(name, mode.equals("adopted"));
+    }
+
+    public String marker() {
+        return """
+                # Ikasan Studio project configuration. Commit this file with the model and source code.
+
+                # Studio uses this format version to read the project settings. Keep it at 2.
+                formatVersion=2
+
+                # Base name for the shared properties in config/ and the test overrides in jar/src/test/resources/.
+                # Renaming the module on the canvas leaves these filenames unchanged.
+                module=%s
+
+                # With 'studio', Studio manages the distribution. With 'adopted', the original build
+                # controls packaging and ikasan-studio-flow-owners.json records who builds each flow.
+                ownership=%s
+
+                # Maven workspace relative to this file. Keep the dot because generated/ and jar/ are here.
+                applicationRoot=.
+                """.formatted(name, adopted ? "adopted" : "studio");
+    }
     public String defaults() {
         // Both names are reserved by Spring Boot or the Shell distribution.
         String file = name.equalsIgnoreCase("application") || name.equalsIgnoreCase("module") ? name + "-defaults" : name;
@@ -44,6 +88,7 @@ public record ApplicationLayout(String name, boolean adopted) {
     /** Studio starts local Run and Debug from the workspace root. Keep runtime data out of deployment settings. */
     public static final String INITIAL_TEST_OVERRIDES = """
             # Local test defaults. Keep private settings in config/local/.
+            # Store Ikasan backup data and manifests under jar/ when running from the workspace root.
             persistence.dir=./jar/persistence
             """;
 

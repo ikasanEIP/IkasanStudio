@@ -8,6 +8,7 @@ import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.Splitter;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.ui.JBSplitter;
+import com.intellij.ui.components.JBScrollPane;
 import com.intellij.ui.components.JBTabbedPane;
 import com.intellij.util.ui.JBUI;
 import java.awt.*;
@@ -68,6 +69,7 @@ public class DesignerUI implements Disposable {
                 () -> RepairModelAction.review(project),
                 initialisationService::reloadMavenProject);
         this.initialisationPanel.setSetupAction(() -> SetupStudioProjectAction.open(project));
+        this.initialisationPanel.setRecreateAction(initialisationService::recreateConfiguration);
         project.getMessageBus().connect(this).subscribe(
                 StudioProjectInitialisationService.Listener.TOPIC,
                 this::initialisationStateChanged);
@@ -117,7 +119,10 @@ public class DesignerUI implements Disposable {
                         RIGHT_PANEL_WIDTH_PROPERTY, rightPanelWidth, NO_PERSISTED_WIDTH);
             }
         });
-        contentPanel.add(initialisationPanel, INITIALISING_CARD);
+        // Keep the configuration preview and its actions reachable in a short editor.
+        JBScrollPane initialisationScroll = new JBScrollPane(initialisationPanel);
+        initialisationScroll.setBorder(null);
+        contentPanel.add(initialisationScroll, INITIALISING_CARD);
         contentPanel.add(propertiesAndCanvasSplitPane, DESIGNER_CARD);
         contentLayout.show(contentPanel, INITIALISING_CARD);
         StudioTextCopySupport.install(contentPanel);
@@ -311,6 +316,7 @@ public class DesignerUI implements Disposable {
                     ? DESIGNER_CARD : INITIALISING_CARD);
             switch (state) {
                 case SETUP_AVAILABLE -> initialisationPanel.showSetupAvailable(detail, initialisationService.isSetupSupported());
+                case CONFIGURATION_REQUIRED -> initialisationPanel.showConfigurationProblem(detail, initialisationService.getRecovery() != null);
                 case WAITING_FOR_PROJECT_IMPORT -> initialisationPanel.showWaitingForProjectImport(detail);
                 case WAITING_FOR_INDEXES -> initialisationPanel.showWaitingForIndexes();
                 case READING_PROJECT -> initialisationPanel.showReadingProject();

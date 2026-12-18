@@ -45,6 +45,8 @@ The principal new-user journey is:
 
 New setup and archetype projects have sibling `generated/`, `jar/`, `bin/` and `distribution/` directories. The application POM in `jar/` compiles developer-owned `jar/src` and Studio-owned `generated/src` into one application JAR. Optional `user-flow-tests/` sits at the workspace root. Older nested and flat reactors remain supported without automatic moves. See [application layout](docs/ProjectLayout.md) and `core.project.StudioProjectLayout` for path resolution. `StudioProjectFiles.getProjectBaseDir` returns the application working directory and `getWorkspaceBaseDir` returns the directory opened in IntelliJ. For [adopted modules](docs/ExistingModuleAdoption.md), preserve the recorded flow ownership and the existing deployment assembly.
 
+New workspaces keep commented project settings in `ikasan-studio.properties` beside the parent POM. Commit it with the model and any `ikasan-studio-flow-owners.json`. The hidden `.ikasan-studio/` directory is local in new projects. Older projects may still store tracked settings and ownership files there. Preserve their format unless a conversion is requested.
+
 ### ESB runtime lifecycle
 
 Flows are long-lived services, including in demonstrations. When sample input is exhausted,

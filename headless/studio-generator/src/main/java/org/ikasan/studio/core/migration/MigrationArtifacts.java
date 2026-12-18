@@ -21,16 +21,16 @@ public final class MigrationArtifacts {
     private MigrationArtifacts() { }
 
     public static Map<String, String> render(Path workspace, ModelMigration.Plan plan, String rootPom) throws Exception {
+        ApplicationLayout layout = ApplicationLayout.readIfPresent(workspace);
+        boolean common = layout != null;
         Map<String, String> application = render(plan, rootPom);
-        boolean common = StudioProjectLayout.common(workspace);
         if (!common && !StudioProjectLayout.isNested(workspace)) return application;
         Map<String, String> files = new LinkedHashMap<>();
         application.forEach((path, text) -> files.put(StudioProjectLayout.applicationPath(workspace, path), text));
         if (common) {
-            ApplicationLayout layout = ApplicationLayout.read(workspace);
             files.computeIfPresent(EnvironmentProperties.APPLICATION_CONFIGURATION, (key, text) -> layout.properties(text));
             files.computeIfPresent("generated/IKASAN_STUDIO.md", (key, text) -> StudioProjectLayout.guidance(text));
-            FlowOwnership owners = FlowOwnership.read(workspace);
+            FlowOwnership owners = FlowOwnership.read(workspace, layout);
             if (owners != null) owners.applyTo(ComponentIO.validatePersistedModuleJson(plan.targetJson(), "migration", false), files);
         } else files.put("jar/generated/IKASAN_STUDIO.md", AiProjectContractGenerator.studioGuide(plan.targetVersion(), true));
         for (FileChange change :

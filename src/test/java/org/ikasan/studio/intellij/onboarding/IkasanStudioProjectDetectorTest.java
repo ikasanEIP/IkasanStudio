@@ -21,6 +21,18 @@ class IkasanStudioProjectDetectorTest {
     }
 
     @Test
+    void recognisesHistoricalMarkersAndMissingConfigurationForRecovery() throws IOException {
+        Path oldMarker = Files.createFile(projectRoot.resolve(".ikasan-studio-project"));
+        assertThat(IkasanStudioProjectDetector.isIkasanStudioProject(projectRoot)).isTrue();
+        Files.delete(oldMarker);
+        Files.createFile(Files.createDirectories(projectRoot.resolve("jar")).resolve("pom.xml"));
+        Files.createDirectories(projectRoot.resolve("generated/src/main/java"));
+        assertThat(IkasanStudioProjectDetector.isIkasanStudioProject(projectRoot)).isFalse();
+        Files.createFile(Files.createDirectories(projectRoot.resolve("generated/src/main/model")).resolve("model.json"));
+        assertThat(IkasanStudioProjectDetector.isIkasanStudioProject(projectRoot)).isTrue();
+    }
+
+    @Test
     void legacyArchetypeLayoutIsIdentified() throws IOException {
         createLegacyProject("""
                 <project xmlns="http://maven.apache.org/POM/4.0.0">

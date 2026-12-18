@@ -78,7 +78,7 @@ public final class AdoptModuleAction extends DumbAwareAction {
             SetupStudioProjectAction.checkSaved(project);
             String saved = background(project, () -> {
                 if (!Files.isRegularFile(root.resolve("jar/pom.xml"))) throw new IllegalStateException(message("adoption.openRoot"));
-                return Files.isRegularFile(root.resolve(StudioProjectLayout.ADOPTION))
+                return Files.isRegularFile(root.resolve(StudioProjectLayout.ownershipFile(root)))
                         ? Files.readString(root.resolve(ProjectArtifactRenderer.MODEL)) : null;
             });
             if (saved != null) {

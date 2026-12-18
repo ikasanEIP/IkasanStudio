@@ -113,8 +113,8 @@ and compare the recorded hash with the approved artifact.
 2. **Regeneration.** Check the [workspace layout](ProjectLayout.md). In new projects
    `jar/pom.xml` compiles sibling `generated/src/main/java` and `jar/src/main/java`.
    Regenerate and confirm an edit in the developer tree survives. Preserve the saved
-   model and layout marker. [Adopted modules](ExistingModuleAdoption.md) also retain
-   `.ikasan-studio/flow-owners.json`, their original launch path and their own assembly.
+   model and `ikasan-studio.properties`. [Adopted modules](ExistingModuleAdoption.md) also retain
+   `ikasan-studio-flow-owners.json`, their original launch path and their own assembly.
    Verify those separately. Keep older Studio projects in their existing layout.
 3. **Configuration.** Trace a safe test property from generated `application.properties`
    through `config/<name>.properties`. Compare **Project defaults** with **local**,

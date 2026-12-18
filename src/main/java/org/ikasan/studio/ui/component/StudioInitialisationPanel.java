@@ -29,6 +29,7 @@ public final class StudioInitialisationPanel extends JBPanel<StudioInitialisatio
     private final LinkLabel<Object> reloadMavenLink = new LinkLabel<>(StudioBundle.message("initialisation.ReloadMaven"), null);
     private final LinkLabel<Object> repairLink = new LinkLabel<>(StudioBundle.message("modelRepair.Link"), null);
     private final JButton setupButton = new JButton(StudioBundle.message("setup.Apply"));
+    private final JButton recreateButton = new JButton(StudioBundle.message("projectConfig.Recreate"));
     private final JPanel recoveryLinks = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
 
     public StudioInitialisationPanel(Runnable retryAction, IntConsumer restoreBackupAction, Runnable repairAction, Runnable reloadMavenAction) {
@@ -107,6 +108,8 @@ public final class StudioInitialisationPanel extends JBPanel<StudioInitialisatio
         constraints.gridy++;
         add(setupButton, constraints);
         setupButton.setVisible(false);
+        constraints.gridy++;
+        add(recreateButton, constraints);
 
         constraints.gridy++;
         constraints.fill = GridBagConstraints.HORIZONTAL;
@@ -135,6 +138,21 @@ public final class StudioInitialisationPanel extends JBPanel<StudioInitialisatio
 
     public void setSetupAction(Runnable action) {
         setupButton.addActionListener(event -> action.run());
+    }
+
+    public void setRecreateAction(Runnable action) {
+        recreateButton.addActionListener(event -> action.run());
+    }
+
+    public void showConfigurationProblem(String detail, boolean canRecreate) {
+        showProgress(StudioBundle.message("projectConfig.Paused"), detail);
+        heading.setText(StudioBundle.message("projectConfig.Title"));
+        waitingText.setVisible(false);
+        statusIcon.setIcon(AllIcons.General.Warning);
+        retryLink.setVisible(true);
+        recreateButton.setVisible(canRecreate);
+        revalidate();
+        repaint();
     }
 
     public void showSetupAvailable(String detail, boolean supported) {
@@ -187,6 +205,7 @@ public final class StudioInitialisationPanel extends JBPanel<StudioInitialisatio
     }
 
     public void showFailure(String detail, List<Integer> backupIndexes) {
+        recreateButton.setVisible(false);
         setupButton.setVisible(false);
         waitingText.setVisible(true);
         heading.setText(StudioBundle.message("label.LoadingIkasanStudio"));
@@ -207,6 +226,7 @@ public final class StudioInitialisationPanel extends JBPanel<StudioInitialisatio
     }
 
     private void showProgress(String status, String detail) {
+        recreateButton.setVisible(false);
         setupButton.setVisible(false);
         waitingText.setVisible(true);
         heading.setText(StudioBundle.message("label.LoadingIkasanStudio"));

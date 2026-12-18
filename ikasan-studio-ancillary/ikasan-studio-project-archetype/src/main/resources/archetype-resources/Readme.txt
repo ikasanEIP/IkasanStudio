@@ -17,6 +17,10 @@ jar/src/test/. Shared settings live in config/$rootArtifactId.properties.
 The local configuration adds jar/src/test/resources/$rootArtifactId-override.properties.
 Use config/local/local-execution-overrides.properties for private settings.
 
+Commit ikasan-studio.properties alongside generated/src/main/model/model.json.
+Each setting has a comment explaining how Studio uses it. Keep local backups in
+.ikasan-studio/ out of Git.
+
 Getting Started
 ===============
 
