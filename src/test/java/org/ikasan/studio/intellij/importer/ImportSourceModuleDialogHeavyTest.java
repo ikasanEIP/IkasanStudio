@@ -9,7 +9,6 @@ import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.WriteAction;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.project.Project;
-import com.intellij.openapi.project.DumbService;
 import com.intellij.openapi.roots.ModuleRootModificationUtil;
 import com.intellij.openapi.ui.DialogWrapper;
 import com.intellij.openapi.util.io.FileUtil;
@@ -18,6 +17,7 @@ import com.intellij.openapi.vfs.JarFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.testFramework.DumbModeTestUtils;
 import com.intellij.testFramework.HeavyPlatformTestCase;
+import com.intellij.testFramework.IndexingTestUtil;
 import com.intellij.testFramework.PlatformTestUtil;
 import com.intellij.testFramework.PsiTestUtil;
 import com.intellij.ui.table.JBTable;
@@ -174,10 +174,10 @@ public class ImportSourceModuleDialogHeavyTest extends HeavyPlatformTestCase {
         ModuleRootModificationUtil.addModuleLibrary(getModule(), "compiled fixture", List.of(output.toUri().toString()), List.of());
         VirtualFile flow = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(flowPath);
         assertNotNull(flow);
-        Future<String> resolved = ApplicationManager.getApplication().executeOnPooledThread(() -> {
-            DumbService.getInstance(getProject()).waitForSmartMode();
-            return StudioPsiUtils.resolveSpringFactory(getProject(), flow, "fixture.Factory", true, "fixture.Router");
-        });
+        // Adding a library can queue another indexing cycle after the project first becomes smart.
+        IndexingTestUtil.waitUntilIndexesAreReady(getProject());
+        Future<String> resolved = ApplicationManager.getApplication().executeOnPooledThread(() ->
+                StudioPsiUtils.resolveSpringFactory(getProject(), flow, "fixture.Factory", true, "fixture.Router"));
         assertEquals("xpathRouterComponentFactory", PlatformTestUtil.waitForFuture(resolved));
     }
 
