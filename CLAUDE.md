@@ -144,7 +144,7 @@ A new pack needs a valid manifest, metadata, templates, packaging configuration,
 
 ## CI and Release
 
-[build.yml](.github/workflows/build.yml) runs on pushes to `main` and on pull requests. It builds/audits the plugin archive, then runs standalone headless tests and root `check`, Qodana inspection, and plugin verification in separate jobs. A successful non-PR run prepares a draft release after those jobs complete.
+[build.yml](.github/workflows/build.yml) runs on pushes to `main` and pull requests targeting `main`. Its [Quality gate](docs/ContinuousIntegration.md) requires the plugin build and archive audit, tests including root `check`, Qodana, Plugin Verifier and CodeQL. Only successful pushes to `main` prepare a draft release.
 
 [release.yml](.github/workflows/release.yml) publishes to JetBrains Marketplace when a GitHub release is released or prereleased, using environment-provided signing and publishing credentials. Do not publish merely to validate a change.
 

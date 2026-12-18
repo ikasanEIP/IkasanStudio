@@ -110,7 +110,7 @@ public class StudioPsiStudioBuildUtilsHeavyTests  extends HeavyPlatformTestCase
     }
 
     public void test_writePerformance() throws IOException {
-        // This might seem a lot, but build servers like Travis are not highly powered.
+        // Allow for slower file operations on shared CI runners.
         long TEN_SECONDS = 10000;
         String content = Files.readString(Paths.get("src/test/resources/performanceTest/largeFile.txt"));
         long time = System.currentTimeMillis();

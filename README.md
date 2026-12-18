@@ -2,6 +2,8 @@
 
 # Ikasan Studio
 
+[![Build](https://github.com/ikasanEIP/IkasanStudio/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/ikasanEIP/IkasanStudio/actions/workflows/build.yml)
+
 <!-- Plugin description -->
 Visually design, generate, run and test Ikasan integration applications inside IntelliJ IDEA.
 
@@ -194,7 +196,7 @@ Studio validates proposals and applies them according to its approval settings. 
 | Guide                                                                     | Read it for                                                     |
 | ------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | [Changelog](CHANGELOG.md)                                                 | Recorded release changes                                        |
-| [Continuous integration](docs/ContinuousIntegration.md)                      | Travis quality gate, GitHub Actions responsibilities and resources |
+| [Continuous integration](docs/ContinuousIntegration.md)                      | GitHub Actions quality gate, test reports and failure recovery |
 | [Release-candidate verification](docs/ReleaseCandidateVerification.md)    | Automated gates, archive audits and installation/upgrade checks |
 | [Marketplace manual checklist](docs/MarketplaceReleaseManualChecklist.md) | Lifecycle, multi-project and external-process release exercises |
 | [14 September 2026 release audit](docs/ReleaseAudit-2026-09-14.md)        | Evidence and outstanding checks for that specific candidate     |

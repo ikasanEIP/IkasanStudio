@@ -1,31 +1,25 @@
-# GitHub Actions Workflow is created for testing and preparing the plugin release in the following steps:
-# - Validate Gradle Wrapper.
-# - Run 'test' and 'verifyPlugin' tasks.
-# - Run Qodana inspections.
-# - Run the 'buildPlugin' task and prepare artifact for further tests.
-# - Run the 'runPluginVerifier' task.
-# - Create a draft release.
-#
-# The workflow is triggered on push and pull_request events.
-#
-# GitHub Actions reference: https://help.github.com/en/actions
-#
-## JBIJPPTPL
-
 name: Build
+
 on:
-  # Trigger the workflow on pushes to only the 'main' branch (this avoids duplicate checks being run e.g., for dependabot pull requests)
   push:
     branches: [ main ]
-  # Match the Travis quality gate and CodeQL on pull requests targeting main.
   pull_request:
     branches: [ main ]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
-  
+
 jobs:
+  # Use the same revision and event for both CodeQL analyses and the build.
+  codeql:
+    name: CodeQL
+    uses: ./.github/workflows/codeql-analysis.yml
+    permissions:
+      security-events: write
+      packages: read
+      actions: read
+      contents: read
 
   # Prepare environment and build the plugin
   build:
@@ -103,7 +97,7 @@ jobs:
           name: ${{ steps.artifact.outputs.filename }}
           path: ./build/distributions/content/*/*
 
-  # Run tests and upload a code coverage report
+  # Root check includes the IntelliJ plugin tests.
   test:
     name: Test
     needs: [ build ]
@@ -127,9 +121,17 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6.4.1
 
+      - name: Check Gradle retry behaviour
+        run: python3 -B -m unittest discover -b -s scripts/tests -v
+
+      - name: Disk space before tests
+        run: |
+          df -h . "$HOME" /tmp
+          df -i . "$HOME" /tmp
+
       # Explicitly prove the engine/test kit builds without configuring the IntelliJ plugin.
       - name: Run Headless Tests
-        run: ./gradlew -p headless test
+        run: python3 -B scripts/ci-gradle.py -p headless test
 
       - name: Test Maven Meta-Pack Example and Archetype
         run: |
@@ -151,9 +153,15 @@ jobs:
           python3 -B "$RUNNER_TEMP/ik4/verify_application.py" --generate-only --output "$RUNNER_TEMP/accept-v4"
           python3 -B "$RUNNER_TEMP/ik5/verify_application.py" --generate-only --output "$RUNNER_TEMP/accept-v5"
 
-      # Run tests
       - name: Run Tests
-        run: ./gradlew check
+        run: python3 -B scripts/ci-gradle.py check
+
+      - name: Disk space after tests
+        if: ${{ always() }}
+        run: |
+          df -h . "$HOME" /tmp
+          df -i . "$HOME" /tmp
+          du -sh "$HOME/.gradle/caches" "$HOME/.gradle/wrapper" .intellijPlatform build 2>/dev/null || true
 
       # Collect Tests Result of failed tests
       - name: Collect Tests Result
@@ -164,12 +172,6 @@ jobs:
           path: |
             ${{ github.workspace }}/build/reports/tests
             ${{ github.workspace }}/headless/*/build/reports/tests
-
-#      # Upload the Kover report to CodeCov
-#      - name: Upload Code Coverage Report
-#        uses: codecov/codecov-action@v5
-#        with:
-#          files: ${{ github.workspace }}/build/reports/kover/report.xml
 
   # Run Qodana inspections and provide report
   inspectCode:
@@ -267,12 +269,38 @@ jobs:
           name: pluginVerifier-result
           path: ${{ github.workspace }}/build/reports/pluginVerifier
 
-  # Prepare a draft release for GitHub Releases page for the manual verification
-  # If accepted and published, release workflow would be triggered
+  # A skipped dependent job can otherwise look successful to a branch rule.
+  qualityGate:
+    name: Quality gate
+    if: ${{ always() }}
+    needs: [ build, test, inspectCode, verify, codeql ]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require every check to pass
+        shell: bash
+        env:
+          BUILD: ${{ needs.build.result }}
+          TEST: ${{ needs.test.result }}
+          QODANA: ${{ needs.inspectCode.result }}
+          VERIFIER: ${{ needs.verify.result }}
+          CODEQL: ${{ needs.codeql.result }}
+        run: |
+          status=0
+          for job in BUILD TEST QODANA VERIFIER CODEQL; do
+            echo "$job: ${!job}"
+            if [[ "${!job}" != success ]]; then
+              echo "::error::$job did not succeed"
+              status=1
+            fi
+          done
+          exit "$status"
+
+  # Only a successful main push can prepare a draft. Publishing remains a separate workflow.
   releaseDraft:
     name: Release draft
-    if: github.event_name != 'pull_request'
-    needs: [ build, test, inspectCode, verify ]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [ build, qualityGate ]
     runs-on: ubuntu-latest
     permissions:
       contents: write

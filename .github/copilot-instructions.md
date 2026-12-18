@@ -110,4 +110,4 @@ Lombok is used project-wide. Prefer `@Getter`/`@Setter`/`@Builder`/`@ToString` a
 FreeMarker `.ftl` files live under each pack's `templates/`. Template context variables are populated by the corresponding `*Template.java` class in `core.generator`.
 
 ## CI
-GitHub Actions on every push/PR: compile → `test -PexcludeHarness` → Qodana scan → `verifyPlugin` → draft release artifact. See `.github/workflows/build.yml`.
+GitHub Actions runs `.github/workflows/build.yml` on pushes to `main` and pull requests targeting it. The Quality gate requires the plugin build and archive audit, tests including `./gradlew check`, Qodana, Plugin Verifier and CodeQL. Only successful pushes to `main` prepare a draft release. See `docs/ContinuousIntegration.md`.

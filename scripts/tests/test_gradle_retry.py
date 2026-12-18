@@ -1,12 +1,12 @@
 import importlib.util
 import pathlib
-import unittest
 import sys
+import unittest
 from contextlib import redirect_stdout
 from io import StringIO
 from unittest.mock import Mock, patch
 
-spec = importlib.util.spec_from_file_location("retry", pathlib.Path(__file__).resolve().parents[1] / "run-travis-gradle-tests.py")
+spec = importlib.util.spec_from_file_location("retry", pathlib.Path(__file__).resolve().parents[1] / "ci-gradle.py")
 retry = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(retry)
 
@@ -22,37 +22,37 @@ BUILD FAILED in 1m 6s
 """
 
 
-class TravisGradleRetryTest(unittest.TestCase):
-    def test_rate_limit_from_build_1495_is_retryable(self):
+class GradleRetryTest(unittest.TestCase):
+    def test_maven_central_configuration_rate_limit_is_retryable(self):
         self.assertTrue(retry.is_configuration_rate_limit(RATE_LIMIT))
 
     def test_process_output_is_streamed_and_exit_status_preserved(self):
-        command = (sys.executable, "-c", "import sys; print('stdout'); print('stderr', file=sys.stderr); sys.exit(7)")
+        command = (sys.executable, "-c", "import sys; print(sys.argv[1:], flush=True); print('stderr', file=sys.stderr); sys.exit(7)")
+        arguments = ["-p", "headless", "test", "-Pexample=two words"]
         with patch.object(retry, "COMMAND", command), redirect_stdout(StringIO()) as streamed:
-            status, output = retry.run_gradle()
+            status, output = retry.run_gradle(arguments)
         self.assertEqual(status, 7)
-        self.assertIn("stdout", output)
-        self.assertIn("stderr", output)
+        self.assertEqual(output.splitlines(), [str(arguments), "stderr"])
         self.assertEqual(output, streamed.getvalue())
 
     def test_success_does_not_retry(self):
         run = Mock(return_value=(0, "BUILD SUCCESSFUL"))
         sleep = Mock()
-        self.assertEqual(retry.run_tests(run, sleep), 0)
+        self.assertEqual(retry.run_with_retry(run, sleep), 0)
         run.assert_called_once()
         sleep.assert_not_called()
 
     def test_transient_rate_limit_retries_and_requires_actual_success(self):
         run = Mock(side_effect=[(1, RATE_LIMIT), (0, "BUILD SUCCESSFUL")])
         sleep = Mock()
-        self.assertEqual(retry.run_tests(run, sleep), 0)
+        self.assertEqual(retry.run_with_retry(run, sleep), 0)
         self.assertEqual(run.call_count, 2)
         sleep.assert_called_once_with(60)
 
     def test_persistent_rate_limit_fails_after_bounded_attempts(self):
         run = Mock(return_value=(1, RATE_LIMIT))
         sleep = Mock()
-        self.assertEqual(retry.run_tests(run, sleep), 1)
+        self.assertEqual(retry.run_with_retry(run, sleep), 1)
         self.assertEqual(run.call_count, 3)
         self.assertEqual([call[0][0] for call in sleep.call_args_list], [60, 120])
 
@@ -66,14 +66,14 @@ class TravisGradleRetryTest(unittest.TestCase):
             with self.subTest(output=output):
                 run = Mock(return_value=(7, output))
                 sleep = Mock()
-                self.assertEqual(retry.run_tests(run, sleep), 7)
+                self.assertEqual(retry.run_with_retry(run, sleep), 7)
                 run.assert_called_once()
                 sleep.assert_not_called()
 
     def test_real_failure_after_retry_is_not_masked(self):
         run = Mock(side_effect=[(1, RATE_LIMIT), (2, "Execution failed for task ':test'.")])
         sleep = Mock()
-        self.assertEqual(retry.run_tests(run, sleep), 2)
+        self.assertEqual(retry.run_with_retry(run, sleep), 2)
         self.assertEqual(run.call_count, 2)
         sleep.assert_called_once_with(60)
 

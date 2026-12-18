@@ -42,9 +42,9 @@ Reports:
 - `build/reports/release/archive.json`, including candidate SHA-256 and library inventory
 - `build/reports/pluginVerifier/`, with a separate verdict for every IDE
 
-### Travis as the automated CI gate
+### GitHub Actions quality gate
 
-Travis is the team's final automated quality gate. It runs the plugin tests and requires the matching GitHub Build and CodeQL Advanced workflows to succeed. See [Continuous integration](ContinuousIntegration.md) for CI responsibilities, commit matching, resource savings, timeout and recovery behaviour, and verification evidence.
+Record the successful **Build** run for the exact candidate commit on `main`. Its **Quality gate** requires packaging, tests, Qodana, Plugin Verifier and CodeQL. Verify that the release draft step also succeeded. See [Continuous integration](ContinuousIntegration.md) for reports and recovery guidance.
 
 CI runs the archive audit during the Build job. The verifier checks these explicit boundaries, configured in `gradle.properties`:
 

@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ComponentLibraryTest {
     private static int expectedIconDimension(int normalDimension) {
         // IntelliJ intentionally returns a 1x1 placeholder for SVG icons when no graphical
-        // environment is available (as on Travis). The non-ImageIcon assertions below still
+        // environment is available. The non-ImageIcon assertions below still
         // verify that SVG loading was selected; graphical runs additionally verify its size.
         return GraphicsEnvironment.isHeadless() ? 1 : normalDimension;
     }

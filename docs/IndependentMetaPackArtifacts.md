@@ -4,7 +4,7 @@ For a teammate starting a separate custom-pack project, begin with the [custom-p
 
 ## One repository, one CI project
 
-The IntelliJ plugin, generator, test kit and official packs remain in this repository. The existing Gradle wrapper and CI pipeline build them together; no additional Travis projects or repositories are required. Publication remains explicit, with no remote repository or credentials configured by this change.
+The IntelliJ plugin, generator, test kit and official packs remain in this repository. The Gradle wrapper and GitHub Actions build them together in one repository. Publication remains explicit, with no remote repository or credentials configured by this change.
 
 | Gradle project | Maven artifact (group `org.ikasan.studio`) | Resource ID | Target Ikasan | Current pack revision |
 | --- | --- | --- | --- | --- |

@@ -113,7 +113,7 @@ Changes to generated output or a meta-pack should be validated against the corre
 - Explain the problem, the chosen solution, risks, and verification performed.
 - Include screenshots or a short recording for visible UI changes.
 - Update documentation and `CHANGELOG.md` when appropriate.
-- Ensure CI checks pass and address review feedback. Travis is the final automated quality gate; see [Continuous integration](docs/ContinuousIntegration.md) for the required GitHub workflows and recovery guidance.
+- Check **Quality gate** in GitHub Actions and address review feedback. See [Continuous integration](docs/ContinuousIntegration.md) for the required jobs, reports and recovery guidance.
 - Keep commits understandable; maintainers may squash them when merging.
 
 Documentation-only changes should have their links and commands checked; describe that validation instead of claiming unrun application tests. For new dependencies or bundled assets, explain why they are needed and identify their licence and any required notices.
@@ -125,7 +125,7 @@ Release preparation is a maintainer workflow. Ordinary contributions do not requ
 - Follow [Release-candidate verification](docs/ReleaseCandidateVerification.md) and the [Marketplace manual checklist](docs/MarketplaceReleaseManualChecklist.md). Keep the candidate ZIP/hash, test and archive reports, verifier results, and manual evidence together. Historical audits apply only to their recorded candidate.
 - Verify installation, upgrade from a distinct previous candidate/release, and uninstall through the Plugins UI on the supported IDE boundaries. Exercise project creation, generation, Run/Debug, Blue Console, both bundled packs, and the relevant lifecycle and harness checks. A passing build or binary verifier does not establish these results.
 - Review the release version, changelog, supported-version documentation, installation instructions, screenshots, known limitations, and dependency notices. Keep the Marketplace listing consistent with the tested candidate; add the public listing link to the README once it is published and verified.
-- The [Build workflow](.github/workflows/build.yml) runs packaging/archive checks, tests, Qodana and Plugin Verifier, then prepares a draft release after successful non-PR checks. The [Release workflow](.github/workflows/release.yml) publishes to Marketplace when a GitHub release is **released or prereleased**, using repository signing/publishing secrets. Publishing a prerelease is therefore a publication action, not a validation step.
+- The [Build workflow](.github/workflows/build.yml) runs packaging and archive checks, tests, Qodana, Plugin Verifier and CodeQL. A successful quality gate on a push to `main` allows the workflow to prepare a draft release. The [Release workflow](.github/workflows/release.yml) publishes to Marketplace when a GitHub release is **released or prereleased**, using repository signing/publishing secrets. Publishing a prerelease is therefore a publication action, not a validation step.
 
 The release workflow builds from the release tag; it does not simply promote the previously audited ZIP. Record which commit and artifact were tested and reconcile the published artifact with that evidence. Keep plugin Marketplace publication separate from Maven publication of the ancillary projects and [independently versioned pack artifacts](docs/IndependentMetaPackArtifacts.md).
 
