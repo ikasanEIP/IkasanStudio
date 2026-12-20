@@ -100,7 +100,7 @@ dependencies {
     implementation("org.freemarker:freemarker:2.3.35")
     implementation("org.ikasan.studio:ikasan-studio-ide-mediator:1.0.2")
     testImplementation("org.freemarker:freemarker:2.3.35")
-    testImplementation("org.mockito:mockito-core:5.24.0")
+    testImplementation("org.mockito:mockito-core:5.25.0")
     // Compile and exercise the SMTP fixture with the same javax.mail API as the generated flow tests.
     // Keep aligned with both packs' flowTestPomTemplate_en.ftl and the headless fixture tests.
     testImplementation("com.icegreen:greenmail:1.6.15")
