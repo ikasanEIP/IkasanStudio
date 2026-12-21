@@ -16,11 +16,13 @@ import org.ikasan.studio.core.configuration.EnvironmentProperties;
 import org.ikasan.studio.core.generator.ModuleTestWiring;
 
 /** One Maven application compiles Studio sources alongside the existing developer tree. */
-public record ApplicationLayout(String name, boolean adopted) {
+public record ApplicationLayout(String name, boolean adopted, boolean preservePom) {
     public ApplicationLayout(String name) { this(name, false); }
+    public ApplicationLayout(String name, boolean adopted) { this(name, adopted, false); }
 
     public ApplicationLayout {
         if (!DistributionSettings.validName(name)) throw new IllegalArgumentException("Invalid module file name");
+        if (preservePom && !adopted) throw new IllegalArgumentException("Only an adopted application can preserve its POM.");
     }
 
     /** Only the original split reactors can be used without a layout file. */
@@ -56,7 +58,11 @@ public record ApplicationLayout(String name, boolean adopted) {
             throw new IOException("Expected ownership=studio or ownership=adopted in " + path);
         String name = properties.getProperty("module");
         if (!DistributionSettings.validName(name)) throw new IOException("Invalid or missing module name in " + path);
-        return new ApplicationLayout(name, mode.equals("adopted"));
+        // Projects adopted before this option existed already use the meta-pack's Maven contract.
+        String preserve = properties.getProperty("preservePom", "false");
+        if (!List.of("true", "false").contains(preserve) || ("true".equals(preserve) && !"adopted".equals(mode)))
+            throw new IOException("Expected preservePom=true or false in " + path + ". Only adopted projects can use true.");
+        return new ApplicationLayout(name, mode.equals("adopted"), Boolean.parseBoolean(preserve));
     }
 
     public String marker() {
@@ -76,7 +82,12 @@ public record ApplicationLayout(String name, boolean adopted) {
 
                 # Maven workspace relative to this file. Keep the dot because generated/ and jar/ are here.
                 applicationRoot=.
-                """.formatted(name, adopted ? "adopted" : "studio");
+                """.formatted(name, adopted ? "adopted" : "studio") + (adopted ? """
+
+                # With true, the team maintains jar/pom.xml after the initial source and launcher setup.
+                # Review dependencies for new components. With false, generation applies the pack's Maven settings.
+                preservePom=%s
+                """.formatted(preservePom) : "");
     }
     public String defaults() {
         // Both names are reserved by Spring Boot or the Shell distribution.

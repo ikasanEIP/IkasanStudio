@@ -48,6 +48,47 @@ public final class IkasanRuntimeImport {
     public record ComponentRef(String flow, String component) { }
     public record MappingChoice(ComponentRef component, List<String> variants) { }
 
+    public record ObservedComponent(String name, String type, String implementation) { }
+    public record Inventory(String name, String ikasanVersion, Map<String, List<ObservedComponent>> flows) { }
+
+    /** Read the names and declared types even when no installed pack can render this application. */
+    public static Inventory inventory(String moduleJson) throws StudioBuildException {
+        try {
+            JsonNode module = read(moduleJson);
+            JsonNode flows = module.path("flows");
+            if (!flows.isArray() || flows.size() > 1_000 || module.has("applicationPackageName"))
+                throw problem("Supply runtime module metadata containing up to 1,000 flows.");
+            Map<String, List<ObservedComponent>> result = new LinkedHashMap<>();
+            for (JsonNode flow : flows) {
+                String name = required(flow, "name");
+                if (result.containsKey(name)) throw problem("Duplicate flow name: " + name);
+                if (!flow.path("consumer").isObject() || !flow.path("flowElements").isArray())
+                    throw problem("Flow " + name + ": consumer and flowElements are required.");
+                result.put(name, componentsByName(flow, name).entrySet().stream()
+                        .map(entry -> new ObservedComponent(entry.getKey(), entry.getValue().path("componentType").asText(""),
+                                entry.getValue().path("implementingClass").asText("")))
+                        .toList());
+            }
+            return new Inventory(required(module, "name"), module.path("ikasanVersion").asText(""),
+                    Collections.unmodifiableMap(result));
+        } catch (StudioBuildException failure) { throw failure; }
+        catch (Exception failure) { throw new StudioBuildException("Cannot read the runtime module inventory.", failure); }
+    }
+
+    /** Runtime exports can also include an identical copy of the consumer in flowElements. */
+    private static Map<String, JsonNode> componentsByName(JsonNode input, String flowName) throws StudioBuildException {
+        Map<String, JsonNode> components = new LinkedHashMap<>();
+        String consumer = required(input.get("consumer"), "componentName");
+        components.put(consumer, input.get("consumer"));
+        for (JsonNode element : input.path("flowElements")) {
+            String name = required(element, "componentName");
+            if (name.equals(consumer) && element.equals(input.get("consumer"))) continue;
+            if (components.putIfAbsent(name, element) != null) throw problem("Flow " + flowName + ": duplicate component " + name);
+            if (components.size() > 500) throw problem("Flow " + flowName + ": import at most 500 components per flow.");
+        }
+        return components;
+    }
+
     public record PackRecommendation(String pack, String sourceVersion, String targetVersion) {
         public boolean exact() { return sourceVersion.equals(targetVersion); }
     }
@@ -320,15 +361,8 @@ public final class IkasanRuntimeImport {
         String flowName = required(input, "name");
         if (!input.path("consumer").isObject() || !input.path("flowElements").isArray()
                 || !input.path("transitions").isArray()) throw problem("Flow " + flowName + ": consumer, flowElements and transitions are required.");
-        LinkedHashMap<String, JsonNode> components = new LinkedHashMap<>();
+        Map<String, JsonNode> components = componentsByName(input, flowName);
         String consumer = required(input.get("consumer"), "componentName");
-        components.put(consumer, input.get("consumer"));
-        for (JsonNode element : input.path("flowElements")) {
-            String name = required(element, "componentName");
-            if (name.equals(consumer) && element.equals(input.get("consumer"))) continue;
-            if (components.putIfAbsent(name, element) != null) throw problem("Flow " + flowName + ": duplicate component " + name);
-        }
-        if (components.size() > 500) throw problem("Flow " + flowName + ": import at most 500 components per flow.");
         Map<String, List<JsonNode>> outgoing = new LinkedHashMap<>();
         Map<String, Integer> incoming = new HashMap<>();
         Set<String> edgeKeys = new HashSet<>();

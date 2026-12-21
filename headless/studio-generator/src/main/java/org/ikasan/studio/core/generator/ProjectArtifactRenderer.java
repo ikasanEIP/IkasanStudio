@@ -34,7 +34,8 @@ public final class ProjectArtifactRenderer {
         Path application = StudioProjectLayout.applicationRoot(workspace);
         ApplicationLayout layout = ApplicationLayout.readIfPresent(workspace);
         boolean common = layout != null;
-        Map<String, String> rendered = render(module, Files.readString(application.resolve(StudioProjectLayout.applicationPom(application))));
+        Map<String, String> rendered = render(module,
+                Files.readString(application.resolve(StudioProjectLayout.applicationPom(application))), layout);
         if (application.equals(workspace) && !common) return rendered;
         Map<String, String> files = new LinkedHashMap<>();
         rendered.forEach((path, text) -> files.put(StudioProjectLayout.applicationPath(workspace, path), text));
@@ -57,9 +58,13 @@ public final class ProjectArtifactRenderer {
         return render(module, module, rootPom);
     }
 
+    /** Adoption and ordinary regeneration respect the application's existing Maven contract. */
+    public static Map<String, String> render(Module module, String rootPom, ApplicationLayout layout) throws Exception {
+        if (layout == null || !layout.preservePom()) return render(module, rootPom);
+        return renderSources(module, rootPom);
+    }
+
     public static Map<String, String> render(Module sourceModule, Module module, String rootPom) throws Exception {
-        Map<String, String> files = new LinkedHashMap<>();
-        files.put(MODEL, ModelTemplate.create(module));
         Model mavenModel = new MavenXpp3Reader().read(new StringReader(rootPom));
         Set<String> targetDependencies = module.getAllUniqueSortedJarDependencies().stream()
                 .map(ProjectArtifactRenderer::coordinate).collect(Collectors.toSet());
@@ -84,7 +89,13 @@ public final class ProjectArtifactRenderer {
             if ("org.ikasan".equals(copy.getGroupId())) copy.setVersion(null);
             pom.checkIfDependancyAlreadyExists(copy);
         }
-        files.put("pom.xml", pom.getModelAsString());
+        return renderSources(module, pom.getModelAsString());
+    }
+
+    private static Map<String, String> renderSources(Module module, String applicationPom) throws Exception {
+        Map<String, String> files = new LinkedHashMap<>();
+        files.put(MODEL, ModelTemplate.create(module));
+        files.put("pom.xml", applicationPom);
         java(files, Generator.STUDIO_BOOT_PACKAGE, "Application", ApplicationTemplate.create(module));
         java(files, Generator.STUDIO_BOOT_PACKAGE, "ModuleConfig", ModuleConfigTemplate.create(module));
         java(files, Generator.STUDIO_BOOT_PACKAGE, "StudioInjectController", StudioInjectControllerTemplate.create(module));

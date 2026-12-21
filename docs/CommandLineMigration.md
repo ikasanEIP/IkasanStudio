@@ -1,7 +1,7 @@
 # Verify and migrate your own Studio project
 
-These tools work with a developer's **existing Studio Maven project**. They do not require
-our all-components regression fixture, its flow names or its local service harnesses.
+Use these tools with your own Maven project. You can inspect an existing module before
+enabling Studio. The verification and migration commands work on configured Studio projects.
 
 - `studio_upgrade.py` runs Maven and compares build, test, source and model evidence before and after migration.
 - `studio-cli` validates models, renders a fresh output preview, and previews/applies supported version migrations using the **same engine and recovery transaction as the IntelliJ plugin**. IDE exports also include the saved project’s required custom pack.
@@ -59,6 +59,30 @@ java -cp 'lib/*' org.ikasan.studio.cli.StudioMigrationCli --help
 Python 3.9+ and Maven are needed for verification. The single file
 `bin/studio_upgrade.py` can also be copied into the developer's project on its own.
 Its repository source is `tools/migration/studio_upgrade.py`.
+
+## Inspect an existing module
+
+Point to a Maven root whose POM lists `jar` as a module, with an application JAR built
+from `jar/src/main/java`. The second command adds a comparison with saved runtime
+module metadata. Both commands print JSON to standard output. They read files locally
+without running Maven, loading application classes or writing to the checkout.
+
+```sh
+bin/studio-cli inspect-adoption --project /path/to/checkout
+bin/studio-cli inspect-adoption --project /path/to/checkout --metadata /path/to/module.json
+```
+
+The report (`formatVersion=1`) includes the Maven artifact, runtime module and Ikasan
+version when supplied, launchers, injected fields and flows. For each flow, `candidates`
+lists Java configuration classes, bean names and source locations. An empty list means
+no matching isolated builder was found. Multiple candidates require review. With metadata,
+an empty `components` list means the flow was found only in Java. Components are listed
+in metadata order, starting with the consumer. The report omits configuration values.
+Keep it with the project because names and relative paths may be private.
+
+A successful inspection means the inputs were readable. It does not establish which
+beans Spring loaded or whether a pack can generate equivalent code. Review ownership
+in the IDE before applying any change.
 
 ## Portable custom packs, validation and rendering
 

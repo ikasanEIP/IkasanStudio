@@ -38,6 +38,7 @@ Open **`ikasan-studio.properties` beside the parent `pom.xml`** to see how Studi
 | `module=orders` | Locates `config/orders.properties` and `jar/src/test/resources/orders-override.properties`. Changing the display name on the canvas keeps these paths stable. |
 | `ownership=studio` | Studio maintains the distribution. For `adopted`, the existing build controls packaging. Commit `ikasan-studio-flow-owners.json` alongside the settings and use [the adoption review](ExistingModuleAdoption.md) to transfer flows. |
 | `applicationRoot=.` | The directory containing this file is the Maven workspace. Keep the dot for sibling `generated/` and `jar/` directories. |
+| `preservePom=true` | For adopted projects only. After initial setup the team maintains the application POM, including dependencies for new components. New adoptions default to `true`. Earlier projects without this setting continue to use the pack's Maven settings during generation. |
 
 New projects ignore the entire `.ikasan-studio/` directory. It holds local history and recovery copies, which may contain source code or private settings. Leave it out of version control.
 

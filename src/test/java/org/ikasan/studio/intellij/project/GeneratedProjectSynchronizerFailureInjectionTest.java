@@ -11,7 +11,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.RejectedExecutionException;
 import org.ikasan.studio.core.generation.GenerationRequest;
+import org.ikasan.studio.core.maven.IkasanPomModel;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
+import org.ikasan.studio.core.project.ApplicationLayout;
 import org.ikasan.studio.ui.UiContext;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -24,6 +26,22 @@ import static org.mockito.Mockito.*;
 // idiom, not a discarded real call - the IDE's "ignored result" inspection doesn't recognise that shape.
 @SuppressWarnings("ResultOfMethodCallIgnored")
 class GeneratedProjectSynchronizerFailureInjectionTest {
+    @Test
+    void onlyProtectedAdoptionsSkipPomUpdatesForNewComponentDependencies() throws Exception {
+        GeneratedProjectSynchronizer synchronizer = new GeneratedProjectSynchronizer(mock(Project.class));
+        UiContext context = mock(UiContext.class);
+        Module module = mock(Module.class);
+        IkasanPomModel pom = mock(IkasanPomModel.class);
+        when(context.getIkasanPomModel()).thenReturn(pom);
+        when(pom.isNewDependency(anyCollection())).thenReturn(true);
+
+        assertFalse(synchronizer.needsPomUpdate(new ApplicationLayout("orders", true, true), context, module));
+        verifyNoInteractions(pom);
+        assertTrue(synchronizer.needsPomUpdate(new ApplicationLayout("orders", true), context, module));
+        assertTrue(synchronizer.needsPomUpdate(new ApplicationLayout("orders"), context, module));
+        assertTrue(synchronizer.needsPomUpdate(null, context, module));
+    }
+
     @Test
     void overlappingRequestsAreCancelledOnProjectCloseAndReleaseMigrationGuard() {
         Project project = mock(Project.class);

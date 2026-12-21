@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.Base64;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.ikasan.studio.core.migration.MigrationWorkspace.Snapshot;
 import org.ikasan.studio.core.migration.MigrationWorkspace;
 import org.ikasan.studio.core.persistence.json.StudioJson;
@@ -22,6 +23,53 @@ import static org.junit.jupiter.api.Assertions.*;
 class StudioMigrationCliTest {
     @TempDir Path project;
     private int run(String... args) { return StudioMigrationCli.run(args, System.out, System.err); }
+
+    @Test void inspectsAnUnconfiguredReactorWithoutLoadingAPackOrWritingToTheCheckout() throws Exception {
+        Path source = Files.createDirectories(project.resolve("jar/src/main/java/example")).resolve("Orders.java");
+        Files.writeString(project.resolve("pom.xml"), "<project><modules><module>jar</module></modules></project>");
+        Files.writeString(project.resolve("jar/pom.xml"), "<project><artifactId>orders-jar</artifactId></project>");
+        String java = """
+                package example;
+                import org.springframework.context.annotation.*;
+                import org.ikasan.spec.flow.Flow;
+                @Configuration public class Orders {
+                    @Bean public Flow orders() { return builder.getFlowBuilder("Orders").build(); }
+                }
+                """;
+        Files.writeString(source, java);
+        Path metadata = project.resolve("metadata.json");
+        Files.writeString(metadata, """
+                {"name":"orders","ikasanVersion":"unavailable","flows":[
+                  {"name":"Orders","consumer":{"componentName":"Receive","componentType":"Consumer",
+                    "implementingClass":"example.Unknown","configuration":{"password":"never-copy"}},
+                    "flowElements":[]}]}
+                """);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        String[] args = {"inspect-adoption", "--project", project.toString(), "--metadata", metadata.toString()};
+        try (PrintStream out = new PrintStream(output)) {
+            assertEquals(0, StudioMigrationCli.run(args, out, System.err));
+            String report = output.toString();
+            JsonNode result = new ObjectMapper().readTree(report);
+            assertEquals(1, result.path("formatVersion").asInt());
+            assertEquals("orders-jar", result.path("artifact").asText());
+            assertEquals("example.Orders", result.at("/flows/0/candidates/0/configuration").asText());
+            assertEquals("example.Unknown", result.at("/flows/0/components/0/implementation").asText());
+            assertFalse(report.contains("never-copy"));
+            assertFalse(report.contains(project.toString()));
+            output.reset();
+            assertEquals(0, StudioMigrationCli.run(args, out, System.err));
+            assertEquals(report, output.toString());
+            output.reset();
+            assertEquals(0, StudioMigrationCli.run(new String[]{"inspect-adoption", "--project", project.toString()}, out, System.err));
+            assertTrue(new ObjectMapper().readTree(output.toString()).path("runtimeModule").isNull());
+        }
+        assertEquals(1, run("inspect-adoption", "--project", project.toString(), "--output", project.toString()));
+        assertEquals(java, Files.readString(source));
+        try (Stream<Path> files = Files.walk(project)) {
+            assertEquals(4, files.filter(Files::isRegularFile).count());
+        }
+    }
+
     @Test void writesHelpAndFailuresToSeparateStreams() {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         ByteArrayOutputStream errors = new ByteArrayOutputStream();

@@ -25,6 +25,7 @@ import org.ikasan.studio.core.migration.MigrationWorkspace.Change;
 import org.ikasan.studio.core.migration.ModelMigration.Plan;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
 import org.ikasan.studio.core.persistence.json.StudioJson;
+import org.ikasan.studio.core.project.ExistingModuleAdoption;
 import org.ikasan.studio.core.project.StudioProjectLayout;
 
 /** Standalone entry point sharing the IDE's migration renderer and recovery transaction. */
@@ -37,6 +38,7 @@ public final class StudioMigrationCli {
             if (args.length == 0 || args[0].equals("--help")) {
                 out.println("""
                         Studio migration CLI (Java 17+)
+                        inspect-adoption --project PATH [--metadata MODULE.json]
                         validate --project PATH
                         render --project PATH --output NEW_DIRECTORY
                         preview --project PATH --to V4.1.6 --plan NEW_FILE.json [--update-user-imports true]
@@ -46,6 +48,7 @@ public final class StudioMigrationCli {
                         rejects stale files and writes a recovery snapshot. User code stays unchanged
                         unless import updates are explicitly selected and reviewed.
                         Exported pack checksums/revisions are verified before commands run.
+                        Inspect-adoption prints local Java and optional runtime evidence as JSON without changing the project.
                         Validate checks model/pack structure; render writes a fresh preview outside the project.
                         These commands also support exported custom packs; migration paths remain V3.3.9 ↔ V4.1.6.
                         It does not change IDE SDK settings or run application tests.
@@ -56,6 +59,21 @@ public final class StudioMigrationCli {
             Map<String,String> options = options(args);
             ObjectMapper json = strictJson();
             switch (args[0]) {
+                case "inspect-adoption" -> {
+                    String input = options.remove("--metadata");
+                    requireKeys(options, Set.of("--project"));
+                    Path root = Path.of(options.get("--project")).toRealPath();
+                    String metadata = null;
+                    if (input != null) {
+                        Path file = Path.of(input);
+                        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > 8L * 1024 * 1024)
+                            throw new IllegalArgumentException("Supply a regular module metadata file up to 8 MiB.");
+                        metadata = Files.readString(file);
+                    }
+                    out.println(json.writerWithDefaultPrettyPrinter().writeValueAsString(
+                            ExistingModuleAdoption.discover(root, metadata, () -> { })));
+                    return 0;
+                }
                 case "validate", "render" -> {
                     boolean render = args[0].equals("render");
                     requireKeys(options, render ? Set.of("--project", "--output") : Set.of("--project"));

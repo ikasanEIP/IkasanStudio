@@ -24,10 +24,10 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.ikasan.studio.StudioRuntimeException;
+import org.ikasan.studio.core.StudioBuildException;
 import org.ikasan.studio.core.StudioBuildUtils;
 import org.ikasan.studio.core.diagnostics.StudioDiagnosticEvent;
 import org.ikasan.studio.core.generation.GenerationRequest;
@@ -97,7 +97,6 @@ public class GeneratedProjectSynchronizer {
             return completion;
         }
         if (project.isDisposed()) return CompletableFuture.failedFuture(new CancellationException("Project closed"));
-        AtomicReference<Boolean> pomNeedsUpdate = new AtomicReference<>();
         UiContext uiContext = project.getService(UiContext.class);
         long revision = uiContext.beginGenerationRequest(completion, request);
         if (revision < 0) {
@@ -140,23 +139,7 @@ public class GeneratedProjectSynchronizer {
                     throw new IOException("The Studio project configuration changed. Reopen the project before regenerating.");
                 FlowOwnership owners = workspace == null ? null : FlowOwnership.read(workspace, layout);
                 if (owners != null) owners.validate(module);
-                // 1. Determine if the pom needs to be updated
-            IkasanPomModel ikasanPomModel = uiContext.getIkasanPomModel();        // Not on EDT
-            if (ikasanPomModel == null) {
-                // Cache never warmed for this project (e.g. this is its first regeneration this session) -
-                // UiContext.getIkasanPomModel() is deliberately cache-only (EDT callers must never hit disk),
-                // but this whole block already runs on a pooled thread, so loading it here is safe and also
-                // populates the cache for next time. Without this, every regeneration attempt for a
-                // never-warmed project would fail before a single source file could be generated.
-                ikasanPomModel = StudioProjectFiles.pomLoadFromVirtualDisk(project);
-            }
-            if (ikasanPomModel != null && (ikasanPomModel.isNewDependency(module.getAllUniqueSortedJarDependencies())
-                    || ikasanPomModel.needsBuildContractUpdate(
-                            ComponentLibrary.getMetaPackManifest(module.getMetaVersion())))) {
-                pomNeedsUpdate.set(true);
-            } else {
-                pomNeedsUpdate.set(false);
-            }
+                boolean pomNeedsUpdate = needsPomUpdate(layout, uiContext, module);
 
             List<FileChange> scaffolding = workspace == null || !StudioProjectLayout.managedDistribution(workspace) ? List.of()
                     : DistributionScaffolding.prepare(workspace,
@@ -183,7 +166,7 @@ public class GeneratedProjectSynchronizer {
                         for (FileChange file : scaffolding)
                             GenerationTransactionManager.stageWorkspace(file.path(), file.previous(), file.content());
                         try {
-                        if (pomNeedsUpdate.get()) {
+                        if (pomNeedsUpdate) {
                             // We have checked the in-memory model, below will also verify from the on-disk model.
                             StudioProjectFiles.checkForDependencyChangesAndSaveIfChanged(project, module.getAllUniqueSortedJarDependencies(), module.getMetaVersion());
                         }
@@ -227,7 +210,7 @@ public class GeneratedProjectSynchronizer {
                                 + summary.updated() + " updated, " + summary.unchanged() + " unchanged";
                         LOG.info(StudioDiagnosticEvent.format(StudioDiagnosticEvent.Event.GENERATION_COMPLETED, null, uiContext.getIkasanModule().getIdentity(), null, null));
                         StatusBar.Info.set(summaryMessage, project);
-                        if ((pomNeedsUpdate.get() || !scaffolding.isEmpty()) && reloadMavenAfterGeneration) {
+                        if ((pomNeedsUpdate || !scaffolding.isEmpty()) && reloadMavenAfterGeneration) {
                             MavenProjectsManager manager = MavenProjectsManager.getInstance(project);
                             if (manager != null) manager.forceUpdateAllProjectsOrFindAllAvailablePomFiles();
                         }
@@ -260,6 +243,15 @@ public class GeneratedProjectSynchronizer {
             completion.completeExceptionally(failure);
         }
         return completion;
+    }
+
+    /** Run on the generation worker. A cache miss can require disk access. */
+    boolean needsPomUpdate(ApplicationLayout layout, UiContext context, Module module) throws StudioBuildException {
+        if (layout != null && layout.preservePom()) return false;
+        IkasanPomModel pom = context.getIkasanPomModel();
+        if (pom == null) pom = StudioProjectFiles.pomLoadFromVirtualDisk(project);
+        return pom != null && (pom.isNewDependency(module.getAllUniqueSortedJarDependencies())
+                || pom.needsBuildContractUpdate(ComponentLibrary.getMetaPackManifest(module.getMetaVersion())));
     }
 
     /** All asynchronous failure paths report once through the generation completion future. */

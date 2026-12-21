@@ -19,6 +19,7 @@ import com.intellij.ui.components.JBTextArea;
 import com.intellij.util.ui.JBUI;
 import com.intellij.util.ui.UIUtil;
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.FlowLayout;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -85,11 +86,24 @@ public final class AdoptModuleAction extends DumbAwareAction {
                 review(project, root, saved);
             } else {
                 ImportModelJsonDialog dialog = new ImportModelJsonDialog(project, null);
-                dialog.enableAdoption(json -> review(project, root, json));
+                dialog.enableAdoption(json -> review(project, root, json),
+                        (parent, metadata) -> inspect(project, root, parent, metadata));
                 dialog.show();
             }
         } catch (ProcessCanceledException cancelled) { throw cancelled; }
         catch (Exception failure) { Messages.showErrorDialog(project, failure.getMessage(), message("adoption.title")); }
+    }
+
+    private static void inspect(Project project, Path root, Component parent, String metadata) {
+        try {
+            SetupStudioProjectAction.checkSaved(project);
+            String report = background(project, () -> AdoptionDiscoveryDialog.describe(
+                    ExistingModuleAdoption.discover(root, metadata, ProgressManager::checkCanceled)));
+            if (!project.isDisposed()) new AdoptionDiscoveryDialog(project, parent, report).show();
+        } catch (ProcessCanceledException cancelled) { throw cancelled; }
+        catch (Exception failure) {
+            if (!project.isDisposed()) Messages.showErrorDialog(parent, failure.getMessage(), message("adoption.inspectTitle"));
+        }
     }
 
     private static boolean review(Project project, Path root, String json) {
@@ -121,7 +135,8 @@ public final class AdoptModuleAction extends DumbAwareAction {
         private final Map<String,JBCheckBox> choices = new LinkedHashMap<>();
         private final DefaultListModel<Path> directories = new DefaultListModel<>();
         private final JBCheckBox useJdk;
-        private final JBCheckBox spring = new JBCheckBox(message("adoption.spring"), true);
+        private final JBCheckBox spring = new JBCheckBox(message("adoption.spring"), false);
+        private final JBCheckBox preservePom;
 
         Review(Project project, Path root, String json, Inspection inspection) {
             super(project, null);
@@ -129,6 +144,10 @@ public final class AdoptModuleAction extends DumbAwareAction {
             this.root = root;
             this.json = json;
             this.inspection = inspection;
+            boolean first = inspection.currentLayout() == null;
+            preservePom = new JBCheckBox(message("adoption.preservePom"), first || inspection.currentLayout().preservePom());
+            preservePom.setEnabled(first);
+            preservePom.setToolTipText(message("adoption.preservePomHelp"));
             useJdk = new JBCheckBox(message("adoption.useJdk", inspection.javaVersion()), false);
             setTitle(message("adoption.review", inspection.name(), inspection.pack()));
             setOKButtonText(message("adoption.preview"));
@@ -175,6 +194,7 @@ public final class AdoptModuleAction extends DumbAwareAction {
             options.setLayout(new BoxLayout(options, BoxLayout.Y_AXIS));
             actions.setAlignmentX(JComponent.LEFT_ALIGNMENT);
             options.add(actions);
+            options.add(preservePom);
             options.add(spring);
             options.add(useJdk);
             bottom.add(options, BorderLayout.SOUTH);
@@ -203,7 +223,8 @@ public final class AdoptModuleAction extends DumbAwareAction {
                 SetupStudioProjectAction.checkSaved(project);
                 Set<String> selected = choices.entrySet().stream().filter(e -> e.getValue().isSelected())
                         .map(Map.Entry::getKey).collect(Collectors.toSet());
-                Request request = new Request(json, selected, Collections.list(directories.elements()), spring.isSelected());
+                Request request = new Request(json, selected, Collections.list(directories.elements()),
+                        spring.isSelected(), preservePom.isSelected());
                 Preview preview = background(project, () -> ExistingModuleAdoption.prepare(root, request, ProgressManager::checkCanceled));
                 if (!inspection.equals(preview.inspection())) throw new IllegalStateException(message("adoption.stale"));
                 List<FileChange> files = background(project, () -> preview.writes().changes().stream()

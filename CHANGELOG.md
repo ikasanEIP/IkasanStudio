@@ -6,7 +6,7 @@ version's notes, or the Unreleased notes while that version is being prepared.
 ## [Unreleased]
 
 - New projects explain their shared settings in `ikasan-studio.properties` beside the parent POM. Studio reads existing layouts in place and offers a reviewed recovery when the settings can be reconstructed safely.
-- **Enable Studio on Existing Module…** previews changes in a Maven checkout with a `jar/` module. Keep verified original flow builders or transfer selected flows to Studio. Review optional library source evidence locally before applying changes.
+- **Enable Studio on Existing Module…** and `studio-cli inspect-adoption` can compare Java flow builders with runtime metadata before import, even when a component has no palette entry. New adoptions keep existing Maven dependencies and compiler settings by default. Review proposed changes, keep original flow builders or transfer selected flows to Studio.
 - New setup and archetype projects compile sibling `generated/` and `jar/src/` trees into one application JAR. Shared module settings live under `config/`. The default `local` run configuration layers test and private overrides. Earlier Studio layouts stay in place.
 
 - New Ikasan 4 and 5 projects default to file-based Ikasan Shell. Use **Tools → Ikasan Studio → Distribution Profile…** for Configuration Service or Studio Standalone. Source import can suggest a profile from the original assembly. New Shell ZIPs use `<deployment>-distribution-<version>.zip` with launchers directly inside the versioned directory. Existing builds keep their profile and ZIP name until review. The bundled pack revisions are 0.1.5-SNAPSHOT for V3, 0.1.6-SNAPSHOT for V4 and 1.0.15 for V5.

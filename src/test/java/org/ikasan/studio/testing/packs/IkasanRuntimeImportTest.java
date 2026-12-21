@@ -311,10 +311,17 @@ class IkasanRuntimeImportTest {
         }
     }
 
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    void inspectionListsTheRepeatedRuntimeConsumerOnce(String pack) throws Exception {
+        assertThat(IkasanRuntimeImport.inventory(topology(pack).toString()).flows().get("Orders"))
+                .extracting(IkasanRuntimeImport.ObservedComponent::name).containsExactly("Poll", "Log");
+    }
+
     @Test void rejectsConflictingConsumerDefinition() throws Exception {
         ObjectNode tree = topology("V3.3.9");
         ((ObjectNode) tree.path("flows").get(0).path("flowElements").get(1)).put("implementingClass", "other.Consumer");
         assertThatThrownBy(() -> convert(tree)).hasMessageContaining("duplicate component");
+        assertThatThrownBy(() -> IkasanRuntimeImport.inventory(tree.toString())).hasMessageContaining("duplicate component");
     }
 
     @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})

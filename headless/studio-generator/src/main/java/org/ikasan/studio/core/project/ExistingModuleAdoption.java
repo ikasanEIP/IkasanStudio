@@ -35,6 +35,9 @@ import org.apache.maven.model.Plugin;
 import org.codehaus.plexus.util.xml.Xpp3Dom;
 import org.ikasan.studio.core.configuration.EnvironmentProperties;
 import org.ikasan.studio.core.generator.ProjectArtifactRenderer;
+import org.ikasan.studio.core.importer.IkasanRuntimeImport;
+import org.ikasan.studio.core.importer.IkasanRuntimeImport.Inventory;
+import org.ikasan.studio.core.importer.IkasanRuntimeImport.ObservedComponent;
 import org.ikasan.studio.core.importer.ReferenceSources;
 import org.ikasan.studio.core.importer.SourceModuleImport;
 import org.ikasan.studio.core.importer.SourceModuleImport.Analysis;
@@ -59,8 +62,12 @@ public final class ExistingModuleAdoption {
     public record Row(String flow, List<String> components, Original original, boolean managed) { }
     public record Injection(String owner, String type, String field, String location) { }
     public record Inspection(String name, String pack, String javaVersion, List<Row> rows, List<String> findings, List<String> launchers,
-                             List<Injection> injections, String fingerprint) { }
-    public record Request(String json, Set<String> managed, List<Path> references, boolean spring) {
+                             List<Injection> injections, String fingerprint, ApplicationLayout currentLayout) { }
+    public record Request(String json, Set<String> managed, List<Path> references, boolean spring, boolean preservePom) {
+        public Request(String json, Set<String> managed, List<Path> references, boolean spring) {
+            this(json, managed, references, spring, true);
+        }
+
         public Request {
             managed = Set.copyOf(managed);
             references = List.copyOf(references);
@@ -69,26 +76,53 @@ public final class ExistingModuleAdoption {
     public record Preview(Request request, Inspection inspection, Plan writes, List<String> findings,
                           List<ReferenceSources.Evidence> references, String report) { }
 
-    public static Inspection inspect(Path root, String json, Runnable cancelled) throws Exception {
-        Module module = model(json);
-        ApplicationLayout layout = new ApplicationLayout(module.getIdentity(), true);
-        FlowOwnership existing = FlowOwnership.read(root);
-        if (existing == null && (MavenProjectBootstrap.isStudioProject(root) || Files.exists(root.resolve("generated"))
-                || StudioProjectLayout.common(root)))
-            throw new IOException("The generated directory or Studio project already exists. Open its existing model.");
-        if (existing != null) {
-            if (!StudioProjectLayout.common(root) || !ApplicationLayout.read(root).equals(layout)
-                    || !json.equals(read(root, ProjectArtifactRenderer.MODEL)))
-                throw new IOException("Use the saved model to change ownership of an adopted project.");
-            existing.validate(module);
+    public record Builder(String configuration, String bean, String location) { }
+    public record DiscoveredFlow(String name, List<Builder> candidates, List<ObservedComponent> components) { }
+    public record Discovery(int formatVersion, String artifact, String runtimeModule, String ikasanVersion,
+                            List<DiscoveredFlow> flows, List<String> launchers, List<Injection> injections) { }
+
+    /** Read-only evidence. No Studio model, component mapping, class loading, generation or Maven execution. */
+    public static Discovery discover(Path root, String metadata, Runnable cancelled) throws Exception {
+        root = root.toAbsolutePath().normalize();
+        Model jar = applicationPom(root);
+        Inventory runtime = metadata == null ? null : IkasanRuntimeImport.inventory(metadata);
+        Sources sources = sources(root, null, false, null, cancelled);
+        Set<String> names = new LinkedHashSet<>();
+        if (runtime != null) names.addAll(runtime.flows().keySet());
+        names.addAll(sources.bindings().keySet());
+        List<DiscoveredFlow> flows = new ArrayList<>();
+        for (String name : names) {
+            flows.add(new DiscoveredFlow(name, List.copyOf(sources.bindings().getOrDefault(name, List.of())),
+                    runtime == null ? List.of() : runtime.flows().getOrDefault(name, List.of())));
         }
+        return new Discovery(1, jar.getArtifactId(), runtime == null ? null : runtime.name(),
+                runtime == null ? null : runtime.ikasanVersion(), List.copyOf(flows), sources.launchers(), sources.injections());
+    }
+
+    private static Model applicationPom(Path root) throws Exception {
         Model parent = MavenProjectBootstrap.parse(read(root, "pom.xml"));
         Model jar = MavenProjectBootstrap.parse(read(root, "jar/pom.xml"));
         if (!parent.getModules().contains("jar") || !"jar".equals(jar.getPackaging()))
             throw new IOException("Open the Maven reactor that builds the application under jar/.");
-        Path sources = MavenProjectBootstrap.safe(root, "jar/src/main/java");
-        if (!Files.isDirectory(sources)) throw new IOException("Missing application sources under jar/src/main/java.");
-        List<String> findings = new ArrayList<>();
+        return jar;
+    }
+
+    public static Inspection inspect(Path root, String json, Runnable cancelled) throws Exception {
+        root = root.toAbsolutePath().normalize();
+        Module module = model(json);
+        ApplicationLayout layout = new ApplicationLayout(module.getIdentity(), true);
+        ApplicationLayout current = ApplicationLayout.readIfPresent(root);
+        FlowOwnership existing = FlowOwnership.read(root, current);
+        if (existing == null && (MavenProjectBootstrap.isStudioProject(root) || Files.exists(root.resolve("generated"))
+                || StudioProjectLayout.common(root)))
+            throw new IOException("The generated directory or Studio project already exists. Open its existing model.");
+        if (existing != null) {
+            if (current == null || !current.name().equals(layout.name())
+                    || !json.equals(read(root, ProjectArtifactRenderer.MODEL)))
+                throw new IOException("Use the saved model to change ownership of an adopted project.");
+            existing.validate(module);
+        }
+        applicationPom(root);
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         for (String path : List.of("pom.xml", "jar/pom.xml", layout.defaults(), layout.testOverrides(),
                 "jar/src/main/resources/application.properties", "distribution/pom.xml", "distribution/distribution.xml",
@@ -103,12 +137,47 @@ public final class ExistingModuleAdoption {
                     throw new IOException("Module name in " + path + " differs from " + layout.name());
             }
         }
+        Sources sources = sources(root, module.getApplicationPackageName(), existing != null, digest, cancelled);
+        List<String> findings = new ArrayList<>(sources.findings());
+        List<Row> rows = new ArrayList<>();
+        Set<String> names = new TreeSet<>();
+        for (Flow flow : module.getFlows()) {
+            String name = flow.getIdentity();
+            if (!names.add(name)) throw new IOException("Duplicate flow in the imported model " + name);
+            List<Builder> matches = sources.bindings().getOrDefault(name, List.of());
+            Builder match = matches.size() == 1 ? matches.get(0) : null;
+            Original original = match == null ? null : new Original(match.configuration(), match.bean(),
+                    match.location(), FlowOwnership.definition(flow));
+            boolean managed = existing != null && !existing.original().containsKey(name);
+            if (existing != null && !managed && (original == null
+                    || !original.configuration().equals(existing.original().get(name).configuration())
+                    || !original.bean().equals(existing.original().get(name).bean())))
+                throw new IOException("The original @Bean changed for " + name + ". Review its owner first.");
+            if (original == null && !managed)
+                findings.add(name + "   No unique, isolated public flow @Bean was verified. Review before generating this flow.");
+            rows.add(new Row(name, flow.getFlowElementsNoExternalEndPoints().stream()
+                    .map(FlowElement::getComponentName).toList(), original, managed));
+        }
+        if (rows.isEmpty()) throw new IOException("Import a model containing at least one flow.");
+        for (String name : sources.bindings().keySet())
+            if (!names.contains(name)) findings.add("Original flow absent from the imported model   " + name);
+        MetaPackManifest pack = ComponentLibrary.getMetaPackManifest(module.getMetaVersion());
+        return new Inspection(layout.name(), pack.id(), pack.javaVersion(), List.copyOf(rows), List.copyOf(findings),
+                sources.launchers(), sources.injections(), HexFormat.of().formatHex(digest.digest()), current);
+    }
+
+    private record Sources(Map<String, List<Builder>> bindings, List<String> launchers,
+                           List<Injection> injections, List<String> findings) { }
+
+    private static Sources sources(Path root, String applicationPackage, boolean adopted,
+                                   MessageDigest digest, Runnable cancelled) throws IOException {
+        Path sources = MavenProjectBootstrap.safe(root, "jar/src/main/java");
+        if (!Files.isDirectory(sources)) throw new IOException("Missing application sources under jar/src/main/java.");
         JavaParser parser = new JavaParser(new ParserConfiguration().setLanguageLevel(ParserConfiguration.LanguageLevel.BLEEDING_EDGE));
-        Map<String, List<Original>> bindings = new TreeMap<>();
+        Map<String, List<Builder>> bindings = new TreeMap<>();
         List<String> launchers = new ArrayList<>();
         List<Injection> injections = new ArrayList<>();
-        Map<String, Flow> imported = new TreeMap<>();
-        for (Flow flow : module.getFlows()) imported.put(flow.getIdentity(), flow);
+        List<String> findings = new ArrayList<>();
         long total = 0;
         try (Stream<Path> paths = Files.walk(sources)) {
             List<Path> files = paths.limit(10001).sorted().toList();
@@ -121,14 +190,16 @@ public final class ExistingModuleAdoption {
                     throw new IOException("Source tree exceeds the adoption review limit.");
                 String relative = root.relativize(path).toString().replace('\\', '/');
                 byte[] bytes = Files.readAllBytes(path);
-                digest.update(relative.getBytes(StandardCharsets.UTF_8));
-                digest.update(bytes);
+                if (digest != null) {
+                    digest.update(relative.getBytes(StandardCharsets.UTF_8));
+                    digest.update(bytes);
+                }
                 ParseResult<CompilationUnit> parsed = parser.parse(new String(bytes, StandardCharsets.UTF_8));
                 if (!parsed.isSuccessful()) throw new IOException("Cannot review Java source " + relative);
                 CompilationUnit unit = parsed.getResult().orElseThrow();
                 String pkg = unit.getPackageDeclaration().map(PackageDeclaration::getNameAsString).orElse("");
-                if (relative.startsWith("jar/src/main/java/org/ikasan/studio/boot/imported/") && existing != null) continue;
-                if (inPackage(pkg, "org.ikasan.studio.boot") || inPackage(pkg, module.getApplicationPackageName())) {
+                if (relative.startsWith("jar/src/main/java/org/ikasan/studio/boot/imported/") && adopted) continue;
+                if (applicationPackage != null && (inPackage(pkg, "org.ikasan.studio.boot") || inPackage(pkg, applicationPackage))) {
                     if (!unit.findAll(AnnotationExpr.class).isEmpty() || inPackage(pkg, "org.ikasan.studio.boot"))
                         throw new IOException("Choose an empty Studio application package to isolate Spring scanning from " + relative);
                 }
@@ -173,37 +244,13 @@ public final class ExistingModuleAdoption {
                     if (calls.size() != 1 || calls.get(0).getArguments().size() != 1
                             || !calls.get(0).getArgument(0).isStringLiteralExpr()) continue;
                     String name = calls.get(0).getArgument(0).asStringLiteralExpr().asString();
-                    if (!imported.containsKey(name)) {
-                        findings.add("Original flow absent from the imported model   " + name);
-                        continue;
-                    }
-                    Original original = new Original(type.getFullyQualifiedName().orElseThrow(), method.getNameAsString(),
-                            relative + ":" + method.getBegin().orElseThrow().line, FlowOwnership.definition(imported.get(name)));
+                    Builder original = new Builder(type.getFullyQualifiedName().orElseThrow(), method.getNameAsString(),
+                            relative + ":" + method.getBegin().orElseThrow().line);
                     bindings.computeIfAbsent(name, key -> new ArrayList<>()).add(original);
                 }
             }
         }
-        List<Row> rows = new ArrayList<>();
-        Set<String> names = new TreeSet<>();
-        for (Flow flow : module.getFlows()) {
-            String name = flow.getIdentity();
-            if (!names.add(name)) throw new IOException("Duplicate flow in the imported model " + name);
-            List<Original> matches = bindings.getOrDefault(name, List.of());
-            Original original = matches.size() == 1 ? matches.get(0) : null;
-            boolean managed = existing != null && !existing.original().containsKey(name);
-            if (existing != null && !managed && (original == null
-                    || !original.configuration().equals(existing.original().get(name).configuration())
-                    || !original.bean().equals(existing.original().get(name).bean())))
-                throw new IOException("The original @Bean changed for " + name + ". Review its owner first.");
-            if (original == null && !managed)
-                findings.add(name + "   No unique, isolated public flow @Bean was verified. Review before generating this flow.");
-            rows.add(new Row(name, flow.getFlowElementsNoExternalEndPoints().stream()
-                    .map(FlowElement::getComponentName).toList(), original, managed));
-        }
-        if (rows.isEmpty()) throw new IOException("Import a model containing at least one flow.");
-        MetaPackManifest pack = ComponentLibrary.getMetaPackManifest(module.getMetaVersion());
-        return new Inspection(layout.name(), pack.id(), pack.javaVersion(), List.copyOf(rows), List.copyOf(findings),
-                List.copyOf(launchers), List.copyOf(injections), HexFormat.of().formatHex(digest.digest()));
+        return new Sources(bindings, List.copyOf(launchers), List.copyOf(injections), List.copyOf(findings));
     }
 
     private static boolean doesNotReferTo(CompilationUnit unit, String declared, String required) {
@@ -222,7 +269,10 @@ public final class ExistingModuleAdoption {
     }
 
     private static String read(Path root, String path) throws IOException {
-        return Files.readString(MavenProjectBootstrap.safe(root, path));
+        Path file = MavenProjectBootstrap.safe(root, path);
+        if (!Files.isRegularFile(file) || Files.size(file) > 64L * 1024 * 1024)
+            throw new IOException("Expected a regular project file up to 64 MiB at " + path);
+        return Files.readString(file);
     }
 
     private static Module model(String json) throws Exception {
@@ -233,8 +283,9 @@ public final class ExistingModuleAdoption {
         Inspection inspection = inspect(root, request.json(), cancelled);
         Module module = model(request.json());
         MetaPackManifest pack = ComponentLibrary.getMetaPackManifest(module.getMetaVersion());
-        ApplicationLayout layout = new ApplicationLayout(inspection.name(), true);
-        boolean first = !StudioProjectLayout.common(root);
+        boolean first = inspection.currentLayout() == null;
+        ApplicationLayout layout = first ? new ApplicationLayout(inspection.name(), true, request.preservePom())
+                : inspection.currentLayout();
         Map<String,Original> delegated = new TreeMap<>();
         List<String> findings = new ArrayList<>(inspection.findings());
         Set<String> beanNames = new TreeSet<>();
@@ -251,7 +302,8 @@ public final class ExistingModuleAdoption {
                         + " of type " + injection.type() + " is registered in the Studio launch.");
         }
         FlowOwnership owners = new FlowOwnership(module.getApplicationPackageName(), delegated);
-        Model jar = MavenProjectBootstrap.parse(read(root, "jar/pom.xml"));
+        String previousPom = read(root, "jar/pom.xml");
+        Model jar = MavenProjectBootstrap.parse(previousPom);
         if (first) {
             layout.configure(jar);
             for (Plugin plugin : jar.getBuild().getPlugins()) {
@@ -273,7 +325,9 @@ public final class ExistingModuleAdoption {
             }
         }
         Map<String,String> output = new LinkedHashMap<>();
-        Map<String,String> rendered = ProjectArtifactRenderer.render(module, MavenProjectBootstrap.xml(jar));
+        String configuredPom = first ? MavenProjectBootstrap.xml(jar) : previousPom;
+        if (first && layout.preservePom()) configuredPom = AdoptionPom.integrate(previousPom, configuredPom);
+        Map<String,String> rendered = ProjectArtifactRenderer.render(module, configuredPom, layout);
         owners.applyTo(module, rendered);
         if (first) {
             if (!Files.exists(MavenProjectBootstrap.safe(root, EnvironmentProperties.LOCAL_EXECUTION_OVERRIDES)))
@@ -288,7 +342,14 @@ public final class ExistingModuleAdoption {
         }
         output.put(StudioProjectLayout.ownershipFile(root), owners.document());
         String applicationPom = rendered.remove("pom.xml");
-        if (!first && MavenProjectBootstrap.xml(jar).equals(applicationPom)) applicationPom = read(root, "jar/pom.xml");
+        if (layout.preservePom()) {
+            findings.add("The project maintains jar/pom.xml. Check the effective build against Ikasan "
+                    + pack.ikasanVersion() + " and Java " + pack.javaVersion() + " before running Studio.");
+            findings.add("Review the pack dependencies against the existing classpath, including inherited dependencies.");
+            module.getAllUniqueSortedJarDependencies().forEach(dependency ->
+                    findings.add("Pack dependency   " + dependency.getManagementKey()
+                            + (dependency.getVersion() == null ? "" : "   " + dependency.getVersion())));
+        } else if (!first && MavenProjectBootstrap.xml(jar).equals(applicationPom)) applicationPom = previousPom;
         output.put("jar/pom.xml", applicationPom);
         rendered.computeIfPresent(EnvironmentProperties.APPLICATION_CONFIGURATION, (path, text) -> layout.properties(text));
         rendered.computeIfPresent("generated/IKASAN_STUDIO.md", (path, text) -> StudioProjectLayout.guidance(text));

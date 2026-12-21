@@ -34,6 +34,26 @@ import org.mockito.Mockito;
 // Test-only modality simulation: LaterInvocator is never included in the distributed plugin.
 @SuppressWarnings("JetBrainsInternalApiUsage")
 public class ImportModelJsonDialogHeavyTest extends HeavyPlatformTestCase {
+    public void testReadOnlyInspectionIsAvailableBeforePackSelectionAndNeverAppliesAModel() throws Exception {
+        ImportModelJsonDialog dialog = new ImportModelJsonDialog(getProject(), List::of);
+        try {
+            JButton inspect = (JButton) field(dialog, "inspectAdoption");
+            assertFalse(inspect.isVisible());
+            List<String> inputs = new ArrayList<>();
+            dialog.enableAdoption(json -> { fail("Unexpected adoption"); return false; }, (parent, json) -> inputs.add(json));
+            assertTrue(inspect.isVisible());
+            inspect.doClick();
+            assertNull(inputs.get(0));
+            String metadata = "{\"name\":\"example\",\"flows\":[]}";
+            dialog.applyFetchedDocuments(new Documents(metadata, "[{\"secret\":true}]"));
+            inspect.doClick();
+            assertEquals(metadata, inputs.get(1));
+            assertFalse(dialog.isDisposed());
+            ((JCheckBox) field(dialog, "runtimeMode")).doClick();
+            assertFalse(inspect.isVisible());
+        } finally { dialog.close(DialogWrapper.CANCEL_EXIT_CODE); }
+    }
+
     public void testPortableBundleEntryRemainsVisibleInBothImportModes() throws Exception {
         ImportModelJsonDialog dialog = new ImportModelJsonDialog(getProject(), () -> List.of("V5.1.0"));
         try {

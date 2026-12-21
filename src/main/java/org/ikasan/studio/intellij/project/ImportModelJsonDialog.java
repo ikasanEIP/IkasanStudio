@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import javax.swing.*;
@@ -64,8 +65,12 @@ public class ImportModelJsonDialog extends ImportDialogWrapper {
     private RuntimeImportReport activeReport;
     private Predicate<String> adoption;
 
-    public void enableAdoption(Predicate<String> accept) {
+    public void enableAdoption(Predicate<String> accept, BiConsumer<Component, String> inspect) {
         adoption = accept;
+        inspectAdoption.addActionListener(event -> {
+            String metadata = jsonArea.getText();
+            inspect.accept(messageParent(), metadata.isBlank() ? null : metadata);
+        });
         setTitle(StudioBundle.message("adoption.title"));
         if (!runtimeMode.isSelected()) runtimeMode.doClick();
         applicationPackage.setText("org.ikasan.studio.adopted");
@@ -104,6 +109,7 @@ public class ImportModelJsonDialog extends ImportDialogWrapper {
     private final JBLabel studioInputOr = new JBLabel(StudioBundle.message("import.journey.or"));
     private final JBLabel studioPastePrompt = new JBLabel(StudioBundle.message("import.journey.studioPaste"));
     private final JButton diagnostics = new JButton(StudioBundle.message("import.diagnostics.title"));
+    private final JButton inspectAdoption = new JButton(StudioBundle.message("adoption.inspect"));
     private final JBTextArea journeyHelp = importHelp("import.journey.studioHelp");
     private final JBTextArea sourceHelp = importHelp("import.journey.chooseSource");
     private final JBTextArea runtimeDefaultsHelp = importHelp("import.runtime.defaultsHelp");
@@ -199,6 +205,7 @@ public class ImportModelJsonDialog extends ImportDialogWrapper {
         runtimePlaceholder.setVisible(runtime && !hasSource);
         optionalSteps.setVisible(adoption == null && hasSource && hasMetadata);
         diagnostics.setVisible(runtime);
+        inspectAdoption.setVisible(adoption != null && runtime);
         fileRow.setVisible(!runtime || acquisition == Acquisition.MANUAL);
         studioInputOr.setVisible(!runtime);
         studioPastePrompt.setVisible(!runtime);
@@ -361,6 +368,8 @@ public class ImportModelJsonDialog extends ImportDialogWrapper {
         importProperties.setAlignmentX(Component.LEFT_ALIGNMENT); optionalSteps.add(importProperties);
         bottom.add(optionalSteps, BorderLayout.CENTER);
         JPanel footer = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        inspectAdoption.setToolTipText(StudioBundle.message("adoption.inspectHelp"));
+        footer.add(inspectAdoption);
         diagnostics.addActionListener(event -> new RuntimeImportReportDialog(project, getContentPane()).show());
         footer.add(diagnostics); bottom.add(footer, BorderLayout.SOUTH);
         panel.add(bottom, BorderLayout.SOUTH);

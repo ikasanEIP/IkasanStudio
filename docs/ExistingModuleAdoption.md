@@ -1,14 +1,22 @@
 # Enable Studio on an existing module
 
-Use **Tools → Ikasan Studio → Enable Studio on Existing Module…** to work in the checkout you already build. The first review shows the flows, their components and the Java builders Studio can identify. You can cancel at the file preview to leave the checkout unchanged.
+Use **Tools → Ikasan Studio → Enable Studio on Existing Module…** to work in the checkout you already build. Start with a read-only inspection. You can then review file changes and decide which flows to hand over. You can do this on the existing Ikasan version when a compatible pack is available.
 
 For a side-by-side evaluation, use [Import Module](SourceAssistedModuleImport.md) in a new Studio project instead. That workflow compares two separate directories.
 
 ## Before you start
 
 - Open the Maven **root** in IntelliJ. The root POM must list `jar` as a module, with `jar/pom.xml` producing a JAR and Java under `jar/src/main/java`. The first run needs an unused `generated/` directory name. Commit or save your work and use a branch for the review.
-- Have runtime module JSON from the running application or an exported Studio `model.json`. Java source alone cannot establish the live topology. Check the selected pack, JDK and application module name. Use an empty application package for the Studio launch so its Spring scan is separate from the old bootstrap.
-- Keep the original build available. Record how it starts, how CI packages it and at least one expected input and output for each flow you intend to change.
+- For adoption, have runtime module JSON from the running application or an exported Studio `model.json`. Java source alone cannot establish the live topology. Check the selected pack, JDK and application module name. Use an empty application package for the Studio launch so its Spring scan is separate from the old bootstrap.
+- Establish a baseline with your usual build and test commands, for example `mvn clean package` and `mvn clean verify`. Record which tests run, how the application starts, how CI packages it and at least one expected input and output for each flow you intend to change.
+
+## Inspect without changing the checkout
+
+In the runtime import view, choose **Inspect Existing Flows…**. This reads Java sources and the POMs from disk. No running application, library checkout or matching pack is required. Fetch or paste runtime module metadata and inspect again to compare exact flow names. The [offline CLI](CommandLineMigration.md#inspect-an-existing-module) provides the same evidence as JSON.
+
+Check flows with multiple candidates, no candidate or no corresponding runtime entry. The report includes candidate bean locations, application launchers and injected fields to investigate. Component names and declared types come from the runtime metadata in the order supplied. They do not establish routing order, the concrete implementation behind an interface or which beans Spring actually registered.
+
+Inspection works even if the palette cannot represent a component. Applying changes still requires a valid Studio model. Stop at inspection if the model would lose application behaviour. See the [incremental adoption plan](IncrementalAdoption.md) for proposed support for external implementations.
 
 ## Review and apply
 
@@ -16,9 +24,15 @@ For a side-by-side evaluation, use [Import Module](SourceAssistedModuleImport.md
 2. **Leave a flow unchecked** to use the original Java builder. The preview must show one corresponding source location. Studio looks for a public Spring configuration with a single public `@Bean` returning an Ikasan `Flow` and a single literal `getFlowBuilder("…")` with the exact flow name. A generated delegate imports that configuration and requests the original bean by name. The original builder still needs its own injected dependencies.
 3. **Select a flow** to generate its builder from the Studio model. If the original builder is ambiguous, review the code before selecting it. You can cancel and use a separate destination if the original cannot safely be isolated. The original Java remains on disk.
 4. Optionally add library checkouts with **Add Directory…**. Point to Maven roots, for instance the shared components and Ikasan core. Studio reads matching public declarations, factory signatures and Maven coordinates locally. It records version differences and unknown versions in the report. It does not build or copy these checkouts. A matching declaration alone cannot establish that a Spring bean exists at runtime. The destination still needs the correct dependencies and repository access.
-5. Leave **Propose Spring registrations and factory edits** selected to include proposed wiring in the diff. Inspect each change to an existing factory, including return types and aliases. Clear the option and preview again to omit these changes. The separate JDK option lets Studio apply a matching installed JDK to IntelliJ and Maven. It starts unchecked.
-6. Choose **Review Proposed Changes**. Inspect the report, Maven changes, generated Java, configuration and any edits under `jar/src`. Check the Boot entry point and versions. Studio adds generated sources and resources to the application POM. Maven model serialization can change formatting and comments.
+5. Leave **Keep existing Maven dependencies and compiler settings** selected to manage dependencies yourself. This is the default for new adoptions. **Propose Spring registrations and factory edits** and the option to apply an installed JDK start unchecked. If you enable wiring changes, inspect each change to an existing factory, including return types and aliases.
+6. Choose **Review Proposed Changes**. Inspect the report, Maven changes, generated Java, configuration and any edits under `jar/src`. Check the Boot entry point and versions. Cancel at the preview to leave the checkout unchanged.
 7. **Apply and Check Dependencies** saves those files, refreshes IntelliJ and continues into the Maven and Spring review. Review any additional adapters before saving them. Check `jar/import-reviews/` for the remaining work. A Maven failure or a cancelled follow-up leaves the first changes on disk. Use Retry in the review after fixing resolution.
+
+## Who maintains the application POM?
+
+On the first review Studio proposes adding generated source, test and resource roots to `jar/pom.xml` and may pin the original Boot launcher. With the default `preservePom=true`, Studio inserts only the required build elements and checks that the result matches the proposed Maven model. Later flow transfers and ordinary generation leave this POM as it is. Compare the report's pack dependencies with your effective Maven build, including anything inherited. Add any missing dependencies yourself, including those for new components.
+
+Clearing the option allows Studio to apply the pack's Maven settings, which can rewrite versions, comments and formatting. Studio records the choice in the project settings. Existing adoptions without the setting retain their previous behaviour. Use a Studio version that understands this setting across the team. Review explicit version migrations separately.
 
 ## Ownership and deployment
 
@@ -28,7 +42,7 @@ The original parent, `bin/` and `distribution/` remain under your control. Studi
 
 Studio uses existing `config/<module>.properties` and `jar/src/test/resources/<module>-override.properties` where available. Missing files are seeded. Keep machine-specific values under `config/local/`. See [the layout and precedence guide](ProjectLayout.md). If a generated resource would collide with a resource in `jar/src/main/resources`, Studio stops so you can compare them in a separate project.
 
-Build with the project JDK and `mvn clean verify`. Exercise both launch paths if you still deploy the original one. Confirm exactly one instance of each expected flow, test delivery, check that the flows stay ready while idle, and send a second input without restarting. Verify the actual distribution and configuration source in CI.
+Repeat the original build and compare the tests that ran with your baseline. A test of the old Java builder can still pass after its flow is transferred. Test the new wiring separately. Exercise both launch paths in isolation if you still deploy the original one. Confirm exactly one instance of each expected flow, test delivery, check that the flows stay ready while idle, and send a second input without restarting. Verify the actual distribution and configuration source in CI.
 
 ## Recovery
 
