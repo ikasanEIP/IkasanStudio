@@ -30,6 +30,30 @@ class ReplaceReferencesActionTest {
     @Test void savesAndGeneratesAndRegistersOneGlobalUndoWithReloadProtection() throws Exception { exercise(false); }
     @Test void failedSaveRestoresLiveValuesAndDoesNotRegisterUndo() throws Exception { exercise(true); }
 
+    @Test void skipsJavaManagedReferencesAndRejectsAStalePreviewBeforeAnyEdit() throws Exception {
+        Project project = mock(Project.class);
+        String version = TestFixtures.BASE_META_PACK;
+        Flow retained = TestFixtures.getUnbuiltFlow(version).name("Orders").consumer(TestFixtures.getSpringJmsConsumer(version)).build();
+        Flow editable = TestFixtures.getUnbuiltFlow(version).name("Invoices").consumer(TestFixtures.getSpringJmsConsumer(version)).build();
+        Module module = TestFixtures.getMyFirstModuleIkasanModule(version, List.of(retained, editable));
+        String key = "trustedObjectPackages";
+        String source = "org.example.orders";
+        String destination = "org.example.shipping";
+        retained.getConsumer().setPropertyValue(key, source);
+        editable.getConsumer().setPropertyValue(key, source);
+        try (MockedStatic<StudioProjectFiles> files = mockStatic(StudioProjectFiles.class)) {
+            List<Change> stale = ReplaceReferencesAction.preview(project, module, source, destination);
+            assertEquals(2, stale.size());
+            files.when(() -> StudioProjectFiles.isJavaManaged(project, retained)).thenReturn(true);
+            List<Change> current = ReplaceReferencesAction.preview(project, module, source, destination);
+            assertEquals(1, current.size());
+            assertSame(editable, current.get(0).flow());
+            assertThrows(IllegalStateException.class, () -> ReplaceReferencesAction.apply(project, module, stale));
+            assertEquals(source, retained.getConsumer().getPropertyValue(key));
+            assertEquals(source, editable.getConsumer().getPropertyValue(key));
+        }
+    }
+
     @Test void opensFromModuleBackgroundWithoutASelectionAndPreservesExplicitSelection() throws Exception {
         Project project = mock(Project.class);
         UiContext context = mock(UiContext.class);

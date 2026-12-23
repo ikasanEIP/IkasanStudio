@@ -1081,6 +1081,14 @@ public class ComponentPropertyEditRow {
     }
 
     public Project getProject() { return project; }
+
+    void makeReadOnly() {
+        getInputField().setEnabled(false);
+        for (AbstractButton edit : new AbstractButton[] {defaultValueButton, chooseValueButton, dataValidationHelper, rowOverwriteCheckBox}) {
+            if (edit != null) edit.setEnabled(false);
+        }
+    }
+
     public JLabel getPropertyTitleField() {
         return propertyTitleField;
     }

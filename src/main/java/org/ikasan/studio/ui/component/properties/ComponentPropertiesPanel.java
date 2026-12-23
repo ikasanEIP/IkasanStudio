@@ -170,6 +170,7 @@ public class ComponentPropertiesPanel extends PropertiesPanel {
         super(project, componentInitialisation, true);
         this.setBorder(null);
         listenerForAnyEditChanges = () -> {
+            if (isJavaManaged()) return;
             List<ValidationInfo> validationIssues = doValidateAll();
             boolean hasValidationIssues = !validationIssues.isEmpty();
             boolean hasPendingChanges = dataHasChangedAndOKToProcess();
@@ -228,6 +229,7 @@ public class ComponentPropertiesPanel extends PropertiesPanel {
      * This method is invoked when we have checked it's OK to process the panel i.e. all items are valid
      */
     protected void doOKAction() {
+        if (isJavaManaged()) return;
         boolean renamed = propertyHasChanged(ComponentPropertyMeta.NAME);
         updateUserCodeManually = false;
         // Save the model independently of the user's choice to maintain or regenerate their implementation.
@@ -420,6 +422,7 @@ public class ComponentPropertiesPanel extends PropertiesPanel {
      * duplicate any of the generation logic itself.
      */
     private void regenerateSelectedUserImplementedClass() {
+        if (isJavaManaged()) return;
         if (!(getSelectedComponent() instanceof FlowUserImplementedElement flowUserImplementedElement)
                 || flowUserImplementedElement.getContainingFlow() == null) {
             return;
@@ -784,12 +787,44 @@ public class ComponentPropertiesPanel extends PropertiesPanel {
     }
 
 
+    private boolean isJavaManaged() {
+        return StudioProjectFiles.isJavaManaged(project, getSelectedComponent());
+    }
+
+    @Override
+    public String getPropertiesPanelTitle() {
+        String title = super.getPropertiesPanelTitle();
+        return isJavaManaged() ? StudioBundle.message("adoption.readOnlyTitle", title) : title;
+    }
+
+    private JBPanel ownershipNotice() {
+        JBPanel notice = new JBPanel(new BorderLayout());
+        JBTextArea text = new JBTextArea(StudioBundle.message("adoption.readOnly"));
+        if (getSelectedComponent() instanceof ExceptionResolver resolver) {
+            for (ExceptionResolution rule : resolver.getExceptionResolutionList()) {
+                text.append("\n" + rule.getExceptionsCaught() + " → " + rule.getTheAction());
+                if (rule.getComponentProperties() != null) {
+                    rule.getComponentProperties().forEach((key, value) -> text.append("\n    " + key + " = " + value.getValue()));
+                }
+            }
+        }
+        text.setEditable(false);
+        text.setOpaque(false);
+        text.setLineWrap(true);
+        text.setWrapStyleWord(true);
+        text.setCaretPosition(0);
+        notice.add(text, BorderLayout.CENTER);
+        return notice;
+    }
+
     /**
      * When updateTargetComponent is called, it will set the component to be exposed / edited, it will then
      * delegate update of the editor pane to this component so that we can specialise for different components.
      * For the given component, get all the editable properties and add them to the properties edit panel.
      */
     protected void populatePropertiesEditorPanel() {
+        boolean readOnly = isJavaManaged();
+        if (footerPanel != null) footerPanel.setVisible(!readOnly);
         if (!componentInitialisation) {
             updateCodeButton.setEnabled(false);
             updateCodeButton.setToolTipText(null);
@@ -805,7 +840,7 @@ public class ComponentPropertiesPanel extends PropertiesPanel {
                         && !getSelectedComponent().getComponentMeta().isDebug());
                 // Fresh/just-saved state: nothing pending, nothing invalid - matches listenerForAnyEditChanges'
                 // own baseline, so Regenerate Class starts enabled here rather than waiting for a first edit.
-                regenerateClassButton.setEnabled(true);
+                regenerateClassButton.setEnabled(!readOnly);
             }
         }
 
@@ -841,15 +876,16 @@ public class ComponentPropertiesPanel extends PropertiesPanel {
             mandatorySectionGroups.add(new LabelAlignmentGroup(flatMandatoryRows, 0));
             List<LabelAlignmentGroup> optionalSectionGroups = new ArrayList<>();
 
-            // Component identity should be the first property if it exists
-            if (getSelectedComponent().getIdentityPropertyMetaKey() != null) {
+            // A resolver stores the values on individual rules, displayed in the read-only notice.
+            boolean showingRules = readOnly && getSelectedComponent() instanceof ExceptionResolver;
+            if (!showingRules && getSelectedComponent().getIdentityPropertyMetaKey() != null) {
                 ComponentPropertyEditRow identityRow = addNameValueToPropertiesEditPanel(
                         mandatoryPropertiesEditorPanel, getSelectedComponent().getProperty(getSelectedComponent().getIdentityPropertyMetaKey()), gc, mandatoryTabley++);
                 componentPropertyEditRowList.add(identityRow);
                 flatMandatoryRows.add(identityRow);
             }
 
-            if (!getSelectedComponent().getComponentMeta().getAllowableProperties().isEmpty()) {
+            if (!showingRules && !getSelectedComponent().getComponentMeta().getAllowableProperties().isEmpty()) {
                 List<Map.Entry<String, ComponentPropertyMeta>> sortedProperties = getSelectedComponent().getComponentMeta().getAllowableProperties().entrySet()
                         .stream()
                         .sorted(Comparator.comparingInt((Map.Entry<String, ComponentPropertyMeta> e) -> e.getValue().getPropertyDisplayOrder())
@@ -1008,6 +1044,8 @@ public class ComponentPropertiesPanel extends PropertiesPanel {
             }
             alignPropertyLabelColumnWidths(mandatorySectionGroups);
             alignPropertyLabelColumnWidths(optionalSectionGroups);
+            // Recipe binding sets field availability. Apply ownership last, including grouped rows.
+            if (readOnly) componentPropertyEditRowList.forEach(ComponentPropertyEditRow::makeReadOnly);
 
             GridBagConstraints gc1 = new GridBagConstraints();
             gc1.fill = GridBagConstraints.HORIZONTAL;
@@ -1016,6 +1054,7 @@ public class ComponentPropertiesPanel extends PropertiesPanel {
             gc1.weightx = 1;
             gc1.gridy = 0;
 
+            if (readOnly) setSubPanel(propertiesEditorPanel, ownershipNotice(), null, null, gc1);
             if (getSelectedComponent() instanceof Module module) {
                 ComponentPropertyEditRow http = componentPropertyEditBoxMap.get(ComponentPropertyMeta.APPLICATION_PORT_NUMBER_NAME);
                 ComponentPropertyEditRow database = componentPropertyEditBoxMap.get(ComponentPropertyMeta.H2_DB_PORT_NUMBER_NAME);
@@ -1250,8 +1289,11 @@ public class ComponentPropertiesPanel extends PropertiesPanel {
 
     private void setToggleOptionalPropertiesButton(boolean enable) {
         optionalPropertiesEditorPanel.setVisible(enable);
-        setDefaultsButton.setEnabled(enable);
-        clearDefaultsButton.setEnabled(enable);
+        boolean writable = !isJavaManaged();
+        setDefaultsButton.setVisible(writable);
+        clearDefaultsButton.setVisible(writable);
+        setDefaultsButton.setEnabled(writable && enable);
+        clearDefaultsButton.setEnabled(writable && enable);
         toggleOptionalPropertiesButton.setText(enable ? StudioBundle.message("button.Ignore") : StudioBundle.message("button.Expand"));
     }
 
@@ -1468,7 +1510,7 @@ public class ComponentPropertiesPanel extends PropertiesPanel {
             }
             if (componentPropertyEditRow.getDefaultValueButton() != null) componentPropertyEditRow.getDefaultValueButton().setEnabled(false);
         }
-        if (!componentInitialisation) {
+        if (!componentInitialisation && !isJavaManaged()) {
             componentPropertyEditRow.getInputField().applyOnEnter(updateCodeButton);
         }
         addLabelAndParamInput(propertiesEditorPanel, gc, tabley, componentPropertyEditRow.getPropertyTitleField(), componentPropertyEditRow.getDataValidationHelper(), componentPropertyEditRow.getDefaultValueButton(), componentPropertyEditRow.getChooseValueButton(), componentPropertyEditRow.getRowOverwriteCheckBox(), componentPropertyEditRow.getAffectsUserImplementedClassIndicator(), componentPropertyEditRow.getInputField(), componentPropertyEditRow.getMeta());
@@ -1545,6 +1587,7 @@ public class ComponentPropertiesPanel extends PropertiesPanel {
      */
     @Override
     public boolean dataHasChangedAndOKToProcess() {
+        if (isJavaManaged()) return false;
         boolean modelUpdated = false;
         if (componentPropertyEditRowList != null) {
             for (final ComponentPropertyEditRow componentPropertyEditRow : componentPropertyEditRowList) {
@@ -1582,6 +1625,7 @@ public class ComponentPropertiesPanel extends PropertiesPanel {
      * Check to see if any new values have been entered, update the model and return true if that is the case.
      */
     public void updateComponentsWithNewValues() {
+        if (isJavaManaged()) return;
         if (componentPropertyEditRowList != null) {
             for (final ComponentPropertyEditRow componentPropertyEditRow : componentPropertyEditRowList) {
                 if (componentPropertyEditRow.propertyValueHasChanged()) {

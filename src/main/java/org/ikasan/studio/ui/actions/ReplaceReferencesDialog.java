@@ -112,7 +112,7 @@ final class ReplaceReferencesDialog extends StudioDialogWrapper {
         rows.setRowCount(0);
         changes = List.of();
         try {
-            changes = ModelReferenceReplacement.preview(module, find.getText().trim(), replacement.getText().trim());
+            changes = ReplaceReferencesAction.preview(project, module, find.getText().trim(), replacement.getText().trim());
             for (Change change : changes) rows.addRow(new Object[]{true, change.flow().getIdentity(),
                     change.element().getIdentity(), change.key(), String.valueOf(change.before()), String.valueOf(change.after())});
             setErrorText(changes.isEmpty() ? StudioBundle.message("replaceReferences.NoMatches") : null);

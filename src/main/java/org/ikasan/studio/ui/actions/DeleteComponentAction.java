@@ -42,6 +42,7 @@ public class DeleteComponentAction implements ActionListener {
     */
    @Override
    public void actionPerformed(ActionEvent actionEvent) {
+      if (StudioProjectFiles.isJavaManaged(project, ikasanBasicElement)) return;
       if (ikasanBasicElement instanceof FlowElement ikasanFlowComponentToRemove) {
          Flow parentFlow = ikasanFlowComponentToRemove.getContainingFlow();
 

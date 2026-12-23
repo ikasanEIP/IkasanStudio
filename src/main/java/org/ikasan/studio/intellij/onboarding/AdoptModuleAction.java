@@ -72,10 +72,20 @@ public final class AdoptModuleAction extends DumbAwareAction {
     }
 
     @Override public void actionPerformed(@NotNull AnActionEvent event) {
-        Project project = event.getProject();
-        if (project == null || project.getBasePath() == null) return;
+        open(event.getProject(), null);
+    }
+
+    public static void transferFlow(Project project, @NotNull String flowName) {
+        open(project, flowName);
+    }
+
+    private static void open(Project project, String transfer) {
+        if (project == null || project.isDisposed() || project.getBasePath() == null) return;
         Path root = Path.of(project.getBasePath());
         try {
+            UiContext context = project.getService(UiContext.class);
+            if (context.getPropertiesPanel() != null && context.getPropertiesPanel().dataHasChangedAndOKToProcess())
+                throw new IllegalStateException(message("adoption.pendingProperties"));
             SetupStudioProjectAction.checkSaved(project);
             String saved = background(project, () -> {
                 if (!Files.isRegularFile(root.resolve("jar/pom.xml"))) throw new IllegalStateException(message("adoption.openRoot"));
@@ -83,10 +93,12 @@ public final class AdoptModuleAction extends DumbAwareAction {
                         ? Files.readString(root.resolve(ProjectArtifactRenderer.MODEL)) : null;
             });
             if (saved != null) {
-                review(project, root, saved);
+                review(project, root, saved, transfer);
+            } else if (transfer != null) {
+                throw new IllegalStateException(message("adoption.stale"));
             } else {
                 ImportModelJsonDialog dialog = new ImportModelJsonDialog(project, null);
-                dialog.enableAdoption(json -> review(project, root, json),
+                dialog.enableAdoption(json -> review(project, root, json, null),
                         (parent, metadata) -> inspect(project, root, parent, metadata));
                 dialog.show();
             }
@@ -106,7 +118,7 @@ public final class AdoptModuleAction extends DumbAwareAction {
         }
     }
 
-    private static boolean review(Project project, Path root, String json) {
+    private static boolean review(Project project, Path root, String json, String transfer) {
         try {
             Inspection inspection = background(project, () -> {
                 Inspection result = ExistingModuleAdoption.inspect(root, json, ProgressManager::checkCanceled);
@@ -115,7 +127,10 @@ public final class AdoptModuleAction extends DumbAwareAction {
                     throw new IllegalArgumentException(message("metaPack.SnapshotsDisabled", result.pack()));
                 return result;
             });
-            return new Review(project, root, json, inspection).showAndGet();
+            if (transfer != null && (inspection.currentLayout() == null || inspection.rows().stream()
+                    .noneMatch(row -> transfer.equals(row.flow()) && !row.managed() && row.original() != null)))
+                throw new IllegalStateException(message("adoption.stale"));
+            return new Review(project, root, json, inspection, transfer).showAndGet();
         } catch (ProcessCanceledException cancelled) { throw cancelled; }
         catch (Exception failure) {
             Messages.showErrorDialog(project, failure.getMessage(), message("adoption.title"));
@@ -127,29 +142,32 @@ public final class AdoptModuleAction extends DumbAwareAction {
         return ProgressManager.getInstance().runProcessWithProgressSynchronously(task, message("adoption.title"), true, project);
     }
 
-    private static final class Review extends ImportDialogWrapper {
+    static final class Review extends ImportDialogWrapper {
         private final Project project;
         private final Path root;
         private final String json;
         private final Inspection inspection;
+        private final String transfer;
         private final Map<String,JBCheckBox> choices = new LinkedHashMap<>();
         private final DefaultListModel<Path> directories = new DefaultListModel<>();
         private final JBCheckBox useJdk;
         private final JBCheckBox spring = new JBCheckBox(message("adoption.spring"), false);
         private final JBCheckBox preservePom;
 
-        Review(Project project, Path root, String json, Inspection inspection) {
+        Review(Project project, Path root, String json, Inspection inspection, String transfer) {
             super(project, null);
             this.project = project;
             this.root = root;
             this.json = json;
             this.inspection = inspection;
+            this.transfer = transfer;
             boolean first = inspection.currentLayout() == null;
             preservePom = new JBCheckBox(message("adoption.preservePom"), first || inspection.currentLayout().preservePom());
             preservePom.setEnabled(first);
             preservePom.setToolTipText(message("adoption.preservePomHelp"));
             useJdk = new JBCheckBox(message("adoption.useJdk", inspection.javaVersion()), false);
-            setTitle(message("adoption.review", inspection.name(), inspection.pack()));
+            setTitle(transfer == null ? message("adoption.review", inspection.name(), inspection.pack())
+                    : message("adoption.transferTitle", transfer));
             setOKButtonText(message("adoption.preview"));
             init();
         }
@@ -157,12 +175,13 @@ public final class AdoptModuleAction extends DumbAwareAction {
         @Override protected JComponent createStudioContent() {
             JPanel view = new JPanel(new BorderLayout(0, JBUI.scale(8)));
             view.setPreferredSize(JBUI.size(790, 510));
-            view.add(help(message("adoption.explain", root)), BorderLayout.NORTH);
+            view.add(help(transfer == null ? message("adoption.explain", root)
+                    : message("adoption.transferHelp", transfer)), BorderLayout.NORTH);
             JPanel flows = new JPanel();
             flows.setLayout(new BoxLayout(flows, BoxLayout.Y_AXIS));
             for (Row row : inspection.rows()) {
-                JBCheckBox select = new JBCheckBox(row.flow(), row.managed());
-                select.setEnabled(!row.managed());
+                JBCheckBox select = new JBCheckBox(row.flow(), row.managed() || row.flow().equals(transfer));
+                select.setEnabled(transfer == null && !row.managed());
                 choices.put(row.flow(), select);
                 flows.add(select);
                 String original = row.original() == null ? message("adoption.unverified") : row.original().location();
@@ -195,7 +214,7 @@ public final class AdoptModuleAction extends DumbAwareAction {
             actions.setAlignmentX(JComponent.LEFT_ALIGNMENT);
             options.add(actions);
             options.add(preservePom);
-            options.add(spring);
+            if (transfer == null) options.add(spring);
             options.add(useJdk);
             bottom.add(options, BorderLayout.SOUTH);
             view.add(bottom, BorderLayout.SOUTH);

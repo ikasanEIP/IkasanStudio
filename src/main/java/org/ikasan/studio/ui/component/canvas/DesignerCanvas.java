@@ -24,6 +24,7 @@ import java.awt.*;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.datatransfer.StringSelection;
+import java.awt.dnd.DragSource;
 import java.awt.event.ActionEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -134,6 +135,7 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
     private int clickStartMouseX = 0 ;
     private int clickStartMouseY = 0 ;
     private boolean screenChanged = false;
+    private Flow dragFeedbackFlow;
     private static final int COMPONENT_DRAG_THRESHOLD = 5;
     private FlowElement dragCandidate;
     private FlowElement draggedElement;
@@ -524,8 +526,11 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
         }
         FlowElement sendTestMessageOwner = getOwnerForSendTestMessageAtXY(x, y);
         IkasanComponent selectedComponent = getComponentAtXY(x, y);
+        if (selectedComponent instanceof FlowRoute route && StudioProjectFiles.isJavaManaged(project, route.getFlow()))
+            selectedComponent = route.getFlow();
         dragCandidate = me.getButton() == MouseEvent.BUTTON1 && selectedComponent instanceof FlowElement flowElement
-                && !flowElement.getComponentMeta().isInternalEndpoint() ? flowElement : null;
+                && !flowElement.getComponentMeta().isInternalEndpoint()
+                && !StudioProjectFiles.isJavaManaged(project, flowElement) ? flowElement : null;
 
         if (!(selectedComponent instanceof BasicElement ikasanBasicElement)) {
             return;
@@ -581,7 +586,7 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
         setSelectedComponent(basicElement);
         uiContext.setSelectedComponent(basicElement);
         repaint();
-        if (basicElement instanceof ExceptionResolver resolver) {
+        if (basicElement instanceof ExceptionResolver resolver && !StudioProjectFiles.isJavaManaged(project, resolver)) {
             ExceptionResolverPanel exceptionResolverPanel = new ExceptionResolverPanel(project, true);
             exceptionResolverPanel.updateTargetComponent(basicElement);
             PropertiesPopupDialogue propertiesPopupDialogue = new PropertiesPopupDialogue(
@@ -606,7 +611,10 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
      * screen is redrawn
      */
     private void mouseReleaseAction(int mouseX, int mouseY){
-        if (draggedElement != null) completeComponentMove(mouseX, mouseY);
+        if (draggedElement != null) {
+            setCursor(null);
+            completeComponentMove(mouseX, mouseY);
+        }
         dragCandidate = null;
         draggedElement = null;
         dragPoint = null;
@@ -644,26 +652,31 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
             return;
         }
         IkasanComponent mouseSelectedComponent = getComponentAtXY(mouseX, mouseY);
-        if (mouseSelectedComponent instanceof Flow && ((Flow) mouseSelectedComponent).getFlowIntegrityStatus() != null) {
-            this.setToolTipText(((Flow) mouseSelectedComponent).getFlowIntegrityStatus());
+        String tooltip = "";
+        if (mouseSelectedComponent instanceof Flow flow) {
+            tooltip = flow.getFlowIntegrityStatus();
         } else if (mouseSelectedComponent instanceof FlowElement flowElement) {
-            String tooltip = buildInputOutputTooltip(flowElement);
+            tooltip = buildInputOutputTooltip(flowElement);
             HarnessOverrideService selections = project.getService(HarnessOverrideService.class);
             if (selections != null && (selections.isEnabled(flowElement) || selections.isActive(flowElement))) {
                 tooltip += " — " + StudioBundle.message(selections.isActive(flowElement) ?
                         "harnessOverrides.active" : "harnessOverrides.enabled");
             }
-            this.setToolTipText(isRestartPendingFor(flowElement) ? appendRestartWarning(tooltip) : tooltip);
-        } else {
-            this.setToolTipText("");
+            if (isRestartPendingFor(flowElement)) tooltip = appendRestartWarning(tooltip);
         }
+        if (StudioProjectFiles.isJavaManaged(project, mouseSelectedComponent))
+            tooltip = appendWarning(tooltip, StudioBundle.message("adoption.readOnly"));
+        setToolTipText(tooltip);
     }
 
     /**
      * Appends the "restart required" warning to a component tooltip, keeping the existing HTML envelope intact.
      */
     static String appendRestartWarning(String tooltip) {
-        String warning = StudioBundle.message("tooltip.ModuleRestartRequiredForChange");
+        return appendWarning(tooltip, StudioBundle.message("tooltip.ModuleRestartRequiredForChange"));
+    }
+
+    private static String appendWarning(String tooltip, String warning) {
         if (tooltip == null || tooltip.isBlank()) {
             return warning;
         }
@@ -711,7 +724,8 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
         draggedElement = dragCandidate;
         dragPoint = new Point(mouseX, mouseY);
         screenChanged = true;
-        componentDraggedToFlowAction(mouseX, mouseY, draggedElement);
+        boolean allowed = componentDraggedToFlowAction(mouseX, mouseY, draggedElement);
+        setCursor(allowed ? DragSource.DefaultMoveDrop : DragSource.DefaultMoveNoDrop);
         repaint();
     }
 
@@ -722,7 +736,8 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
         FlowRoute targetRoute = target instanceof FlowRoute route ? route
                 : target instanceof FlowElement element ? element.getContainingFlowRoute()
                 : targetFlow != null ? targetFlow.getFlowRoute() : null;
-        if (targetFlow == null) return;
+        if (targetFlow == null || StudioProjectFiles.isJavaManaged(project, targetFlow)
+                || StudioProjectFiles.isJavaManaged(project, draggedElement)) return;
         int insertionIndex = insertionIndexAtX(targetRoute, mouseX);
         if (target instanceof FlowElement targetElement && targetRoute != null) {
             if (targetElement.getComponentMeta().isConsumer()) {
@@ -775,7 +790,8 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
      */
     public void setSelectedComponent(BasicElement ikasanBasicElement) {
         getAccessibleContext().setAccessibleName(StudioBundle.message("accessible.DesignerCanvas")
-                + (ikasanBasicElement == null ? "" : ": " + ikasanBasicElement.getIdentity()));
+                + (ikasanBasicElement == null ? "" : ": " + ikasanBasicElement.getIdentity())
+                + (StudioProjectFiles.isJavaManaged(project, ikasanBasicElement) ? " — " + StudioBundle.message("adoption.javaManaged") : ""));
         Module ikasanModule = getIkasanModule();
         deSelectAllComponentsAndFlows();
         // Set selected
@@ -1016,6 +1032,19 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
             DropContext dropContext = resolveDropContext(targetElement);
             Flow targetFlow = dropContext == null ? null : dropContext.flow();
             FlowRoute targetFlowRoute = dropContext == null ? null : dropContext.route();
+            if (dragFeedbackFlow != targetFlow) {
+                if (dragFeedbackFlow != null) {
+                    IkasanFlowViewHandler previous = ViewHandlerCache.getFlowViewHandler(project, dragFeedbackFlow);
+                    if (previous != null && previous.setFlowNormalMode()) repaint();
+                }
+                dragFeedbackFlow = targetFlow;
+            }
+            if (StudioProjectFiles.isJavaManaged(project, targetFlow)) {
+                IkasanFlowViewHandler handler = ViewHandlerCache.getFlowViewHandler(project, targetFlow);
+                if (handler != null && handler.setFlowlWarningMode(mouseX, mouseY, StudioBundle.message("adoption.readOnly")))
+                    repaint();
+                return false;
+            }
             if (targetElement instanceof Module) {
                 if (ikasanBasicElement instanceof Flow) {
                     okToAdd = true;
@@ -1055,6 +1084,7 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
     }
 
     public void resetContextSensitiveHighlighting() {
+        dragFeedbackFlow = null;
         Module ikasanModule = getIkasanModule();
         boolean redrawNeeded = false;
         for (Flow flow : ikasanModule.getFlows()) {
@@ -1148,6 +1178,10 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
                 DropContext dropContext = resolveDropContext(targetElement);
                 Flow containingFlow = dropContext == null ? null : dropContext.flow();
                 FlowRoute containingFlowRoute = dropContext == null ? null : dropContext.route();
+                if (StudioProjectFiles.isJavaManaged(project, containingFlow)) {
+                    resetContextSensitiveHighlighting();
+                    return false;
+                }
 
                 // Defensive
                 if (containingFlow == null || containingFlowRoute == null || containingFlow.getFlowRoute() == null) {
@@ -1690,6 +1724,7 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
     }
 
     private FlowElement insertDebugInModel(FlowElement targetElement, String debugKey) {
+        if (StudioProjectFiles.isJavaManaged(project, targetElement)) return null;
         if (targetElement.getComponentMeta().isProducer() || targetElement.getComponentMeta().isDebug()) {
             LOG.warn("STUDIO: Debug cannot be added after a Producer (it is the last component in a flow) or another Debug component: " + targetElement.getIdentity());
             return null;
@@ -3067,7 +3102,7 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
                 // anchored under just the first flow matching it, so with two flows both needing attention
                 // (even for different reasons) only one of them ever showed a visible hint at all.
                 for (Flow flow : module.getFlows()) {
-                    GettingStartedHint flowHint = getFlowHint(flow);
+                    GettingStartedHint flowHint = getFlowHint(project, flow);
                     if (flowHint == null) {
                         continue;
                     }
@@ -3094,6 +3129,8 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
                         lowestHandler = handler;
                     }
                 }
+                if (moduleHint == GettingStartedHint.READY_TO_RUN && lowestHandler != null
+                        && StudioProjectFiles.isJavaManaged(project, lowestHandler.getFlow())) return;
                 int centreX = lowestHandler == null ? getWidth() / 2 : lowestHandler.getCentrePoint().x;
                 int flowBottom = lowestHandler == null ? getHeight() / 2 - JBUI.scale(28) : lowestHandler.getBottomY();
                 drawHintBlock(g, moduleHint, centreX, flowBottom, detailed);
@@ -3109,6 +3146,10 @@ public class DesignerCanvas extends JPanel implements UiDataProvider {
      * judged independently, rather than one incomplete flow's category winning for the whole module (see
      * getGettingStartedHint) and masking a sibling flow's own, possibly different, issue.
      */
+    public static GettingStartedHint getFlowHint(Project project, Flow flow) {
+        return StudioProjectFiles.isJavaManaged(project, flow) ? null : getFlowHint(flow);
+    }
+
     public static GettingStartedHint getFlowHint(Flow flow) {
         if (flow == null) {
             return null;

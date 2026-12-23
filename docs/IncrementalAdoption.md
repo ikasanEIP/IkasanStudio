@@ -27,9 +27,11 @@ There must be one active builder per flow in each launch. A read-only inventory 
 3. **Support organisation-specific analysis outside Studio.** Use the module metadata for topology, application source for construction, and the matching library checkout and resolved artifacts for the factory contract. Private tools can correlate these with the installed pack and propose mappings. An optional assistant can guide this review. Keep the analysis repeatable without an assistant, and keep private rules, fixtures, source, paths and credentials in the organisation's own repository. Public tests use synthetic examples.
 4. **Compare behaviour.** Extend the existing [verification tools](CommandLineMigration.md) to compare pre-adoption and adopted projects. Record the actual launcher, dependency versions, test identities and outcomes, flow registrations, configuration sources and distribution contents. Distinguish failed checks from missing evidence. Test rollback and repeated generation.
 
-## First implementation
+## Current implementation
 
 Step 1 builds on Studio's whole-flow delegation for Maven reactors with a `jar/` application. Use [Inspect Existing Flows](ExistingModuleAdoption.md#inspect-without-changing-the-checkout) in IntelliJ or [inspect-adoption](CommandLineMigration.md#inspect-an-existing-module) in an external tool. The report can show a component whose implementation is unavailable. The current adoption review still needs a valid Studio model for the entire module. Transferring a flow containing an arbitrary external factory call remains future work.
+
+The [canvas shows which flows are Java managed](ExistingModuleAdoption.md#work-with-java-managed-flows). Developers can inspect a retained flow, jump to the original Java builder or review a single transfer. Other flows keep their owners. This part of step 2 works at the whole-flow level.
 
 The default for new adoptions is to keep the application's Maven settings. The initial preview adds build integration for generated sources and resources and can pin the original launcher. Subsequent generation leaves the application POM with the team. Existing projects keep their recorded behaviour. Spring registration and factory edits require an explicit choice.
 

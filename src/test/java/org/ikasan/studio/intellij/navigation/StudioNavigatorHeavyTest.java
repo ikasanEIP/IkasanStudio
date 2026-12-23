@@ -9,6 +9,8 @@ import com.intellij.openapi.application.impl.NonBlockingReadActionImpl;
 import com.intellij.openapi.command.WriteCommandAction;
 import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.fileEditor.FileEditorManager;
+import com.intellij.openapi.vfs.LocalFileSystem;
+import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.JavaPsiFacade;
 import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiElement;
@@ -19,9 +21,34 @@ import com.intellij.psi.PsiManager;
 import com.intellij.testFramework.HeavyPlatformTestCase;
 import com.intellij.testFramework.LightVirtualFile;
 import com.intellij.util.concurrency.AppExecutorUtil;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicReference;
+import org.ikasan.studio.core.project.FlowOwnership;
 
 public class StudioNavigatorHeavyTest extends HeavyPlatformTestCase {
+    public void testOriginalBuilderFollowsMethodInsteadOfRecordedLine() throws Exception {
+        String relative = "jar/src/main/java/example/Orders.java";
+        Path source = Path.of(myProject.getBasePath()).resolve(relative);
+        Files.createDirectories(source.getParent());
+        String java = "package example;\n\npublic class Orders {\n    public Object orders() { return null; }\n}";
+        Files.writeString(source, java);
+        VirtualFile file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(source);
+        assertNotNull(file);
+        FlowOwnership.Original original = new FlowOwnership.Original("example.Orders", "orders", relative + ":1", "0".repeat(64));
+        StudioNavigator.navigateToOriginalBuilder(myProject, original);
+        NonBlockingReadActionImpl.waitForAsyncTaskCompletion();
+        FileEditorManager manager = FileEditorManager.getInstance(myProject);
+        try {
+            assertTrue(manager.isFileOpen(file));
+            Editor editor = manager.getSelectedTextEditor();
+            assertNotNull(editor);
+            assertEquals(java.indexOf("orders()"), editor.getCaretModel().getOffset());
+        } finally {
+            manager.closeFile(file);
+        }
+    }
+
     public void testRetainedTargetNavigatesAfterJavaClassReplacement() {
         LightVirtualFile file = new LightVirtualFile("CreateNewOrders.java", JavaFileType.INSTANCE,
                 "class CreateNewOrders { }");

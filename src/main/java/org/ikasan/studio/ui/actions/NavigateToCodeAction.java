@@ -1,6 +1,8 @@
 package org.ikasan.studio.ui.actions;
 
 import com.intellij.openapi.project.Project;
+import org.ikasan.studio.core.project.FlowOwnership;
+import org.ikasan.studio.intellij.project.StudioProjectFiles;
 import org.ikasan.studio.intellij.navigation.NavigationTarget;
 import org.ikasan.studio.intellij.navigation.StudioNavigator;
 import org.ikasan.studio.core.model.ikasan.instance.BasicElement;
@@ -25,6 +27,11 @@ public class NavigateToCodeAction implements ActionListener {
 
    @Override
    public void actionPerformed(ActionEvent actionEvent) {
+      FlowOwnership.Original original = StudioProjectFiles.originalBuilder(project, ikasanBasicElement);
+      if (original != null) {
+         StudioNavigator.navigateToOriginalBuilder(project, original);
+         return;
+      }
       AbstractViewHandlerIntellij viewHandler = ViewHandlerCache.getAbstractViewHandler(project, ikasanBasicElement);
       if (viewHandler != null) {
          NavigationTarget target = viewHandler.getCodeNavigationTarget();

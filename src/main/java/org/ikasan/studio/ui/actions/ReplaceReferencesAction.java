@@ -55,8 +55,13 @@ public final class ReplaceReferencesAction extends DumbAwareAction {
         new ReplaceReferencesDialog(project, context.getIkasanModule()).show();
     }
 
+    static List<ModelReferenceReplacement.Change> preview(Project project, Module module, String find, String replacement) {
+        return ModelReferenceReplacement.preview(module, find, replacement).stream()
+                .filter(change -> !StudioProjectFiles.isJavaManaged(project, change.flow())).toList();
+    }
+
     static CompletableFuture<Void> apply(Project project, Module module, List<ModelReferenceReplacement.Change> changes) {
-        requireCurrent(project, module);
+        requireCurrent(project, module, changes);
         if (changes.isEmpty()) return CompletableFuture.completedFuture(null);
         GenerationRequest request = changes.stream().map(change -> GenerationRequest.flow(change.flow()))
                 .reduce(GenerationRequest.modelOnly(), GenerationRequest::merge);
@@ -78,7 +83,7 @@ public final class ReplaceReferencesAction extends DumbAwareAction {
                 @Override public boolean isGlobal() { return true; }
                 private void change(boolean forward) throws UnexpectedUndoException {
                     try {
-                        requireCurrent(project, module);
+                        requireCurrent(project, module, changes);
                         ModelReferenceReplacement.apply(module, changes, forward);
                         refreshProperties(project);
                         // Generation opens a command of its own; wait until the undo command has completed.
@@ -99,7 +104,10 @@ public final class ReplaceReferencesAction extends DumbAwareAction {
         return generation;
     }
 
-    private static void requireCurrent(Project project, Module module) {
+    private static void requireCurrent(Project project, Module module, List<ModelReferenceReplacement.Change> changes) {
+        if (changes.stream().anyMatch(change -> StudioProjectFiles.isJavaManaged(project, change.flow()))) {
+            throw new IllegalStateException(StudioBundle.message("adoption.readOnly"));
+        }
         UiContext context = project.getService(UiContext.class);
         if (!ready(project) || context.getIkasanModule() != module
                 || (context.getPropertiesPanel() != null && context.getPropertiesPanel().dataHasChangedAndOKToProcess())) {

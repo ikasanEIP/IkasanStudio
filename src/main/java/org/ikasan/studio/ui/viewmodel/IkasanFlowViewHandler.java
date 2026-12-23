@@ -3,10 +3,13 @@ package org.ikasan.studio.ui.viewmodel;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.Project;
 import com.intellij.ui.JBColor;
+import com.intellij.util.ui.JBUI;
 import lombok.Getter;
 import org.ikasan.studio.core.model.ikasan.instance.Flow;
 import org.ikasan.studio.core.model.ikasan.instance.FlowElement;
+import org.ikasan.studio.intellij.project.StudioProjectFiles;
 import org.ikasan.studio.ui.PaintMode;
+import org.ikasan.studio.ui.StudioBundle;
 import org.ikasan.studio.ui.StudioUIUtils;
 import org.ikasan.studio.ui.Styling;
 import org.ikasan.studio.ui.icons.ComponentIconProvider;
@@ -29,6 +32,7 @@ public class IkasanFlowViewHandler extends AbstractViewHandlerIntellij {
     public static final int CONTAINER_CORNER_ARC = 30;
 
     private static final Logger LOG = Logger.getInstance("#IkasanFlowViewHandler");
+    private static final Color JAVA_BORDER = new JBColor(0x737D8C, 0x939BA8);
 
     /**
      * Transient drag-and-drop feedback, overlaid on top of the flow's validity colour while a component is
@@ -101,15 +105,14 @@ public class IkasanFlowViewHandler extends AbstractViewHandlerIntellij {
 
     /**
      * While a component is being dragged over this flow, the border colour reflects whether dropping here is
-     * currently allowed (green) or not (red). Otherwise the border is the normal, neutral colour (black in light
-     * theme, the Ikasan orange in dark theme, matching the rest of the Ikasan component icons) - colour is
-     * otherwise reserved exclusively for drag-and-drop drop-target feedback.
+     * currently allowed (green) or not (red). Java-managed flows use a muted border when idle.
      */
     private Color getFlowBorderColor() {
         return switch (dragFeedbackMode) {
             case RECEPTIVE -> JBColor.GREEN;
             case WARNING -> JBColor.RED;
-            case NORMAL -> ThemeAwareColors.isDarkTheme() ? Styling.IKASAN_ORANGE : JBColor.BLACK;
+            case NORMAL -> StudioProjectFiles.isJavaManaged(project, flow) ? JAVA_BORDER
+                    : ThemeAwareColors.isDarkTheme() ? Styling.IKASAN_ORANGE : JBColor.BLACK;
         };
     }
 
@@ -125,17 +128,81 @@ public class IkasanFlowViewHandler extends AbstractViewHandlerIntellij {
     }
 
     private void paintFlowBorder(Graphics g, int x, int y, int width, int height) {
-        Color oldColor = g.getColor();
-        g.setColor(getFlowBorderColor());
         Graphics2D g2d = (Graphics2D) g.create();
-        g2d.setStroke(getFlowBorderStroke());
-        g2d.drawRoundRect(x, y, width, height, CONTAINER_CORNER_ARC, CONTAINER_CORNER_ARC);
-        g.setColor(oldColor);
+        try {
+            g2d.setColor(getFlowBorderColor());
+            g2d.setStroke(getFlowBorderStroke());
+            g2d.drawRoundRect(x, y, width, height, CONTAINER_CORNER_ARC, CONTAINER_CORNER_ARC);
+        } finally {
+            g2d.dispose();
+        }
     }
 
     private int paintFlowTitle(Graphics g, PaintMode paintMode) {
+        if (StudioProjectFiles.isJavaManaged(project, flow)) return paintJavaTitle(g, paintMode);
         return StudioUIUtils.drawCenteredStringFromTopCentre
                 (g, paintMode, getText(), getLeftX() + (getWidth() / 2), getTopY() + FLOW_CONTAINER_BORDER, getWidth(), getBoldFont());
+    }
+
+    private static Font ownershipFont() {
+        return JBUI.Fonts.smallFont().deriveFont(Font.PLAIN);
+    }
+
+    private static int ownershipWidth(Graphics g) {
+        return JBUI.scale(12) + JBUI.scale(6)
+                + g.getFontMetrics(ownershipFont()).stringWidth(StudioBundle.message("adoption.javaManaged"));
+    }
+
+    // Draw with the canvas foreground and transform so the lock survives off-screen rendering and zoom.
+    private static void paintLock(Graphics2D g, int x, int y, int size) {
+        Graphics2D icon = (Graphics2D) g.create();
+        try {
+            icon.translate(x, y);
+            icon.scale(size / 12.0, size / 12.0);
+            icon.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            icon.setStroke(new BasicStroke(1.4f));
+            icon.drawArc(3, 1, 6, 8, 0, 180);
+            icon.drawRoundRect(1, 5, 10, 6, 2, 2);
+            icon.drawLine(6, 7, 6, 9);
+        } finally {
+            icon.dispose();
+        }
+    }
+
+    private int paintJavaTitle(Graphics g, PaintMode mode) {
+        String label = StudioBundle.message("adoption.javaManaged");
+        int lock = JBUI.scale(12);
+        Font font = ownershipFont();
+        int gap = JBUI.scale(6);
+        int badge = ownershipWidth(g);
+        int name = g.getFontMetrics(getBoldFont()).stringWidth(getText());
+        int centre = getLeftX() + getWidth() / 2;
+        int margin = FLOW_CONTAINER_BORDER;
+        if (flow.hasExceptionResolver()) margin = IkasanFlowExceptionResolverViewHandler.FLOWCHART_SYMBOL_DEFAULT_WIDTH + gap;
+        if (isRecording(flow)) margin = Math.max(margin, FLOW_CONTAINER_BORDER + ComponentIconProvider.getReplayServiceIcon().getIconWidth() + gap);
+        int space = getWidth() - 2 * margin;
+        boolean stacked = name + badge + 2 * gap > space;
+        int top = getTopY() + FLOW_CONTAINER_BORDER;
+        // On a very narrow route the side icons need their own row.
+        if (space < badge && margin > FLOW_CONTAINER_BORDER) {
+            top += Math.max(lock, IkasanFlowExceptionResolverViewHandler.FLOWCHART_SYMBOL_DEFAULT_HEIGHT) + gap;
+            space = getWidth() - 2 * FLOW_CONTAINER_BORDER;
+        }
+        int baseline = StudioUIUtils.drawCenteredStringFromTopCentre(g, mode, getText(),
+                stacked ? centre : centre - badge / 2 - gap, top, Math.max(badge, space), getBoldFont());
+        if (stacked) baseline += Math.max(lock, g.getFontMetrics(font).getHeight()) + gap;
+        if (mode == PaintMode.PAINT) {
+            int x = stacked ? centre - badge / 2 : centre + (name - badge) / 2 + gap;
+            paintLock((Graphics2D) g, x, baseline - (lock + g.getFontMetrics(font).getAscent()) / 2, lock);
+            Graphics text = g.create();
+            try {
+                text.setFont(font);
+                text.drawString(label, x + lock + gap, baseline);
+            } finally {
+                text.dispose();
+            }
+        }
+        return baseline;
     }
 
     private void paintFlowBox(JPanel canvas, Graphics g) {
@@ -222,6 +289,18 @@ public class IkasanFlowViewHandler extends AbstractViewHandlerIntellij {
 
         setWidthAndHeights(graphics);
 
+        if (StudioProjectFiles.isJavaManaged(project, flow)) {
+            // The actual route width is only known after layout. Keep narrow titles clear of the components.
+            int minimumWidth = ownershipWidth(graphics) + 2 * FLOW_CONTAINER_BORDER;
+            setWidth(Math.max(getWidth(), minimumWidth));
+            int headerBottom = getYAfterPaintingFlowTitle(graphics);
+            if (topYForElements != headerBottom) {
+                flowRouteViewHandler.initialiseDimensions(graphics, currentX, headerBottom);
+            }
+            int normalHeader = getTopY() + FLOW_CONTAINER_BORDER + StudioUIUtils.getTextHeight(graphics, getBoldFont()) + FLOW_Y_TITLE_SPACING;
+            setHeight(getHeight() + headerBottom - normalHeader);
+        }
+
         // Needs to be after all routes of flow so its rightmost
         if (flow.hasExceptionResolver()) {
             AbstractViewHandlerIntellij viewHandler = getOrCreateAbstractViewHandler(project, flow.getExceptionResolver());
@@ -274,7 +353,7 @@ public class IkasanFlowViewHandler extends AbstractViewHandlerIntellij {
      *         already in this mode
      */
     public boolean setFlowlWarningMode(int mouseX, int mouseY, String message) {
-        if (dragFeedbackMode == DragFeedbackMode.WARNING) {
+        if (dragFeedbackMode == DragFeedbackMode.WARNING && warningText.equals(message)) {
             return false;
         }
         this.warningText = message;
@@ -292,7 +371,7 @@ public class IkasanFlowViewHandler extends AbstractViewHandlerIntellij {
      *         already in this mode
      */
     public boolean setFlowNotDropTargetMode() {
-        if (dragFeedbackMode == DragFeedbackMode.WARNING) {
+        if (dragFeedbackMode == DragFeedbackMode.WARNING && warningText.isEmpty()) {
             return false;
         }
         this.warningText = "";

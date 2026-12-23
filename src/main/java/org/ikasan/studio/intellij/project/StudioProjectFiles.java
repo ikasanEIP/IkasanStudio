@@ -76,6 +76,10 @@ import org.ikasan.studio.core.maven.IkasanPomModel;
 import org.ikasan.studio.core.metapack.ComponentLibrary;
 import org.ikasan.studio.core.metapack.model.MetaPackManifest;
 import org.ikasan.studio.core.model.command.UserClassReference;
+import org.ikasan.studio.core.model.ikasan.instance.Flow;
+import org.ikasan.studio.core.model.ikasan.instance.FlowElement;
+import org.ikasan.studio.core.model.ikasan.instance.FlowRoute;
+import org.ikasan.studio.core.model.ikasan.instance.IkasanComponent;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
 import org.ikasan.studio.core.persistence.json.ProtectedModelFileWriter;
 import org.ikasan.studio.intellij.navigation.NavigationTarget;
@@ -497,6 +501,21 @@ public class StudioProjectFiles {
         FlowOwnership owners = FlowOwnership.read(workspace, layout);
         project.putUserData(LAYOUT, layout);
         project.putUserData(OWNERSHIP, owners);
+    }
+
+    /** Project-scoped snapshot loaded with the model. Safe during painting and drag feedback. */
+    public static FlowOwnership.Original originalBuilder(Project project, IkasanComponent element) {
+        FlowOwnership owners = project == null ? null : project.getUserData(OWNERSHIP);
+        if (owners == null || owners.original().isEmpty()) return null;
+        Flow flow = element instanceof Flow owner ? owner
+                : element instanceof FlowRoute route ? route.getFlow()
+                : element instanceof FlowElement component ? component.getContainingFlow() : null;
+        String name = flow == null ? null : flow.getIdentity();
+        return name == null ? null : owners.original().get(name);
+    }
+
+    public static boolean isJavaManaged(Project project, IkasanComponent element) {
+        return originalBuilder(project, element) != null;
     }
 
     static void validateOwnership(Project project, Module module) {

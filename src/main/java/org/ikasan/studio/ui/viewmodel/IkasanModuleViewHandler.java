@@ -1,10 +1,8 @@
 package org.ikasan.studio.ui.viewmodel;
 
 import com.intellij.openapi.project.Project;
-import java.awt.*;
-import javax.swing.*;
-import org.ikasan.studio.core.model.analysis.TestFtpServerLinks.Link;
 import org.ikasan.studio.core.model.analysis.TestFtpServerLinks;
+import org.ikasan.studio.core.model.analysis.TestFtpServerLinks.Link;
 import org.ikasan.studio.core.model.ikasan.instance.Flow;
 import org.ikasan.studio.core.model.ikasan.instance.FlowElement;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
@@ -16,6 +14,9 @@ import org.ikasan.studio.intellij.settings.IkasanStudioSettings;
 import org.ikasan.studio.ui.StudioUIUtils;
 import org.ikasan.studio.ui.UiContext;
 import org.ikasan.studio.ui.component.canvas.DesignerCanvas;
+
+import javax.swing.*;
+import java.awt.*;
 
 public class IkasanModuleViewHandler extends AbstractViewHandlerIntellij {
     // A file-server card and connector need their own column beyond the fixed
@@ -65,7 +66,7 @@ public class IkasanModuleViewHandler extends AbstractViewHandlerIntellij {
     private int gapAfterFlow(Flow previousFlow, Graphics graphics, int flowCentreX) {
         int flowDistance = IkasanStudioSettings.getFlowDistance();
         if (previousFlow != null && IkasanStudioSettings.areGettingStartedHintsEnabled()) {
-            DesignerCanvas.GettingStartedHint flowHint = DesignerCanvas.getFlowHint(previousFlow);
+            DesignerCanvas.GettingStartedHint flowHint = DesignerCanvas.getFlowHint(project, previousFlow);
             if (flowHint != null) {
                 return Math.max(flowDistance,
                         DesignerCanvas.measureHintBlockHeight(graphics, graphics.getFont(), flowHint, true, flowCentreX));

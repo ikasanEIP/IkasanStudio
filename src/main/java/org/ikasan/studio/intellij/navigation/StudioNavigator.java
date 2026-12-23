@@ -20,9 +20,18 @@ import com.intellij.openapi.vfs.LocalFileSystem;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
+import com.intellij.psi.PsiClass;
+import com.intellij.psi.PsiJavaFile;
+import com.intellij.psi.PsiManager;
+import com.intellij.psi.PsiMethod;
 import com.intellij.util.concurrency.AppExecutorUtil;
+import org.ikasan.studio.core.configuration.EnvironmentProperties;
+import org.ikasan.studio.core.project.FlowOwnership;
 import org.ikasan.studio.intellij.project.StudioProjectInitialisationService;
+import org.ikasan.studio.ui.StudioBundle;
+import org.ikasan.studio.ui.StudioUIUtils;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.function.Supplier;
 
@@ -128,7 +137,34 @@ public final class StudioNavigator {
             return;
         }
         navigateToSourceAsync(project, target::elementToNavigateTo,
-                preferOffset && target.offset() != 0 ? target.offset() : null);
+                preferOffset && target.offset() != 0 ? target.offset() : null, null);
+    }
+
+    public static void navigateToOriginalBuilder(Project project, FlowOwnership.Original original) {
+        navigateToSourceAsync(project, () -> originalBuilderMethod(project, original), null,
+                StudioBundle.message("adoption.builderMissing", original.configuration(), original.bean()));
+    }
+
+    // Resolve the current method in the reviewed source file. The line saved at adoption can drift.
+    static PsiMethod originalBuilderMethod(Project project, FlowOwnership.Original original) {
+        String location = original.location();
+        if (project.getBasePath() == null || location == null || !location.matches("jar/src/main/java/.+\\.java:[0-9]+")) return null;
+        String relative = location.substring(0, location.lastIndexOf(':'));
+        if (relative.contains("..") || relative.contains("\\")) return null;
+        try {
+            Path path = EnvironmentProperties.safePath(Path.of(project.getBasePath()), relative);
+            VirtualFile file = LocalFileSystem.getInstance().findFileByNioFile(path);
+            if (file == null || !(PsiManager.getInstance(project).findFile(file) instanceof PsiJavaFile java)) return null;
+            for (PsiClass type : java.getClasses()) {
+                if (original.configuration().equals(type.getQualifiedName())) {
+                    PsiMethod[] methods = type.findMethodsByName(original.bean(), false);
+                    return methods.length == 1 ? methods[0] : null;
+                }
+            }
+        } catch (IOException | IllegalArgumentException failure) {
+            LOG.debug("Cannot resolve original flow source", failure);
+        }
+        return null;
     }
 
     private record ResolvedNavigation(VirtualFile virtualFile, int offset) {}
@@ -146,7 +182,7 @@ public final class StudioNavigator {
      *               specific offset instead (both still resolved off the EDT, since PsiElement#getTextOffset()
      *               is itself PSI access).
      */
-    private static void navigateToSourceAsync(Project project, Supplier<PsiElement> resolve, Integer offset) {
+    private static void navigateToSourceAsync(Project project, Supplier<PsiElement> resolve, Integer offset, String missingMessage) {
         ReadAction.nonBlocking(() -> {
                     PsiElement classToNavigateTo = resolve.get();
                     if (classToNavigateTo == null || !classToNavigateTo.isValid()) {
@@ -164,6 +200,8 @@ public final class StudioNavigator {
                 .finishOnUiThread(ModalityState.defaultModalityState(), resolved -> {
                     if (resolved == null) {
                         LOG.debug("STUDIO: Navigation source is no longer available");
+                        if (missingMessage != null && !project.isDisposed())
+                            StudioUIUtils.displayIdeaWarnMessage(project, missingMessage);
                         return;
                     }
                     if (!project.isDisposed() && resolved.virtualFile().isValid()) {

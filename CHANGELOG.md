@@ -5,6 +5,7 @@ version's notes, or the Unreleased notes while that version is being prepared.
 
 ## [Unreleased]
 
+- Adopted flows marked **Java managed** are read-only on the canvas. Inspect their properties, jump to the original builder or choose **Transfer Flow to Studio…** to preview a change of ownership for one flow.
 - New projects explain their shared settings in `ikasan-studio.properties` beside the parent POM. Studio reads existing layouts in place and offers a reviewed recovery when the settings can be reconstructed safely.
 - **Enable Studio on Existing Module…** and `studio-cli inspect-adoption` can compare Java flow builders with runtime metadata before import, even when a component has no palette entry. New adoptions keep existing Maven dependencies and compiler settings by default. Review proposed changes, keep original flow builders or transfer selected flows to Studio.
 - New setup and archetype projects compile sibling `generated/` and `jar/src/` trees into one application JAR. Shared module settings live under `config/`. The default `local` run configuration layers test and private overrides. Earlier Studio layouts stay in place.

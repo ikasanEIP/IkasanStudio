@@ -36,7 +36,23 @@ Clearing the option allows Studio to apply the pack's Maven settings, which can 
 
 ## Ownership and deployment
 
-Commit `ikasan-studio.properties`, `ikasan-studio-flow-owners.json` and `generated/src/main/model/model.json` together. Earlier adoptions keep their [original project settings and ownership paths](ProjectLayout.md#studio-project-settings). Studio protects the saved definition of each delegated flow. Change its builder in Java or run **Enable Studio on Existing Module…** again to transfer it to Studio before editing its diagram. Subsequent reviews use the saved model. Transferred flows stay selected. There is no automatic reverse synchronization of Java edits back into the diagram.
+Commit `ikasan-studio.properties`, `ikasan-studio-flow-owners.json` and `generated/src/main/model/model.json` together. Earlier adoptions keep their [original project settings and ownership paths](ProjectLayout.md#studio-project-settings).
+
+## Work with Java-managed flows
+
+A lock and **Java managed** beside the flow name mean its original Spring bean still builds the flow. Click a flow or component to inspect its saved properties. Double-click it or choose **Go to Java Flow Builder** to open the original bean method. Make changes to that flow in Java. The diagram shows the saved model and does not automatically track later Java edits.
+
+Studio blocks drops, moves, renames, deletions and edits on these flows. You can still drag a new flow onto empty canvas and edit Studio-managed flows alongside them. Project-wide reference replacement skips Java-managed flows.
+
+### Transfer one flow
+
+1. Save your files and apply or cancel pending property edits. Compare the diagram with the current Java builder. If they differ, resolve the differences before transferring.
+2. Right-click the flow or one of its components and choose **Transfer Flow to Studio…**. Only this flow changes owner. Previously transferred flows stay selected. To review several transfers together, use **Enable Studio on Existing Module…** again.
+3. Choose **Review Proposed Changes**. Check the generated builder and the ownership file. Cancel to keep the current arrangement, or apply the changes and let Studio reload the project.
+
+Studio now generates that builder from the saved model. The original Java file and tests stay in place. There is no reverse transfer action. To undo a transfer, restore the reviewed changes together from version control or the backup.
+
+## Check the launchers and tests
 
 The original parent, `bin/` and `distribution/` remain under your control. Studio Run and Debug use `org.ikasan.studio.boot.Application`. Where an explicit Spring Boot plugin has no configured main class, the review proposes pinning the unique original launcher for Maven. Check inherited plugins and any broad component scans in the old launcher. Switching the CI entry point to the Studio application is a separate deployment decision.
 

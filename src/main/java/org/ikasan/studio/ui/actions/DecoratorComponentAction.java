@@ -34,6 +34,7 @@ public class DecoratorComponentAction implements ActionListener {
     */
    @Override
    public void actionPerformed(ActionEvent actionEvent) {
+      if (StudioProjectFiles.isJavaManaged(project, ikasanBasicElement)) return;
       if (ikasanBasicElement instanceof FlowElement ikasanFlowComponent &&
          !(ikasanBasicElement.getComponentMeta().isDebug())) {
 

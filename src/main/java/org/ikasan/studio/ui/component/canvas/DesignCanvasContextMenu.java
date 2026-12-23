@@ -30,7 +30,9 @@ import org.ikasan.studio.core.model.ikasan.instance.decorator.DECORATOR_TYPE;
 import org.ikasan.studio.intellij.ai.StudioImplementationReadiness;
 import org.ikasan.studio.intellij.execution.IkasanDebugSessionService;
 import org.ikasan.studio.intellij.migration.MigrationController;
+import org.ikasan.studio.intellij.onboarding.AdoptModuleAction;
 import org.ikasan.studio.intellij.project.ModelImporter;
+import org.ikasan.studio.intellij.project.StudioProjectFiles;
 import org.ikasan.studio.intellij.runtime.HarnessEndpointSettings;
 import org.ikasan.studio.intellij.settings.IkasanStudioSettings;
 import org.ikasan.studio.intellij.testing.GenerateFlowTestAction;
@@ -99,11 +101,27 @@ public class DesignCanvasContextMenu {
     static JPopupMenu createCanvasMenu(Project project, MouseEvent mouseEvent, BasicElement ikasanBasicElement) {
         JPopupMenu menu = new JPopupMenu();
         DesignerCanvas canvas = project.getService(UiContext.class).getDesignerCanvas();
-        if (ikasanBasicElement instanceof Flow flow) {
-            menu.add(createDeleteComponentMenuItem(project, ikasanBasicElement));
-            menu.add(createEditComponentMenuItem(project, ikasanBasicElement));
+        boolean javaManaged = StudioProjectFiles.isJavaManaged(project, ikasanBasicElement);
+        if (javaManaged) {
+            Flow owner = ikasanBasicElement instanceof Flow flow ? flow : ((FlowElement) ikasanBasicElement).getContainingFlow();
+            JMenuItem inspect = new JMenuItem(StudioBundle.message("adoption.viewProperties"));
+            inspect.addActionListener(new EditComponentAction(project, ikasanBasicElement));
+            menu.add(inspect);
+            JMenuItem source = new JMenuItem(StudioBundle.message("adoption.openBuilder"));
+            source.addActionListener(new NavigateToCodeAction(project, ikasanBasicElement, true));
+            menu.add(source);
+            JMenuItem transfer = new JMenuItem(StudioBundle.message("adoption.transfer"));
+            transfer.addActionListener(event -> AdoptModuleAction.transferFlow(project, owner.getIdentity()));
+            menu.add(transfer);
             menu.addSeparator();
-            addMoveFlowMenuItemsIfApplicable(menu, project, flow);
+        }
+        if (ikasanBasicElement instanceof Flow flow) {
+            if (!javaManaged) {
+                menu.add(createDeleteComponentMenuItem(project, ikasanBasicElement));
+                menu.add(createEditComponentMenuItem(project, ikasanBasicElement));
+                menu.addSeparator();
+                addMoveFlowMenuItemsIfApplicable(menu, project, flow);
+            }
             if (canvas != null) {
                 menu.add(canvas.getFlowClipboardActions().copyItem(flow));
                 menu.add(canvas.getFlowClipboardActions().pasteItem());
@@ -121,7 +139,7 @@ public class DesignCanvasContextMenu {
             menu.add(exclusions);
             menu.addSeparator();
 
-            if (ComponentNavigationAvailability.forComponent(project, ikasanBasicElement).code()) {
+            if (!javaManaged && ComponentNavigationAvailability.forComponent(project, ikasanBasicElement).code()) {
                 menu.add(createNavigateToCode(project, ikasanBasicElement, false));
             }
             JMenuItem jumpToTest = new JMenuItem(StudioBundle.message("menu.JumpToFlowTest"));
@@ -137,28 +155,30 @@ public class DesignCanvasContextMenu {
                 menu.add(createModuleRestartRequiredMenuItem(project));
                 menu.addSeparator();
             }
-            menu.add(createDeleteComponentMenuItem(project, ikasanBasicElement));
-            menu.add(createEditComponentMenuItem(project, ikasanBasicElement));
-            menu.addSeparator();
-            if (!flowElement.getComponentMeta().isProducer() && !flowElement.getComponentMeta().isDebug()) {
-                menu.add(createDebugComponentMenuItem(project, ikasanBasicElement));
-                Module module = project.getService(UiContext.class).getIkasanModule();
-                if (module != null && hasFlowEventDebug(module.getMetaVersion())) {
-                    JMenuItem debugEvent = new JMenuItem(StudioBundle.message("menu.AddDebugFlowEventAfter"));
-                    debugEvent.addActionListener(new DebugComponentAction(project, flowElement, ComponentMeta.DEBUG_FLOW_EVENT_KEY));
-                    menu.add(debugEvent);
+            if (!javaManaged) {
+                menu.add(createDeleteComponentMenuItem(project, ikasanBasicElement));
+                menu.add(createEditComponentMenuItem(project, ikasanBasicElement));
+                menu.addSeparator();
+                if (!flowElement.getComponentMeta().isProducer() && !flowElement.getComponentMeta().isDebug()) {
+                    menu.add(createDebugComponentMenuItem(project, ikasanBasicElement));
+                    Module module = project.getService(UiContext.class).getIkasanModule();
+                    if (module != null && hasFlowEventDebug(module.getMetaVersion())) {
+                        JMenuItem debugEvent = new JMenuItem(StudioBundle.message("menu.AddDebugFlowEventAfter"));
+                        debugEvent.addActionListener(new DebugComponentAction(project, flowElement, ComponentMeta.DEBUG_FLOW_EVENT_KEY));
+                        menu.add(debugEvent);
+                    }
                 }
-            }
-            addDecoratorMenuItem(menu, project, flowElement, DECORATOR_TYPE.Wiretap,
-                    DECORATOR_POSITION.BEFORE, "menu.AddWiretapBefore", "menu.DeleteWiretapBefore");
-            addDecoratorMenuItem(menu, project, flowElement, DECORATOR_TYPE.Wiretap,
-                    DECORATOR_POSITION.AFTER, "menu.AddWiretapAfter", "menu.DeleteWiretapAfter");
-            addDecoratorMenuItem(menu, project, flowElement, DECORATOR_TYPE.LogWiretap,
-                    DECORATOR_POSITION.BEFORE, "menu.AddLoggingBefore", "menu.DeleteLoggingBefore");
-            addDecoratorMenuItem(menu, project, flowElement, DECORATOR_TYPE.LogWiretap,
-                    DECORATOR_POSITION.AFTER, "menu.AddLoggingAfter", "menu.DeleteLoggingAfter");
+                addDecoratorMenuItem(menu, project, flowElement, DECORATOR_TYPE.Wiretap,
+                        DECORATOR_POSITION.BEFORE, "menu.AddWiretapBefore", "menu.DeleteWiretapBefore");
+                addDecoratorMenuItem(menu, project, flowElement, DECORATOR_TYPE.Wiretap,
+                        DECORATOR_POSITION.AFTER, "menu.AddWiretapAfter", "menu.DeleteWiretapAfter");
+                addDecoratorMenuItem(menu, project, flowElement, DECORATOR_TYPE.LogWiretap,
+                        DECORATOR_POSITION.BEFORE, "menu.AddLoggingBefore", "menu.DeleteLoggingBefore");
+                addDecoratorMenuItem(menu, project, flowElement, DECORATOR_TYPE.LogWiretap,
+                        DECORATOR_POSITION.AFTER, "menu.AddLoggingAfter", "menu.DeleteLoggingAfter");
 
-            menu.addSeparator();
+                menu.addSeparator();
+            }
             int checksStart = menu.getComponentCount();
             addConsumerTests(menu, project, flowElement);
             if (flowElement.getComponentMeta().isLocalFileConsumer()) {
@@ -210,7 +230,7 @@ public class DesignCanvasContextMenu {
             }
 
             menu.addSeparator();
-            if (ComponentNavigationAvailability.forComponent(project, ikasanBasicElement).code()) {
+            if (!javaManaged && ComponentNavigationAvailability.forComponent(project, ikasanBasicElement).code()) {
                 menu.add(createNavigateToCode(project, ikasanBasicElement, true));
             }
             addNavigateToPropertiesMenuItemIfAvailable(menu, project, ikasanBasicElement);
@@ -352,7 +372,8 @@ public class DesignCanvasContextMenu {
         menu.addSeparator();
         menu.add(createJumpToJmsHarnessDebugMenuItem(project, link));
         menu.addSeparator();
-        menu.add(createRemoveJmsHarnessMenuItem(project, link.harnessFlow()));
+        if (!StudioProjectFiles.isJavaManaged(project, link.harnessFlow()))
+            menu.add(createRemoveJmsHarnessMenuItem(project, link.harnessFlow()));
         menu.show(canvas, event.getX(), event.getY());
     }
 
@@ -689,12 +710,12 @@ public class DesignCanvasContextMenu {
         if (index < 0) {
             return;
         }
-        if (index > 0) {
+        if (index > 0 && !StudioProjectFiles.isJavaManaged(project, flows.get(index - 1))) {
             JMenuItem moveUpItem = new JMenuItem(StudioBundle.message("menu.MoveFlowUp"));
             moveUpItem.addActionListener(new MoveFlowAction(project, flow, true));
             menu.add(moveUpItem);
         }
-        if (index < flows.size() - 1) {
+        if (index < flows.size() - 1 && !StudioProjectFiles.isJavaManaged(project, flows.get(index + 1))) {
             JMenuItem moveDownItem = new JMenuItem(StudioBundle.message("menu.MoveFlowDown"));
             moveDownItem.addActionListener(new MoveFlowAction(project, flow, false));
             menu.add(moveDownItem);

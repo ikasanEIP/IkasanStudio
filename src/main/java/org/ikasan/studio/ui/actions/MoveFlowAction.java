@@ -34,6 +34,7 @@ public class MoveFlowAction implements ActionListener {
 
     @Override
     public void actionPerformed(ActionEvent actionEvent) {
+        if (StudioProjectFiles.isJavaManaged(project, flow)) return;
         Module ikasanModule = project.getService(UiContext.class).getIkasanModule();
         if (ikasanModule == null || ikasanModule.getFlows() == null) {
             return;
@@ -41,7 +42,8 @@ public class MoveFlowAction implements ActionListener {
         List<Flow> flows = ikasanModule.getFlows();
         int index = flows.indexOf(flow);
         int targetIndex = index + (moveUp ? -1 : 1);
-        if (index < 0 || targetIndex < 0 || targetIndex >= flows.size()) {
+        if (index < 0 || targetIndex < 0 || targetIndex >= flows.size()
+                || StudioProjectFiles.isJavaManaged(project, flows.get(targetIndex))) {
             // Menu construction already only offers this when applicable - defensive no-op if the model
             // changed between the menu being built and the item being clicked.
             return;
