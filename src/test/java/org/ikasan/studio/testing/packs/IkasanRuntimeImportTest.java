@@ -69,7 +69,7 @@ class IkasanRuntimeImportTest {
                 """);
     }
 
-    @ParameterizedTest @ValueSource(strings={"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings={"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void wrappedComponentsImportTheirDelegateContractInsteadOfTheOuterRuntimeClass(String pack) throws Exception {
         ObjectNode input = topology(pack); ObjectNode flow = (ObjectNode) input.path("flows").get(0);
         JsonNode consumer = flow.path("consumer").deepCopy(); ObjectNode log = component(pack, "Logging Producer", "Log");
@@ -95,7 +95,7 @@ class IkasanRuntimeImportTest {
         assertThat(result.review()).anyMatch(line -> line.contains("original delegate implementing " + contract));
     }
 
-    @ParameterizedTest @ValueSource(strings={"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings={"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void derivesH2PortsFromImportedHttpPort(String pack) throws Exception {
         ObjectNode input = topology(pack).put("port", 12410);
         Result result = IkasanRuntimeImport.convert(input.toString(), configuration().toString(), pack, "org.example");
@@ -145,7 +145,7 @@ class IkasanRuntimeImportTest {
         assertThat(text).doesNotContain("customSecret", "do-not-show-in-report", "Imported Orders", "poll-config");
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void importsSeparateContractsAndPreservesOriginalsWithoutTreatingApplicationVersionAsPack(String pack) throws Exception {
         ObjectNode input = topology(pack);
         ObjectNode config = configuration();
@@ -183,15 +183,24 @@ class IkasanRuntimeImportTest {
         assertThat(IkasanRuntimeImport.recommendPack(input.toString(), List.of("V4.1.6"))).isEmpty();
     }
 
-    @ParameterizedTest @ValueSource(strings = {"5.0.1-SNAPSHOT", "5.0.1", "5.1.0-SNAPSHOT"})
+    @ParameterizedTest @ValueSource(strings = {"5.1.0", "5.2.1"})
+    void prefersTheMatchingReleaseOverAnUpgrade(String version) throws Exception {
+        String input = topology("V" + version).put("ikasanVersion", version).toString();
+        PackRecommendation choice = IkasanRuntimeImport.recommendPack(input, List.of("V5.2.1", "V5.1.0")).orElseThrow();
+        assertThat(choice.exact()).isTrue();
+        assertThat(choice.pack()).isEqualTo("V" + version);
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"5.0.1-SNAPSHOT", "5.0.1", "5.1.0-SNAPSHOT", "5.2.0", "5.2.0-SNAPSHOT", "5.2.1-SNAPSHOT"})
     void proposesAndConvertsNewerSameMajorReleaseWithReview(String source) throws Exception {
+        String expected = source.startsWith("5.2.") ? "5.2.1" : "5.1.0";
         String input = "{\"name\":\"Demo\",\"ikasanVersion\":\"" + source + "\",\"flows\":[]}";
         PackRecommendation choice = IkasanRuntimeImport.recommendPack(input,
-                List.of("V3.3.9", "V4.1.6", "V5.1.0")).orElseThrow();
-        assertThat(choice.pack()).isEqualTo("V5.1.0");
+                List.of("V3.3.9", "V4.1.6", "V5.2.1", "V5.1.0")).orElseThrow();
+        assertThat(choice.pack()).isEqualTo("V" + expected);
         assertThat(choice.exact()).isFalse();
         Result result = IkasanRuntimeImport.convert(input, "", choice.pack(), "org.example");
-        assertThat(result.review().toString()).contains("Version upgrade", source, "5.1.0",
+        assertThat(result.review().toString()).contains("Version upgrade", source, expected,
                 "compatibility is not guaranteed");
         JsonNode saved = JSON.readTree(result.studioJson());
         assertThat(saved.path(IkasanRuntimeImport.SOURCE_FIELD).path("module").path("ikasanVersion").asText())
@@ -231,7 +240,7 @@ class IkasanRuntimeImportTest {
         assertThatThrownBy(() -> convert(tree)).hasMessageContaining("disconnected");
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void preservesRunningApplicationPortFromMetadata(String pack) throws Exception {
         ObjectNode input = topology(pack).put("port", 12450);
         Result result = IkasanRuntimeImport.convert(input.toString(), configuration().toString(), pack, "org.example");
@@ -254,7 +263,7 @@ class IkasanRuntimeImportTest {
         }
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void preservesMixedFlowStartupControlsInModelAndGeneratedProperties(String pack) throws Exception {
         ObjectNode input = topology(pack);
         ArrayNode flows = (ArrayNode) input.path("flows");
@@ -279,7 +288,7 @@ class IkasanRuntimeImportTest {
                 .isEqualTo(input);
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void missingAndNullStartupControlsFallBackToManualWithFlowSpecificReview(String pack) throws Exception {
         ObjectNode input = topology(pack);
         ObjectNode flow = (ObjectNode) input.path("flows").get(0);
@@ -297,7 +306,7 @@ class IkasanRuntimeImportTest {
         }
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void unknownAndMalformedStartupControlsAreRejectedBeforeImport(String pack) throws Exception {
         ObjectNode input = topology(pack);
         ObjectNode flow = (ObjectNode) input.path("flows").get(0);
@@ -311,7 +320,7 @@ class IkasanRuntimeImportTest {
         }
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void inspectionListsTheRepeatedRuntimeConsumerOnce(String pack) throws Exception {
         assertThat(IkasanRuntimeImport.inventory(topology(pack).toString()).flows().get("Orders"))
                 .extracting(IkasanRuntimeImport.ObservedComponent::name).containsExactly("Poll", "Log");
@@ -324,7 +333,7 @@ class IkasanRuntimeImportTest {
         assertThatThrownBy(() -> IkasanRuntimeImport.inventory(tree.toString())).hasMessageContaining("duplicate component");
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void linkedConfigurationClassesResolveAllFourScheduledConsumerVariants(String pack) throws Exception {
         for (String variant : List.of("Scheduled Consumer", "FTP Consumer", "SFTP Consumer", "Local File Consumer")) {
             ObjectNode input = topology(pack);
@@ -344,7 +353,7 @@ class IkasanRuntimeImportTest {
         }
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void reviewOnlyHighlightsPopulatedUnappliedFieldsAndRequiredWiring(String pack) throws Exception {
         ObjectNode input = topology(pack);
         ObjectNode config = configuration();
@@ -372,7 +381,7 @@ class IkasanRuntimeImportTest {
         assertThat(mapped.review()).noneMatch(line -> line.contains("configuration fields"));
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void verifiedRuntimeDefaultsDoNotNeedReviewButRemainInProvenance(String pack) throws Exception {
         ObjectNode input = topology(pack);
         ObjectNode config = configuration();
@@ -393,7 +402,7 @@ class IkasanRuntimeImportTest {
         assertThat(mismatched.review().toString()).contains("cronExpressions", "passthroughProperties", "persistentRecovery", "recoveryTolerance");
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void changedDefaultsUnknownEmptyValuesAndWrongTypesStillNeedReview(String pack) throws Exception {
         ObjectNode input = topology(pack);
         ObjectNode config = configuration();
@@ -417,7 +426,7 @@ class IkasanRuntimeImportTest {
         assertThat(wrongTypes.review().toString()).contains("configuration fields not applied: persistentRecovery, recoveryTolerance");
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void ftpDefaultsAreQuietButChangedUnsupportedSettingsStillNeedReview(String pack) throws Exception {
         ObjectNode input = topology(pack);
         ObjectNode flow = (ObjectNode) input.path("flows").get(0);
@@ -449,7 +458,7 @@ class IkasanRuntimeImportTest {
                 .contains("configuration fields not applied: provideRelativePath");
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void xmlRuntimeClassAndConfigurationAreRecognisedWithoutGuessingInputClass(String pack) throws Exception {
         ObjectNode input = topology(pack);
         ObjectNode flow = (ObjectNode) input.path("flows").get(0);
@@ -604,7 +613,7 @@ class IkasanRuntimeImportTest {
                 .hasMessageNotContaining("sensitive");
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void importsNamedRouterBranchesWithoutChangingTheirEdges(String pack) throws Exception {
         ObjectNode tree = topology(pack);
         ObjectNode flow = (ObjectNode) tree.path("flows").get(0);
@@ -646,7 +655,7 @@ class IkasanRuntimeImportTest {
         assertThat(JSON.readTree(result.studioJson()).path("flows").get(0).path("consumer").has("cronExpression")).isFalse();
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void importsDevNullWithBuilderConstructionAndRetainsItAfterSaving(String pack) throws Exception {
         for (String identity : List.of("org.ikasan.component.endpoint.util.producer.DevNull",
                 "org.ikasan.builder.component.endpoint.DevNullProducerBuilderImpl")) {
@@ -668,7 +677,7 @@ class IkasanRuntimeImportTest {
         }
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void similarlyNamedCustomProducerRemainsAnExistingUserImplementation(String pack) throws Exception {
         ObjectNode input = topology(pack);
         ((ObjectNode) input.path("flows").get(0).path("flowElements").get(0))
@@ -680,7 +689,7 @@ class IkasanRuntimeImportTest {
         assertThat(result.review().toString()).contains("supply existing implementation example.custom.DevNull");
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void importsConcreteFtpAndSftpRuntimeClassesWithoutGenericFallback(String pack) throws Exception {
         for (String protocol : List.of("ftp", "sftp")) {
             String variant = protocol.equals("ftp") ? "FTP Producer" : "SFTP Producer";
@@ -733,7 +742,7 @@ class IkasanRuntimeImportTest {
         assertThat(result.review().toString()).contains("configuration fields not applied: remoteHost");
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void sftpImportsFilterAndMoveSettingsWhileKeepingUnsupportedValuesVisible(String pack) throws Exception {
         ObjectNode input = topology(pack);
         ObjectNode config = configuration().put("implementingClass", "org.ikasan.endpoint.sftp.consumer.SftpConsumerConfiguration");
@@ -783,7 +792,7 @@ class IkasanRuntimeImportTest {
         assertThat(mismatched.review().toString()).contains("cronExpressions", "passthroughProperties", "persistentRecovery", "recoveryTolerance");
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void sftpProducerDefaultsAreQuietButChangedValuesAndCredentialsRequireReview(String pack) throws Exception {
         ObjectNode input = topology(pack);
         ObjectNode flow = (ObjectNode) input.path("flows").get(0);
@@ -805,7 +814,7 @@ class IkasanRuntimeImportTest {
                 .contains("dontUseFileRename");
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void localFileImportPreservesPatternsAndOnlyReviewsChangedUnmappedSettings(String pack) throws Exception {
         ObjectNode input = topology(pack);
         ObjectNode config = configuration().put("implementingClass",
@@ -846,7 +855,7 @@ class IkasanRuntimeImportTest {
                         + "passthroughProperties, persistentRecovery, recoveryTolerance");
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void importsVerifiedEndpointConfigurationFields(String pack) throws Exception {
         for (Entry<String,String> example : Map.of(
                 "FTP Producer", "remoteHost", "SFTP Producer", "remoteHost",
@@ -875,7 +884,7 @@ class IkasanRuntimeImportTest {
         }
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void acceptsTopologyFixturesFromCoreIkasan(String pack) throws Exception {
         for (String resource : List.of("simpleFlow.json", "multiRecipientFlow.json")) {
             try (InputStream stream = getClass().getResourceAsStream("/studio/templates/runtime-json/" + resource)) {

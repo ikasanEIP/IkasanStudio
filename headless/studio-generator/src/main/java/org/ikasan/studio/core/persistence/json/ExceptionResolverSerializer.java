@@ -42,9 +42,13 @@ public class ExceptionResolverSerializer extends StdSerializer<ExceptionResolver
                 if (exceptionResolution == null) {
                     throw new IOException("Cannot serialize an exception resolver containing a null resolution");
                 }
-                jsonGenerator.writeFieldName(exceptionResolution.getExceptionsCaught());
+                jsonGenerator.writeFieldName(exceptionResolution.getRuleKey());
                 jsonGenerator.writeStartObject();
                     jsonGenerator.writeStringField(EXCEPTIONS_CAUGHT_KEY, exceptionResolution.getExceptionsCaught());
+                    if (exceptionResolution.getCauseClass() != null) {
+                        jsonGenerator.writeStringField(CAUSE_CLASS_KEY, exceptionResolution.getCauseClass());
+                        jsonGenerator.writeBooleanField(DIRECT_CAUSE_ONLY_KEY, exceptionResolution.isDirectCauseOnly());
+                    }
                     jsonGenerator.writeStringField(ACTION_KEY, exceptionResolution.getTheAction());
 
                         if (exceptionResolution.getComponentProperties() != null && !exceptionResolution.getComponentProperties().isEmpty()) {

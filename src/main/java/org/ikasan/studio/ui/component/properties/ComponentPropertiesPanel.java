@@ -802,7 +802,7 @@ public class ComponentPropertiesPanel extends PropertiesPanel {
         JBTextArea text = new JBTextArea(StudioBundle.message("adoption.readOnly"));
         if (getSelectedComponent() instanceof ExceptionResolver resolver) {
             for (ExceptionResolution rule : resolver.getExceptionResolutionList()) {
-                text.append("\n" + rule.getExceptionsCaught() + " → " + rule.getTheAction());
+                text.append("\n" + ExceptionResolutionEditBox.ruleLabel(rule) + " → " + rule.getTheAction());
                 if (rule.getComponentProperties() != null) {
                     rule.getComponentProperties().forEach((key, value) -> text.append("\n    " + key + " = " + value.getValue()));
                 }

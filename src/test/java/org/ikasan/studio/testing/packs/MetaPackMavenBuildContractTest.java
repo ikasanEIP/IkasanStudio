@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class MetaPackMavenBuildContractTest {
     @ParameterizedTest
-    @CsvSource({"V3.3.9,11", "V4.1.6,17", "V5.1.0,25"})
+    @CsvSource({"V3.3.9,11", "V4.1.6,17", "V5.1.0,25", "V5.2.1,25"})
     void renderingUsesPackBuildDefaultsWithoutChangingTheApplicationLayout(String pack, String javaVersion) throws Exception {
         Module module = Module.moduleBuilder().version(pack).name("Build contract").applicationPackageName("org.example")
                 .port("8080").h2PortNumber("8081").h2WebPortNumber("8082").flows(List.of()).build();

@@ -18,13 +18,19 @@ class PackagedArtifactsTest {
         assertThrows(ClassNotFoundException.class,
                 () -> Class.forName("com.intellij.openapi.application.ApplicationManager"));
         assertTrue(ApplicationTemplate.class.getProtectionDomain().getCodeSource().getLocation().getPath().endsWith(".jar"));
-        List<String> expected = List.of("V3.3.9", "V4.1.6", "V5.1.0");
+        List<String> expected = List.of("V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1");
         assertEquals(new HashSet<>(expected), new HashSet<>(ComponentLibrary.getMetapackList()));
         for (String version : expected) {
             URL resource = getClass().getClassLoader().getResource("studio/metapack/" + version + "/metapack.json");
             assertNotNull(resource);
             assertEquals("jar", resource.getProtocol());
-            String artifact = version.startsWith("V3") ? "studio-pack-v3" : version.startsWith("V4") ? "studio-pack-v4" : "studio-pack-v5-release";
+            String artifact = switch (version) {
+                case "V3.3.9" -> "studio-pack-v3";
+                case "V4.1.6" -> "studio-pack-v4";
+                case "V5.1.0" -> "studio-pack-v5-release";
+                case "V5.2.1" -> "studio-pack-v5-2";
+                default -> throw new AssertionError(version);
+            };
             MetaPackManifest manifest = ComponentLibrary.getMetaPackManifest(version);
             assertTrue(resource.toString().contains(artifact + "-" + manifest.packVersion() + ".jar!"),
                     "Pack resources must come from their individually versioned artifact: " + resource);

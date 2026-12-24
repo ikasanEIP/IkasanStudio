@@ -53,7 +53,7 @@ class SourceBuilderSettingsRecoveryTest {
     }
     SourceModuleImport.Analysis analyse() throws Exception { return SourceModuleImport.analyse(source(), target(), () -> { }); }
 
-    @ParameterizedTest @ValueSource(strings={"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings={"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void recoversLiteralClassThroughMetaPackAndPersistsItWithBackup(String pack) throws Exception {
         fixture(pack, "Payload.class", null);
         Analysis analysis = analyse(); Plan plan = SourceBuilderSettingsRecovery.preview(analysis);

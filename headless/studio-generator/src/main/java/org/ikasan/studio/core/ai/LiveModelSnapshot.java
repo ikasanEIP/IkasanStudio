@@ -16,6 +16,7 @@ public final class LiveModelSnapshot {
     public static Map<String, Object> capture(Module module) {
         Map<String, Object> result = properties(module);
         if (module.isWiretapManagementEnabled()) result.put("wiretapManagementEnabled", true);
+        if (!module.getRemovedLogTriggers().isEmpty()) result.put(Module.REMOVED_LOG_TRIGGERS, List.copyOf(module.getRemovedLogTriggers()));
         result.put("flows", module.getFlows().stream().map(LiveModelSnapshot::flow).toList());
         return result;
     }
@@ -30,10 +31,19 @@ public final class LiveModelSnapshot {
         result.put("transitions", transitions);
         if (flow.getExceptionResolver() != null) {
             ExceptionResolver resolver = flow.getExceptionResolver();
-            Map<String, Object> resolutions = properties(resolver);
-            resolver.getIkasanExceptionResolutionMap().forEach((key, resolution) -> resolutions.put(key,
-                    Map.of("exceptionsCaught", resolution.getExceptionsCaught(), "action", resolution.getTheAction(),
-                            "actionProperties", properties(resolution))));
+            // Cause rules are evaluated in insertion order. Sorting them can change recovery behaviour.
+            Map<String, Object> resolutions = new LinkedHashMap<>(properties(resolver));
+            resolver.getIkasanExceptionResolutionMap().forEach((key, resolution) -> {
+                Map<String, Object> rule = new LinkedHashMap<>();
+                rule.put("exceptionsCaught", resolution.getExceptionsCaught());
+                rule.put("action", resolution.getTheAction());
+                rule.put("actionProperties", properties(resolution));
+                if (resolution.getCauseClass() != null) {
+                    rule.put("causeClass", resolution.getCauseClass());
+                    rule.put("directCauseOnly", resolution.isDirectCauseOnly());
+                }
+                resolutions.put(key, rule);
+            });
             result.put("exceptionResolver", resolutions);
         }
         return result;

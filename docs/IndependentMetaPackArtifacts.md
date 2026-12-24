@@ -11,14 +11,15 @@ The IntelliJ plugin, generator, test kit and official packs remain in this repos
 | `studio-pack-v3` | `studio-pack-v3` | `V3.3.9` | `3.3.9` | `0.1.5-SNAPSHOT` |
 | `studio-pack-v4` | `studio-pack-v4` | `V4.1.6` | `4.1.6` | `0.1.6-SNAPSHOT` |
 | `studio-pack-v5-release` | `studio-pack-v5-release` | `V5.1.0` | `5.1.0` | `1.0.15` |
+| `studio-pack-v5-2` | `studio-pack-v5-2` | `V5.2.1` | `5.2.1` | `1.0.0` |
 
-`studio-pack-v5-release:1.0.15` is the normally bundled released adapter for `V5.1.0`.
+Studio bundles both Ikasan 5 adapters. [V5.2.1](../headless/studio-pack-v5-2/README.md) has its own manifest, revision and migration rules.
 The unused `studio-pack-v5` snapshot module and optional activation payload have been removed.
 The standalone Maven [Ikasan 5 authoring example](../ikasan-studio-ancillary/ikasan5-metapack/README.md)
 targets runtime 5.1.0 with the distinct ID `ExampleIkasan5`.
 The released resources and verification instructions are under [headless/studio-pack-v5-release](../headless/studio-pack-v5-release/README.md). Historical snapshot verification reports record their original checkout; they do not describe the current bundled packs.
 
-Each pack JAR contains resources for one pack, including its manifest, descriptors, templates, images and any bundled documentation, migration rules or Shell environment files. It has no production dependency on the generator, test kit, IntelliJ or another pack. The published metadata for `studio-bundled-packs` selects all three exact revisions. The plugin consumes this bundle, and its ZIP includes the three pack JARs. Keep the resources in their individual JARs.
+Each pack JAR contains resources for one pack, including its manifest, descriptors, templates, images and any bundled documentation, migration rules or Shell environment files. It has no production dependency on the generator, test kit, IntelliJ or another pack. The published metadata for `studio-bundled-packs` selects all four exact revisions. The plugin consumes this bundle, and its ZIP includes the four pack JARs. Keep the resources in their individual JARs.
 
 ### Component dependencies
 
@@ -31,6 +32,7 @@ flowchart TB
     B --> V3["studio-pack-v3<br/>V3.3.9 resources"]
     B --> V4["studio-pack-v4<br/>V4.1.6 resources"]
     B --> V5["studio-pack-v5-release<br/>V5.1.0 resources"]
+    B --> V52["studio-pack-v5-2<br/>V5.2.1 resources"]
     T["studio-test-kit<br/>Reusable test contracts"] --> G
 ```
 
@@ -69,6 +71,7 @@ From the repository root:
 ./gradlew -p headless :studio-pack-v3:test
 ./gradlew -p headless :studio-pack-v4:test
 ./gradlew -p headless :studio-pack-v5-release:test
+./gradlew -p headless :studio-pack-v5-2:test
 
 # Inspect publication metadata; this does not publish anything
 ./gradlew -p headless generatePomFileForLibraryPublication
@@ -78,7 +81,7 @@ From the repository root:
 ./gradlew buildPlugin
 ```
 
-JARs are in `headless/<project>/build/libs/`. POMs are in `headless/<project>/build/publications/library/pom-default.xml`. The bundle POM records all three pack versions. Individual pack POMs have no production dependencies. Test reports are in each module's `build/reports/tests/test/` directory.
+JARs are in `headless/<project>/build/libs/`. POMs are in `headless/<project>/build/publications/library/pom-default.xml`. The bundle POM records all four pack versions. Individual pack POMs have no production dependencies. Test reports are in each module's `build/reports/tests/test/` directory.
 
 ## Releasing one pack
 
@@ -109,4 +112,4 @@ expressions before installing them; never suppress their validation failures. AP
 adds semantic Java package-name validation. Released V5.1.0 revision 1.0.2 contains
 this change; saved revision locks require explicit adoption with backup.
 
-Generator API 3 introduced the engine-owned [independent H2 launcher](IndependentH2.md). All three bundled packs use API 8 for [distribution profiles](ProjectLayout.md#distribution-profiles). Keep that requirement when adapting a current baseline.
+Generator API 3 introduced the engine-owned [independent H2 launcher](IndependentH2.md). All four bundled packs use API 8 for [distribution profiles](ProjectLayout.md#distribution-profiles). Keep that requirement when adapting a current baseline.

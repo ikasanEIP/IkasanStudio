@@ -111,7 +111,7 @@ From a separate copy of your Studio project:
 
 `validate` checks the model, pack structure and revision lock. Compilation, tests and runtime checks remain separate. `render` writes a preview of the generated artifacts, model, catalogue and Maven files into a **new directory outside the source project**. Existing output directories are rejected. The preview leaves the original project unchanged and omits developer implementations, local settings and business tests.
 
-Custom pack validation/rendering does not enable arbitrary pack-to-pack migration. `preview`/`apply` still support only **V3.3.9 ↔ V4.1.6**. CLI errors return **1**; successful validation/rendering return **0**. Project revision guards still apply after moving the tools. To switch pack artifacts, produce a new reviewed export instead of editing the manifest or copying untracked JARs into it.
+Custom pack validation/rendering does not enable arbitrary pack-to-pack migration. `preview`/`apply` support **V3.3.9 ↔ V4.1.6** and **V5.1.0 → V5.2.1**. CLI errors return **1**; successful validation/rendering return **0**. Project revision guards still apply after moving the tools. To switch pack artifacts, produce a new reviewed export instead of editing the manifest or copying untracked JARs into it.
 
 Pack export includes descriptors/templates/artwork, not the application’s Maven dependencies or external services. Maven verification still needs those dependencies in a cache or accessible repository, and the application’s tests must establish real delivery, idle readiness and later delivery. Generic developer distributions built with `distZip` remain bundled-only until exported with a project selection; older generic distributions without a portable pack directory retain their existing CLI behaviour.
 
@@ -187,12 +187,16 @@ See [generated verification baselines](GeneratedVerification.md).
 
 ## Perform the upgrade from the command line
 
-Supported paths are **V3.3.9 ↔ V4.1.6**. Stop the module, save changes and **close the project
+Supported paths are **V3.3.9 ↔ V4.1.6** and **V5.1.0 → V5.2.1**. Stop the module, save changes and **close the project
 in IntelliJ** before CLI apply. The standalone tool cannot coordinate with Studio's
 in-memory model, pending edits or IDE generation guards. Use a single CLI writer.
 
 Run the commands from the workspace root. Replace `/path/to/tools` with the extracted
 distribution. Use the source JDK for the first Maven build and Java 17 or newer for the CLI.
+
+For a **V5.1.0 → V5.2.1** upgrade, use JDK 25 throughout. Replace the V4 preview command below with
+`/path/to/tools/bin/studio-cli preview --project . --to V5.2.1 --plan migration-plan.json`.
+Keep the same before and after checks. This upgrade has no developer import replacements.
 
 ```sh
 python3 /path/to/tools/bin/studio_upgrade.py verify . --report migration-before
@@ -221,12 +225,14 @@ databases or external messages. Compilation/test failure after apply leaves the 
 applied, with evidence available for diagnosis.
 
 Reopen the project and reload Maven after CLI migration. Set the project/Maven/run JDKs
-in IntelliJ yourself (Java 11 for V3.3.9, Java 17 for V4.1.6); the CLI does not modify IDE
+in IntelliJ yourself (Java 11 for V3.3.9, Java 17 for V4.1.6, Java 25 for V5.2.1); the CLI does not modify IDE
 workspace settings. **Restore Previous Ikasan Migration** in Studio can review and restore
 the CLI's recovery snapshot. Keep a version-control backup as usual.
 
 `compare --plan` checks the exact source/target models produced by the engine preview,
-including supported property and exception mappings. You can also create a CLI preview
+including supported property and exception mappings. For the 5.2.1 upgrade, comparison without
+a plan permits the runtime selector, pack ID and revision lock to change. The other model settings,
+type names, Java sources and tests must match. You can also create a CLI preview
 before an IDE migration and use it for comparison without applying it from the CLI.
 
 Verification exit codes: **0** PASS, **1** failure, **2** incomplete (no successful test
@@ -257,7 +263,7 @@ release checks or tests for each developer's integrations.
 
 Reports include a **How to resolve the findings** section for each failed or incomplete check.
 Maven's `-V` banner records the Java version used by the build. Comparisons show the target
-minimum JDK (11 for V3.3.9, 17 for V4.1.6) and the recorded Maven Java version. Older logs
+minimum JDK (11 for V3.3.9, 17 for V4.1.6, 25 for both V5 releases) and the recorded Maven Java version. Older logs
 without that banner are labelled **not recorded**; the comparison does not infer a past JVM
 from your current environment. Maven toolchains may select a different compiler.
 

@@ -5,12 +5,15 @@ version's notes, or the Unreleased notes while that version is being prepared.
 
 ## [Unreleased]
 
+- Studio now includes **Ikasan 5.2.1** alongside **5.1.0**. Existing projects keep their selected version. Choose **Migrate Ikasan Version…** to preview the 5.2.1 update, review Maven and generated file changes and save a recovery snapshot on apply. Both versions use JDK 25.
+- In 5.2.1 the Exception Resolver can choose an action by the cause of a failure. The canvas logging commands use native log triggers on debug launches. These triggers persist in the module database and log payloads at INFO. Runtime import accepts Blue Console links ending in `/flows` or `/modules`.
+
 - Adopted flows marked **Java managed** are read-only on the canvas. Inspect their properties, jump to the original builder or choose **Transfer Flow to Studio…** to preview a change of ownership for one flow.
 - New projects explain their shared settings in `ikasan-studio.properties` beside the parent POM. Studio reads existing layouts in place and offers a reviewed recovery when the settings can be reconstructed safely.
 - **Enable Studio on Existing Module…** and `studio-cli inspect-adoption` can compare Java flow builders with runtime metadata before import, even when a component has no palette entry. New adoptions keep existing Maven dependencies and compiler settings by default. Review proposed changes, keep original flow builders or transfer selected flows to Studio.
 - New setup and archetype projects compile sibling `generated/` and `jar/src/` trees into one application JAR. Shared module settings live under `config/`. The default `local` run configuration layers test and private overrides. Earlier Studio layouts stay in place.
 
-- New Ikasan 4 and 5 projects default to file-based Ikasan Shell. Use **Tools → Ikasan Studio → Distribution Profile…** for Configuration Service or Studio Standalone. Source import can suggest a profile from the original assembly. New Shell ZIPs use `<deployment>-distribution-<version>.zip` with launchers directly inside the versioned directory. Existing builds keep their profile and ZIP name until review. The bundled pack revisions are 0.1.5-SNAPSHOT for V3, 0.1.6-SNAPSHOT for V4 and 1.0.15 for V5.
+- New Ikasan 4 and 5 projects default to file-based Ikasan Shell. Use **Tools → Ikasan Studio → Distribution Profile…** for Configuration Service or Studio Standalone. Source import can suggest a profile from the original assembly. New Shell ZIPs use `<deployment>-distribution-<version>.zip` with launchers directly inside the versioned directory. Existing builds keep their profile and ZIP name until review. The bundled pack revisions are 0.1.5-SNAPSHOT for V3, 0.1.6-SNAPSHOT for V4, 1.0.15 for V5.1.0 and 1.0.0 for V5.2.1.
 
 - The **Harness** cog now shows available component tests before the first launch. Create a JMS reader from the cog, even for an imported producer with its own configuration ID.
 

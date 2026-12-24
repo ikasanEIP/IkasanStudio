@@ -134,7 +134,7 @@ class DistributionProfileTest {
         assertThat(DistributionScaffolding.prepare(root, pack)).isEmpty();
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void switchesProfilesWithoutRepackagingTheApplicationReactor(String id) throws Exception {
         MetaPackManifest pack = setup(id, STUDIO_STANDALONE);
         Path pom = root.resolve("distribution/pom.xml");

@@ -21,6 +21,7 @@ public final class UserImportMigration {
 
     public static List<MigrationWorkspace.Change> prepare(Path root, ModelMigration.Plan plan) throws Exception {
         Map<String,String> prefixes = MigrationRules.load(plan.sourceVersion(), plan.targetVersion()).userImportPrefixes();
+        if (prefixes.isEmpty()) return List.of();
         List<MigrationWorkspace.Change> changes = new ArrayList<>();
         Path source = root.resolve(StudioProjectLayout.applicationPath(root, "user/src/main/java"));
         for (Path p = source; p != null && p.startsWith(root); p = p.getParent())

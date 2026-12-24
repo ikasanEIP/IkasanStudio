@@ -19,6 +19,7 @@ import org.ikasan.studio.core.diagnostics.StudioDiagnosticEvent;
 import org.ikasan.studio.core.metapack.ComponentLibrary;
 import org.ikasan.studio.core.metapack.model.ComponentPropertyMeta;
 import org.ikasan.studio.core.model.ModelUtils;
+import org.ikasan.studio.core.model.ikasan.instance.decorator.DECORATOR_POSITION;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -35,11 +36,23 @@ public class Module extends BasicElement {
     public static final Logger LOG = LoggerFactory.getLogger(Module.class);
     public static final String DUMB_MODULE_VERSION = "DUMB_MODULE";     // Allows creation of emergency model to cope with crash scenarios
     public static final String WIRETAP_MANAGEMENT_ENABLED_JSON_TAG = "wiretapManagementEnabled";
+    public static final String REMOVED_LOG_TRIGGERS = "removedLogTriggers";
 
     @JsonPropertyOrder(alphabetic = true)
     @JsonSetter(nulls = Nulls.SKIP)   // If the supplied value is null, ignore it.
     private List<Flow> flows;
     private boolean wiretapManagementEnabled;
+    // A removed decorator may still be in the runtime database. Keep only explicit removals for
+    // this module, independently of flow copies, so we never have to clear all the operator's triggers.
+    public record LogTrigger(String flow, DECORATOR_POSITION position, String component) {
+        public LogTrigger {
+            if (flow == null || flow.isBlank() || component == null || component.isBlank()
+                    || position == null || position == DECORATOR_POSITION.UNKNOWN) {
+                throw new IllegalArgumentException("A log trigger needs a flow, a position and a component.");
+            }
+        }
+    }
+    private final Set<LogTrigger> removedLogTriggers = new LinkedHashSet<>();
 
     /**
      * Create a new basic module with a specific meta-pack version.

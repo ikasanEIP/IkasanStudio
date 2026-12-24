@@ -14,6 +14,7 @@ dependencies {
     api(project(":studio-pack-v3"))
     api(project(":studio-pack-v4"))
     api(project(":studio-pack-v5-release"))
+    api(project(":studio-pack-v5-2"))
     testImplementation(project(":studio-test-kit"))
     testImplementation("commons-io:commons-io:2.22.0")
     // The shared SMTP fixture compiles and runs the same javax.mail helper shipped by both packs.
@@ -47,16 +48,20 @@ sourceSets {
 }
 
 // Isolated provider classpaths let the generated helper be compiled and exercised against
-// both javax.jms (V3) and jakarta.jms (V4), without leaking broker dependencies into the kit.
-for ((suffix, packVersion) in mapOf("v3" to "3.3.9", "v4" to "4.1.6", "v5" to "5.1.0")) {
+// both javax.jms (V3) and jakarta.jms (V4/V5), without leaking broker dependencies into the kit.
+for ((suffix, packVersion) in mapOf("v3" to "3.3.9", "v4" to "4.1.6", "v5" to "5.1.0", "v52" to "5.2.1")) {
     val providerClasspath = configurations.create("activeMqTestRuntime$suffix") {
         isCanBeConsumed = false
         isCanBeResolved = true
     }
     dependencies.add(providerClasspath.name, dependencies.platform("org.ikasan:ikasan-eip-standalone-bom:$packVersion"))
     // Use the same explicit security overrides as generated JMS applications.
-    val manifestFile = if (suffix == "v5") file("../studio-pack-v5-release/src/main/resources/studio/metapack/V$packVersion/metapack.json")
-        else file("../../src/main/resources/studio/metapack/V$packVersion/metapack.json")
+    val adapter = when (suffix) {
+        "v5" -> "../studio-pack-v5-release"
+        "v52" -> "../studio-pack-v5-2"
+        else -> "../.."
+    }
+    val manifestFile = file("$adapter/src/main/resources/studio/metapack/V$packVersion/metapack.json")
     val manifest = groovy.json.JsonSlurper().parse(manifestFile) as Map<*, *>
     val overrides = manifest["compatibilityOverrides"] as List<*>
     for (artifact in listOf("activemq-client", "activemq-broker")) {

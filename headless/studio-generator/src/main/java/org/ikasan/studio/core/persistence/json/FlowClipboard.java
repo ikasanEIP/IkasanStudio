@@ -92,9 +92,13 @@ public final class FlowClipboard {
             for (ExceptionResolution resolution : flow.getExceptionResolver().getExceptionResolutionList()) {
                 Map<String, Object> value = new LinkedHashMap<>();
                 value.put(ComponentMeta.EXCEPTIONS_CAUGHT_KEY, resolution.getExceptionsCaught());
+                if (resolution.getCauseClass() != null) {
+                    value.put(ComponentMeta.CAUSE_CLASS_KEY, resolution.getCauseClass());
+                    value.put(ComponentMeta.DIRECT_CAUSE_ONLY_KEY, resolution.isDirectCauseOnly());
+                }
                 value.put(ComponentMeta.ACTION_KEY, resolution.getTheAction());
                 value.put(ComponentMeta.ACTION_PROPERTIES_KEY, properties(resolution));
-                resolutions.put(resolution.getExceptionsCaught(), value);
+                resolutions.put(resolution.getRuleKey(), value);
             }
             snapshot.put("exceptionResolver", resolutions);
         }

@@ -50,6 +50,8 @@
     "isEndpoint": { "type": "boolean" },
     "isInternalEndpoint": { "type": "boolean" },
     "usesBuilderInFactory": { "type": "boolean" },
+    "supportsExceptionCauses": { "type": "boolean", "description": "The exception resolver template supports matching a direct or nested cause." },
+    "nativeLogTriggers": { "type": "boolean", "description": "The module properties template supports native log triggers." },
     "useImplementingClassInFactory": { "type": "boolean" },
     "supportsTestMailServer": { "type": "boolean" },
     "supportsTestSftpServer": { "type": "boolean" },

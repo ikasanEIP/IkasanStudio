@@ -169,6 +169,47 @@ class UpgradeTest(unittest.TestCase):
         self.assertNotEqual(tool.normalized(before), tool.normalized(after))
         self.assertEqual('V3.3.9', tool.model_version({'version': 'V3.3.9'}))
 
+    def test_v5_update_preserves_application_version_types_settings_and_sources(self):
+        before = self.report()
+        before.update(version='V5.1.0', model={
+            'modelFormat': 'ikasan-studio-documents',
+            'module': {'ikasanVersion': '5.1.0', 'version': 'app-2', 'flows': [{'fromType': 'javax.jms.Message'}]},
+            'studio': {'metaPack': 'V5.1.0', 'metaPackRevision': '1.0.15', 'port': 8080}})
+        after = copy.deepcopy(before)
+        after['version'] = 'V5.2.1'
+        after['model']['module']['ikasanVersion'] = '5.2.1'
+        after['model']['studio'].update(metaPack='V5.2.1', metaPackRevision='1.0.0')
+        self.assertEqual('PASS', tool.comparison(before, after)['status'])
+        self.assertEqual(25, tool.comparison(before, after)['javaEnvironment']['After']['minimum'])
+        self.assertNotEqual('PASS', tool.comparison(after, before)['status'])
+        for section, field, value in [('module', 'version', 'app-3'), ('module', 'ikasanVersion', '5.1.0'),
+                                      ('studio', 'port', 8081), ('module', 'flows', [{'fromType': 'jakarta.jms.Message'}])]:
+            with self.subTest(field=field):
+                changed = copy.deepcopy(after)
+                changed['model'][section][field] = value
+                self.assertNotEqual('PASS', tool.comparison(before, changed)['status'])
+        after['userSourceHashes']['user/src/Order.java'] = 'def'
+        self.assertNotEqual('PASS', tool.comparison(before, after)['status'])
+
+    def test_v5_plan_cannot_authorize_developer_import_edits(self):
+        before, after = self.report(), self.report()
+        path = 'jar/src/main/java/Converter.java'
+        model_change = {'path': tool.MODEL.as_posix()}
+        source_change = {'path': path}
+        for report, phase, version, source in [(before, 'before', 'V5.1.0', b'import javax.jms.Message;'),
+                                               (after, 'after', 'V5.2.1', b'import jakarta.jms.Message;')]:
+            report.update(version=version, developerRoot='jar', model={'version': version, 'flows': []},
+                          userSourceHashes={path: hashlib.sha256(source).hexdigest()})
+            model_change[phase] = base64.b64encode(json.dumps(report['model']).encode()).decode()
+            source_change[phase] = base64.b64encode(source).decode()
+        plan = {'updateUserImports': True, 'changes': [model_change, source_change]}
+        self.assertEqual('FAIL', tool.comparison(before, after, plan)['status'])
+
+    def test_v5_compiler_diagnostic_points_to_java_25(self):
+        for version in ('V5.1.0', 'V5.2.1'):
+            diagnostics = tool.build_diagnostics('release version 25 not supported', version)
+            self.assertIn('JDK 25', diagnostics[0]['fix'])
+
     def test_report_timestamps_preserve_original_verification_times(self):
         before = self.report(); after = copy.deepcopy(before)
         before['verifiedAt'] = '2026-09-26T12:00:00+00:00'

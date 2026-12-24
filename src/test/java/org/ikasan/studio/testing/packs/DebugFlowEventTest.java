@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class DebugFlowEventTest {
     @Test
     void debugPayloadKeepsItsHistoricalModelKey() throws Exception {
-        for (String pack : List.of("V3.3.9", "V4.1.6", "V5.1.0")) {
+        for (String pack : List.of("V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1")) {
             ComponentMeta payload = ComponentLibrary.getIkasanComponentByKeyMandatory(pack, "Debug Transition");
             assertEquals("Debug Payload", payload.getDisplayName());
             assertEquals(ComponentMeta.DEBUG_KEY, payload.getAdditionalKey());
@@ -34,7 +34,7 @@ class DebugFlowEventTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void eventProbeRendersAsConverterAndPreservesTheUpstreamPayloadContract(String pack) throws Exception {
         Flow flow = TestFixtures.getEventGeneratingConsumerCustomConverterDevNullProducerFlow(pack);
         FlowRoute route = flow.getFlowRoute();

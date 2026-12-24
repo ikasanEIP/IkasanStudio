@@ -22,6 +22,8 @@ import org.ikasan.studio.core.model.ikasan.instance.*;
 import org.ikasan.studio.core.model.ikasan.instance.Flow;
 import org.ikasan.studio.core.model.ikasan.instance.FlowElement;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
+import org.ikasan.studio.core.model.ikasan.instance.decorator.DECORATOR_POSITION;
+import org.ikasan.studio.core.model.ikasan.instance.decorator.Decorator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -29,18 +31,42 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Rendering is portable; Maven compilation is a separate, explicit Java 25 development gate. */
 class DevelopmentFixtureTest {
-    static final String PACK = "V5.1.0";
+    static final String PACK = System.getProperty("studio.v5.pack", "V5.1.0");
     @TempDir Path temporary;
 
-    @Test void rendersApplicationAgainstSnapshotBom() throws Exception {
+    @Test void rendersApplicationAgainstReleaseBom() throws Exception {
         FlowElement consumer = element("Event Generating Consumer", "Input");
         FlowElement producer = element("Dev Null Producer", "Output");
         Flow flow = Flow.flowBuilder().metapackVersion(PACK).name("Example Flow").consumer(consumer).build();
         flow.setFlowRoute(FlowRoute.flowRouteBuilder().flow(flow).flowElements(new ArrayList<>(List.of(producer))).build());
         Module module = Module.moduleBuilder().version(PACK).name("Ikasan5Review")
                 .applicationPackageName("org.example").port("8080").h2PortNumber("8092")
-                .h2WebPortNumber("8093").flows(List.of(flow)).build();
+                .h2WebPortNumber("8093").flows(new ArrayList<>(List.of(flow))).build();
+        boolean testRecovery = ComponentLibrary.getExceptionResolverMetaMandatory(PACK).isSupportsExceptionCauses();
+        if (testRecovery) {
+            // Keep the delivery test independent. A flow with a resolver requires a bespoke test path.
+            Flow recovery = Flow.flowBuilder().metapackVersion(PACK).name("Recovery Check")
+                    .consumer(element("Event Generating Consumer", "Source")).build();
+            recovery.setFlowRoute(FlowRoute.flowRouteBuilder().flow(recovery)
+                    .flowElements(new ArrayList<>(List.of(element("Dev Null Producer", "Sink")))).build());
+            ExceptionResolver resolver = new ExceptionResolver(PACK, recovery);
+            for (String action : List.of("stop", "ignoreException", "excludeEvent")) {
+                resolver.addExceptionResolution(ExceptionResolution.exceptionResolutionBuilder().metapackVersion(PACK)
+                        .exceptionsCaught("java.lang.IllegalStateException.class").theAction(action)
+                        .causeClass(action.equals("stop") ? null : "java.io.IOException.class")
+                        .directCauseOnly(action.equals("ignoreException")).build());
+            }
+            recovery.setExceptionResolver(resolver);
+            module.getFlows().add(recovery);
+        }
+        if (module.getComponentMeta().isNativeLogTriggers()) {
+            module.getRemovedLogTriggers().add(new Module.LogTrigger(flow.getIdentity(), DECORATOR_POSITION.AFTER, "Output"));
+            producer.addDecorator(Decorator.decoratorBuilder().type("LogWiretap").name("BEFORE Output")
+                    .configurationId("0").build());
+        }
         Map<String,String> files = render(module);
+        // The console fixture supplies the recovery assertions in place of the generated TODO scenario.
+        if (testRecovery) files.remove("src/test/java/org/ikasan/studio/flowtests/RecoveryCheckFlowTest.java");
         try (InputStream input = Objects.requireNonNull(getClass().getResourceAsStream("/application/console.java.txt"))) {
             files.put("src/test/java/org/ikasan/studio/flowtests/BlueConsoleTest.java",
                     new String(input.readAllBytes(), StandardCharsets.UTF_8));
@@ -90,7 +116,7 @@ class DevelopmentFixtureTest {
         files.put("src/main/resources/studio-flow-test-wiring.json", ModuleTestWiring.create(module));
         String parent = "<project><modelVersion>4.0.0</modelVersion><groupId>org.ikasan.studio.probe</groupId>"
                 + "<artifactId>parent</artifactId><version>1.0-SNAPSHOT</version><packaging>pom</packaging>"
-                + "<properties><version.ikasan>5.1.0</version.ikasan></properties></project>";
+                + "<properties><version.ikasan>" + manifest.ikasanVersion() + "</version.ikasan></properties></project>";
         String application = "<project><modelVersion>4.0.0</modelVersion><groupId>org.ikasan.studio.probe</groupId>"
                 + "<artifactId>probe-application</artifactId><version>1.0-SNAPSHOT</version></project>";
         for (Flow flow : module.getFlows()) {
@@ -111,7 +137,7 @@ class DevelopmentFixtureTest {
         assertTrue(files.values().stream().noneMatch(code -> code.contains("javax.annotation.Resource")),
                 "Spring 7 injection must use Jakarta annotations");
         assertTrue(files.get("src/main/java/org/ikasan/studio/boot/ModuleConfig.java").contains("jakarta.annotation.Resource"));
-        assertTrue(files.get("pom.xml").contains("5.1.0"));
+        assertTrue(files.get("pom.xml").contains("<version.ikasan>" + manifest.ikasanVersion() + "</version.ikasan>"));
         assertFalse(files.get("pom.xml").contains("6.2.4"));
         return files;
     }

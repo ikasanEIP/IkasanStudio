@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class BundledComponentDocumentationTest {
     @ParameterizedTest
-    @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void packagedGuidesCoverCoreComponentsAndPreserveImportantVersionSpecificGuidance(String pack) throws Exception {
         Set<String> documented = ComponentLibrary.getIkasanComponents(pack).values().stream()
                 .filter(component -> component.getDocumentation() != null)

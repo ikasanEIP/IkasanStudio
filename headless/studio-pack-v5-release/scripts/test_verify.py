@@ -4,7 +4,6 @@ import zipfile
 import tempfile
 from pathlib import Path
 import unittest
-from unittest.mock import patch
 import verify
 
 
@@ -36,8 +35,7 @@ class RuntimeEvidenceTest(unittest.TestCase):
                 folder.mkdir(parents=True)
                 (folder / "TEST-Transport.xml").write_text(
                     f'<testsuite name="Transport" tests="1" failures="{failures}" errors="0" skipped="0"/>')
-            with patch.object(verify, "PACK", root):
-                results = verify.test_results(root)
+            results = verify.test_results(root, root)
             self.assertEqual(2, len(results))
             self.assertEqual(1, sum(r["failures"] for r in results))
             self.assertFalse(verify.runtime_reports_pass(results))
@@ -121,6 +119,25 @@ class DependencyAuditTest(unittest.TestCase):
 
 
 class ReactorArchiveTest(unittest.TestCase):
+    def test_combined_application_requires_both_source_roots_and_excludes_tests(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            app = root / "jar/target/app.jar"
+            tests = root / "user-flow-tests/target/tests.jar"
+            for path in (app, tests):
+                path.parent.mkdir(parents=True)
+                with zipfile.ZipFile(path, "w"):
+                    pass
+            with zipfile.ZipFile(app, "a") as jar:
+                jar.writestr("org/ikasan/studio/boot/Application.class", b"fixture")
+            self.assertIn("TransportConverter.class", str(verify.reactor_archive_errors(root)))
+            with zipfile.ZipFile(app, "a") as jar:
+                jar.writestr("org/example/transport/transport/TransportConverter.class", b"fixture")
+            self.assertFalse(verify.reactor_archive_errors(root))
+            with zipfile.ZipFile(app, "a") as jar:
+                jar.writestr("BOOT-INF/classes/org/ikasan/studio/flowtests/support/Helper.class", b"fixture")
+            self.assertIn("test classes", str(verify.reactor_archive_errors(root)))
+
     def test_separation_and_test_leak_detection(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

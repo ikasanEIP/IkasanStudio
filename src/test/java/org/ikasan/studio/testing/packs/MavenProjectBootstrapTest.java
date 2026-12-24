@@ -65,7 +65,7 @@ class MavenProjectBootstrapTest {
         assertThat(Files.readString(root.resolve("jar").resolve(editedPath))).isEqualTo(edited);
     }
 
-    @ParameterizedTest @ValueSource(strings={"V3.3.9","V4.1.6","V5.1.0"})
+    @ParameterizedTest @ValueSource(strings={"V3.3.9","V4.1.6","V5.1.0", "V5.2.1"})
     void plansWithoutWritingAndPreservesSourcesDependenciesAndInstructions(String pack) throws Exception {
         project(); Files.writeString(root.resolve("AGENTS.md"),"developer instructions");
         Plan plan=MavenProjectBootstrap.prepare(root,new Options(pack,"org.example",12450));

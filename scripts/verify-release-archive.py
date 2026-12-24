@@ -52,7 +52,7 @@ def audit(archive, root):
             for required in ("bin/studio-cli", "bin/studio-cli.bat", "bin/studio_upgrade.py", "README.md", "CommandLineMigration.md", "LICENSE.txt"):
                 if not any(name.endswith("/" + required) for name in entries):
                     errors.append("Missing offline tool: " + required)
-            required_artifacts = ["studio-cli-", "studio-generator-", "studio-pack-v3-", "studio-pack-v4-", "studio-pack-v5-release-"]
+            required_artifacts = ["studio-cli-", "studio-generator-", "studio-pack-v3-", "studio-pack-v4-", "studio-pack-v5-release-", "studio-pack-v5-2-"]
             for artifact in required_artifacts:
                 if not any("/lib/" + artifact in name and name.endswith(".jar") for name in entries):
                     errors.append("Missing offline runtime artifact: " + artifact)
@@ -114,6 +114,26 @@ def audit(archive, root):
             name = path.relative_to(release_source).as_posix()
             if hashlib.sha256(path.read_bytes()).hexdigest() not in resources.get(name, []):
                 errors.append("Missing or changed Ikasan 5.1.0 release resource: " + name)
+    # The newer adapter shares the previous catalogue and templates, with a release-specific
+    # selector and help links. Check the assembled resources even on a clean archive-only checkout.
+    release_source_52 = root / "headless/studio-pack-v5-2/src/main/resources"
+    for path in release_source_52.rglob("*"):
+        if path.is_file():
+            name = path.relative_to(release_source_52).as_posix()
+            if hashlib.sha256(path.read_bytes()).hexdigest() not in resources.get(name, []):
+                errors.append("Missing or changed Ikasan 5.2.1 release resource: " + name)
+    for path in release_expected:
+        name = path.relative_to(release_source).as_posix()
+        if not name.startswith(("studio/metapack/V5.1.0/library/", "studio/metapack/V5.1.0/templates/")):
+            continue
+        target = name.replace("/V5.1.0/", "/V5.2.1/")
+        if (release_source_52 / target).is_file():
+            continue  # Pack-specific template or descriptor, already checked against its own source.
+        data = path.read_bytes()
+        if name.endswith("/component-meta_en_GB.json"):
+            data = data.replace(b'"V5.1.0"', b'"V5.2.1"').replace(b"/ikasaneip-5.1.0/", b"/ikasaneip-5.2.1/")
+        if hashlib.sha256(data).hexdigest() not in resources.get(target, []):
+            errors.append("Missing or changed Ikasan 5.2.1 catalogue resource: " + target)
     for path in expected:
         name = path.relative_to(source).as_posix()
         if hashlib.sha256(path.read_bytes()).hexdigest() not in resources.get(name, []):
@@ -130,7 +150,7 @@ def audit(archive, root):
     if not bytecode_count:
         errors.append("No Studio bytecode found")
     packs = sorted(name.split("/")[-2] for name in resources if name.endswith("/metapack.json"))
-    expected_packs = {"V3.3.9", "V4.1.6", "V5.1.0"}
+    expected_packs = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"}
     if set(packs) != expected_packs:
         errors.append("Unexpected packaged meta-packs: " + str(packs) + "; expected " + str(sorted(expected_packs)))
     return {"archive": str(archive), "sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),

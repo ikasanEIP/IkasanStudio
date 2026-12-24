@@ -32,6 +32,9 @@ public class ModuleSerializer extends StdSerializer<Module> {
         if (module.isWiretapManagementEnabled()) {
             jsonGenerator.writeBooleanField(Module.WIRETAP_MANAGEMENT_ENABLED_JSON_TAG, true);
         }
+        if (!module.getRemovedLogTriggers().isEmpty()) {
+            serializerProvider.defaultSerializeField(Module.REMOVED_LOG_TRIGGERS, module.getRemovedLogTriggers(), jsonGenerator);
+        }
 
         // Now Flows
         if (module.getFlows() != null && !module.getFlows().isEmpty()) {

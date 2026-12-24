@@ -66,6 +66,14 @@ public class ModuleDeserializer extends StdDeserializer<Module> {
                 JsonNode fieldValue = jsonNode.get(key);
                 if (Module.WIRETAP_MANAGEMENT_ENABLED_JSON_TAG.equals(key)) {
                     module.setWiretapManagementEnabled(fieldValue.asBoolean(false));
+                } else if (Module.REMOVED_LOG_TRIGGERS.equals(key)) {
+                    if (!fieldValue.isArray() || !module.getComponentMeta().isNativeLogTriggers()) {
+                        throw new IOException("This model requires a pack supporting native log trigger removals.");
+                    }
+                    for (JsonNode item : fieldValue) {
+                        if (!item.isObject()) throw new IOException("Invalid log trigger removal.");
+                        module.getRemovedLogTriggers().add(jp.getCodec().treeToValue(item, Module.LogTrigger.class));
+                    }
                 } else if (FLOWS_TAG.equals(key)) {
                     try {
                         module.setFlows(getFlows(fieldValue, metapackVersion));
@@ -595,13 +603,16 @@ public class ModuleDeserializer extends StdDeserializer<Module> {
         ExceptionResolver.ExceptionResolverBuilder exceptionResolverBuilder = ExceptionResolver.exceptionResolverBuilder()
                 .containingFlow(containingFlow)
                 .metapackVersion(metapackVersion);
-        Map<String, ExceptionResolution> ikasanExceptionResolutionMap = new HashMap<>();
+        Map<String, ExceptionResolution> ikasanExceptionResolutionMap = new LinkedHashMap<>();
 
         if(jsonNode.isObject() && !jsonNode.isEmpty()) {
             Iterator<String> fieldNames = jsonNode.fieldNames();
             while (fieldNames.hasNext()) {
                 String fieldName = fieldNames.next();
-                ikasanExceptionResolutionMap.put(fieldName, getExceptionResolution(jsonNode.get(fieldName), metapackVersion));
+                ExceptionResolution rule = getExceptionResolution(jsonNode.get(fieldName), metapackVersion);
+                if (rule == null || ikasanExceptionResolutionMap.putIfAbsent(rule.getRuleKey(), rule) != null) {
+                    throw new StudioBuildException("Empty or duplicate exception rule [" + fieldName + "].");
+                }
             }
         }
         if (!ikasanExceptionResolutionMap.isEmpty()) {
@@ -648,6 +659,14 @@ public class ModuleDeserializer extends StdDeserializer<Module> {
             } else {
                 exceptionResolutionBuilder.exceptionsCaught(exceptionCaught);
                 exceptionResolutionBuilder.theAction(action);
+                if (jsonNode.has(ComponentMeta.CAUSE_CLASS_KEY) || jsonNode.has(ComponentMeta.DIRECT_CAUSE_ONLY_KEY)) {
+                    JsonNode cause = jsonNode.path(ComponentMeta.CAUSE_CLASS_KEY);
+                    JsonNode direct = jsonNode.path(ComponentMeta.DIRECT_CAUSE_ONLY_KEY);
+                    if (!cause.isTextual() || !(direct.isMissingNode() || direct.isBoolean())) {
+                        throw new StudioBuildException("A cause rule requires a causeClass and an optional boolean directCauseOnly.");
+                    }
+                    exceptionResolutionBuilder.causeClass(cause.asText()).directCauseOnly(direct.asBoolean(false));
+                }
 
                 ExceptionResolverMeta exceptionResolverMeta = (ExceptionResolverMeta) ComponentLibrary.getIkasanComponentByKeyMandatory(metapackVersion, "Exception Resolver");
                 ExceptionActionMeta exceptionActionMeta = exceptionResolverMeta.getExceptionActionWithName(action);

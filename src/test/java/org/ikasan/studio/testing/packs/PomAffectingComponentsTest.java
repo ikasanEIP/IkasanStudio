@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 @Tag("packs")
 public class PomAffectingComponentsTest extends AbstractGeneratorTestFixtures {
     @ParameterizedTest
-    @CsvSource({"V3.3.9,5.19.12", "V4.1.6,6.3.3", "V5.1.0,6.3.3"})
+    @CsvSource({"V3.3.9,5.19.12", "V4.1.6,6.3.3", "V5.1.0,6.3.3", "V5.2.1,6.3.3"})
     void regenerationRepairsExistingJmsClientAndBrokerVersions(String pack, String patchedVersion) throws Exception {
         Flow flow = TestFixtures.getUnbuiltFlow(pack)
                 .consumer(TrustedObjectPackagesTemplateTest.jms(pack, "Consumer")).build();

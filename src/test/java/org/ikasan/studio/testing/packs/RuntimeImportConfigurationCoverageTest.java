@@ -20,7 +20,7 @@ import org.ikasan.studio.core.metapack.model.ComponentPropertyMeta;
 @Tag("packs")
 class RuntimeImportConfigurationCoverageTest {
     @ParameterizedTest
-    @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void everyAuditedRuntimeFieldHasAnExplicitDispositionAndCompatibleMapping(String pack) throws Exception {
         JsonNode inventory;
         try (InputStream input = getClass().getResourceAsStream("/studio/runtime-import/configuration-fields.json")) {

@@ -26,9 +26,15 @@ class ActiveMqTrustedPackagesRuntimeTest {
     @TempDir Path temporary;
 
     @ParameterizedTest
-    @ValueSource(strings = {"v3", "v4", "v5"})
+    @ValueSource(strings = {"v3", "v4", "v5", "v52"})
     void generatedFactoryPreservesJndiAndXaAndRestrictsDeserialization(String variant) throws Exception {
-        String pack = variant.equals("v3") ? "V3.3.9" : variant.equals("v4") ? "V4.1.6" : "V5.1.0";
+        String pack = switch (variant) {
+            case "v3" -> "V3.3.9";
+            case "v4" -> "V4.1.6";
+            case "v5" -> "V5.1.0";
+            case "v52" -> "V5.2.1";
+            default -> throw new IllegalArgumentException(variant);
+        };
         String classpath = Objects.requireNonNull(System.getProperty("studio.activemq." + variant + ".classpath"));
         FlowElement component = TrustedObjectPackagesTemplateTest.jms(pack, "Consumer");
         String helper = FreemarkerUtils.generateFromTemplate(pack, "trustedObjectPackages_en.ftl",

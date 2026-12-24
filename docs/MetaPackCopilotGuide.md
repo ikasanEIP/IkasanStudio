@@ -134,9 +134,9 @@ and compare the recorded hash with the approved artifact.
    inside the kit's `starter/` use `python verify.py --build-only` from the kit root.
    Install the reviewed pack and run
    `mvn clean verify` from the scratch application root with JDK 17 for Ikasan 4.1.6 or
-   JDK 25 for 5.1.0. Start the built distribution, confirm each expected flow runs once,
+   JDK 25 for 5.1.0 or 5.2.1. Start the built distribution, confirm each expected flow runs once,
    verify delivery, wait for idle readiness and verify a second delivery without restarting.
 
 Report pack validation, application build, runtime delivery and CI results separately.
 Mark unavailable services or private dependencies as unverified. The offline migration
-comparison covers V3.3.9 ↔ V4.1.6 only. It cannot certify a custom pack or a deployment.
+comparison covers bundled V3.3.9 ↔ V4.1.6 and V5.1.0 → V5.2.1. It cannot certify a custom pack or a deployment.

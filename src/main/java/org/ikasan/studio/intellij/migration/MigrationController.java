@@ -93,8 +93,11 @@ public final class MigrationController {
                         return;
                     }
                 } else {
-                    if (!ModelMigration.SUPPORTED_VERSIONS.contains(current)) throw new IllegalStateException(StudioBundle.message("message.SupportedMigrationPathsAreV339V416"));
-                    choices = ModelMigration.SUPPORTED_VERSIONS.stream().filter(v -> !v.equals(current)).toArray(String[]::new);
+                    choices = ModelMigration.runtimeTargets(current).toArray(String[]::new);
+                    if (choices.length == 0) {
+                        Messages.showInfoMessage(project, StudioBundle.message("message.NoRuntimeMigration", current), title);
+                        return;
+                    }
                 }
                 MigrationTargetDialog chooser = new MigrationTargetDialog(project, current, choices, packChange);
                 if (!chooser.showAndGet()) return;

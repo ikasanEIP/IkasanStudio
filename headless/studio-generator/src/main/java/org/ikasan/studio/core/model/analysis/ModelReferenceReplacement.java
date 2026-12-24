@@ -39,8 +39,9 @@ public final class ModelReferenceReplacement {
     }
 
     private static void collect(List<Change> changes, Flow flow, BasicElement element, Pattern pattern, String replacement) {
+        if (element.getComponentProperties() == null) return; // Parameterless exception actions.
         element.getComponentProperties().forEach((key, property) -> {
-            if (Set.of("name", "componentName", "exceptionsCaught", "testHarnessOwner").contains(key)) return;
+            if (Set.of("name", "componentName", "exceptionsCaught", "causeClass", "testHarnessOwner").contains(key)) return;
             Object before = property.getValue();
             Object after = replace(before, pattern, replacement);
             if (!Objects.equals(before, after)) changes.add(new Change(flow, element, key, property,

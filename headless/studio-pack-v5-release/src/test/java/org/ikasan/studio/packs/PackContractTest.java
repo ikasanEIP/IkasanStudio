@@ -8,7 +8,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PackContractTest extends MetaPackContract {
-    @Override protected String packId() { return "V5.1.0"; }
+    @Override protected String packId() { return DevelopmentFixtureTest.PACK; }
     @Override protected Module sampleModule() throws Exception {
         return Module.moduleBuilder().version(packId()).name("Example")
                 .applicationPackageName("org.example").port("8080").h2PortNumber("8092")

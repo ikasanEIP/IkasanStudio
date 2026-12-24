@@ -9,7 +9,7 @@ Visually design, generate, run and test Ikasan integration applications inside I
 
 ## Ikasan Studio — Public Beta
 
-Build applications for the Ikasan Enterprise Integration Platform (ESB), with support for Ikasan 3.3.9, 4.1.6 and 5.1.0.
+Build applications for the Ikasan Enterprise Integration Platform (ESB), with support for Ikasan 3.3.9, 4.1.6, 5.1.0 and 5.2.1.
 
 - Start with an ordinary Maven Java project: Studio sets up the Ikasan application and its project structure directly, without installing an Ikasan archetype.
 - Compose flows in a graphical editor and configure their components.
@@ -22,7 +22,7 @@ This public beta is intended for evaluation and feedback. Review the getting-sta
 
 ### Requirements
 
-Generated applications require Java 11 for Ikasan 3.3.9, Java 17 for Ikasan 4.1.6 or Java 25 for Ikasan 5.1.0. See supported versions below for IDE compatibility.
+Generated applications require Java 11 for Ikasan 3.3.9, Java 17 for Ikasan 4.1.6 or Java 25 for Ikasan 5.1.0 and 5.2.1. See supported versions below for IDE compatibility.
 
 ### Optional AI integration
 
@@ -48,7 +48,7 @@ Ikasan Studio is open source under the [BSD 3-Clause License](https://github.com
 
 ## What you can do
 
-See the [complete feature matrix](docs/Features.md) for implemented capabilities grouped by function, including Ikasan 5.1.0 and the source-import workflow.
+See the [complete feature matrix](docs/Features.md) for implemented capabilities grouped by function, including the [Ikasan 5.1.0 to 5.2.1 upgrade](docs/IkasanVersionMigration.md#upgrade-from-ikasan-510-to-521) and the source-import workflow.
 
 - Design flows with a component palette, property editor and visual connections in IntelliJ's main editor area.
 - Generate application code and configuration while keeping business logic in developer-owned source files.
@@ -86,10 +86,10 @@ Studio helps with integration structure and repetitive implementation work. Appl
 | IntelliJ IDEA                  | Minimum 2024.2, platform build 242 |
 | Plugin compilation/test target | IDEA Community 2024.3.7            |
 | Configured binary verification | IDEA 2024.2, 2024.3.7 and 2026.3.1 |
-| Default Ikasan meta-packs      | V3.3.9, V4.1.6 and V5.1.0 (JDK 25); optional historical [V5 snapshot](docs/SnapshotMetaPacks.md) for developers |
+| Default Ikasan meta-packs      | V3.3.9, V4.1.6, V5.1.0 and V5.2.1 |
 | Generated V3.3.9 application   | Java 11                            |
 | Generated V4.1.6 application   | Java 17                            |
-| Generated V5.1.0 application   | Java 25                            |
+| Generated V5.1.0 / V5.2.1 app  | Java 25                            |
 
 Run IntelliJ with its supplied runtime and configure the application's project SDK, Maven runner/importer and Run/Debug JRE for its Ikasan version. These are separate from the toolchains used to develop the plugin.
 

@@ -64,7 +64,7 @@ public final class RuntimeImportClient {
             throw new IllegalArgumentException("Use an HTTP(S) application URL including its context path, without credentials.");
         }
         String path = uri.getRawPath().replaceAll("/+$", "");
-        String applicationPath = path.replaceFirst("(?i)/(?:swagger-ui(?:/index\\.html)?|swagger-ui\\.html|home\\.htm|login\\.jsp|modules/view\\.htm)$", "");
+        String applicationPath = path.replaceFirst("(?i)/(?:swagger-ui(?:/index\\.html)?|swagger-ui\\.html|home\\.htm|login(?:\\.jsp)?|flows|modules(?:/view\\.htm)?)$", "");
         // UI queries/fragments are not part of the application context and never reach REST requests.
         return URI.create(uri.getScheme() + "://" + uri.getRawAuthority() + applicationPath);
     }

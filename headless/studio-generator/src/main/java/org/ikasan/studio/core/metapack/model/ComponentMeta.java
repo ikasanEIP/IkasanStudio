@@ -80,6 +80,8 @@ public class ComponentMeta implements IkasanMeta {
     public static final String NAME_KEY = "name";
     public static final String TYPE_KEY = "type";
     public static final String EXCEPTIONS_CAUGHT_KEY = "exceptionsCaught";
+    public static final String CAUSE_CLASS_KEY = "causeClass";
+    public static final String DIRECT_CAUSE_ONLY_KEY = "directCauseOnly";
     public static final String ACTION_KEY = "action";
     public static final String ACTION_PROPERTIES_KEY = "actionProperties";
 
@@ -220,6 +222,8 @@ public class ComponentMeta implements IkasanMeta {
     private boolean supportsTestMailServer;         // Meta-pack capability flag for endpoints served by Studio's mail harness.
     @Getter(AccessLevel.NONE)
     private boolean supportsTestSftpServer;
+    /** Module templates can register logging decorators through the activator on debug launches. */
+    private boolean nativeLogTriggers;
     public boolean supportsTestSftpServer() { return supportsTestSftpServer; }
 
     private boolean supportsTestFtpServer;          // True if this component talks to a plain FTP server over remoteHost/remotePort/username/password

@@ -16,10 +16,13 @@ import org.ikasan.studio.core.generator.FlowsUserImplementedComponentTemplate;
 import org.ikasan.studio.core.generator.ModuleConfigTemplate;
 import org.ikasan.studio.core.generator.PropertiesTemplate;
 import org.ikasan.studio.core.io.ComponentIO;
+import org.ikasan.studio.core.model.analysis.ModelReferenceReplacement;
+import org.ikasan.studio.core.model.ikasan.instance.ExceptionResolution;
 import org.ikasan.studio.core.model.ikasan.instance.Flow;
 import org.ikasan.studio.core.model.ikasan.instance.FlowElement;
 import org.ikasan.studio.core.model.ikasan.instance.FlowRoute;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
+import org.ikasan.studio.core.persistence.json.FlowClipboard;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -36,6 +39,68 @@ public class ModelProposalTest {
               "properties":{"outputDirectory":"/outgoing"}},
              {"type":"connect","flow":"Transfer","order":["ReadFiles","WriteFiles"]}]
             """;
+
+    @Test
+    void keepsClassAndCauseRulesInOrderAcrossEditsSaveAndFlowCopy() throws Exception {
+        String pack = "V5.2.1";
+        Module live = TestFixtures.getMyFirstModuleIkasanModule(pack, new ArrayList<>());
+        JsonNode setup = JSON.readTree("""
+                [{"type":"addFlow","flow":"Orders"},
+                 {"type":"addComponent","flow":"Orders","key":"Event Generating Consumer","name":"Input"},
+                 {"type":"addComponent","flow":"Orders","key":"Dev Null Producer","name":"Output"},
+                 {"type":"setExceptionResolution","flow":"Orders","exception":"java.lang.IllegalStateException","action":"stop"},
+                 {"type":"setExceptionResolution","flow":"Orders","exception":"java.lang.IllegalStateException",
+                  "causeClass":"java.io.IOException","directCauseOnly":true,"action":"ignoreException"},
+                 {"type":"setExceptionResolution","flow":"Orders","exception":"java.lang.IllegalStateException",
+                  "causeClass":"java.io.IOException","action":"excludeEvent"}]
+                """);
+        ModelProposal.changes(live, ModelProposal.prepare(LiveModelSnapshot.capture(live), setup)).apply();
+        String saved = ComponentIO.toValidatedModuleJson(live);
+        Module restored = ComponentIO.validatePersistedModuleJson(saved, "cause rules", false);
+        assertThat(ModelReferenceReplacement.preview(restored, "java.io.IOException", "example.CustomFailure")).isEmpty();
+        Flow flow = restored.getFlows().get(0);
+        Flow copy = FlowClipboard.decode(FlowClipboard.encode(FlowClipboard.capture(flow, pack)), pack);
+        assertThat(copy.getExceptionResolver().getExceptionResolutionList())
+                .extracting(ExceptionResolution::getTheAction, ExceptionResolution::getCauseClass,
+                        ExceptionResolution::isDirectCauseOnly)
+                .containsExactly(tuple("stop", null, false), tuple("ignoreException", "java.io.IOException.class", true),
+                        tuple("excludeEvent", "java.io.IOException.class", false));
+        assertThat(FlowTemplate.create(TestFixtures.DEFAULT_PACKAGE, restored, flow))
+                .containsSubsequence(".addExceptionToAction(java.lang.IllegalStateException.class,", "OnException.stop()",
+                        ".addExceptionCauseToAction(java.lang.IllegalStateException.class, java.io.IOException.class, true,",
+                        "OnException.ignoreException()", "java.io.IOException.class, false,", "OnException.excludeEvent()");
+        JsonNode update = JSON.readTree("""
+                [{"type":"setExceptionResolution","flow":"Orders","exception":"java.lang.IllegalStateException",
+                  "causeClass":"java.io.IOException.class","directCauseOnly":true,"action":"retry"}]
+                """);
+        ChangeSet edit = ModelProposal.changes(live, ModelProposal.prepare(LiveModelSnapshot.capture(live), update));
+        edit.apply();
+        assertThat(live.getFlows().get(0).getExceptionResolver().getExceptionResolutionList())
+                .extracting(ExceptionResolution::getTheAction).containsExactly("stop", "retry", "excludeEvent");
+        edit.undo();
+        assertThat(ComponentIO.toValidatedModuleJson(live)).isEqualTo(saved);
+    }
+
+    @Test
+    void refusesInvalidCauseRulesAndPacksThatCannotRenderThem() throws Exception {
+        for (String pack : List.of("V5.1.0", "V5.2.1")) {
+            Module live = TestFixtures.getMyFirstModuleIkasanModule(pack, new ArrayList<>());
+            String before = ComponentIO.toValidatedModuleJson(live);
+            List<String> invalid = pack.equals("V5.1.0") ? List.of("\"causeClass\":\"java.io.IOException\"")
+                    : List.of("\"causeClass\":\"java.io.IOException();\"", "\"directCauseOnly\":true",
+                    "\"causeClass\":\"java.io.IOException\",\"directCauseOnly\":\"true\"");
+            for (String fields : invalid) {
+                JsonNode operations = JSON.readTree("""
+                        [{"type":"addFlow","flow":"Orders"},
+                         {"type":"setExceptionResolution","flow":"Orders","exception":"java.lang.Exception",
+                          "action":"ignoreException",%s}]
+                        """.formatted(fields));
+                assertThatThrownBy(() -> ModelProposal.prepare(LiveModelSnapshot.capture(live), operations))
+                        .hasMessageMatching("(?s).*(cause|Cause|fully qualified).*");
+                assertThat(ComponentIO.toValidatedModuleJson(live)).isEqualTo(before);
+            }
+        }
+    }
 
     @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6"})
     void typedCollectionEditsPreserveStructureAndUndo(String version) throws Exception {

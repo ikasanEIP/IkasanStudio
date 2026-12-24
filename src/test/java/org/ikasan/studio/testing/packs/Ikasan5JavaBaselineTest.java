@@ -13,7 +13,7 @@ import org.ikasan.studio.core.metapack.model.MetaPackManifest;
 @Tag("packs")
 class Ikasan5JavaBaselineTest {
     @ParameterizedTest
-    @ValueSource(strings = {"V5.1.0"})
+    @ValueSource(strings = {"V5.1.0", "V5.2.1"})
     void regenerationReplacesJava26CompilerSettingsWithJava25(String pack) throws Exception {
         Model model = new Model();
         for (String key : new String[]{"maven.compiler.source", "maven.compiler.target", "maven.compiler.release"})

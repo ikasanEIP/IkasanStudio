@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map.Entry;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.ikasan.studio.core.StudioBuildException;
 import org.ikasan.studio.core.StudioBuildUtils;
 import org.ikasan.studio.core.generator.GeneratorUtils;
@@ -21,6 +22,7 @@ import org.ikasan.studio.core.metapack.model.ComponentPropertyMeta;
 import org.ikasan.studio.core.metapack.model.MetaPackManifest;
 import org.ikasan.studio.core.metapack.model.ExceptionResolverMeta;
 import org.ikasan.studio.core.metapack.model.ExceptionActionMeta;
+import org.ikasan.studio.core.model.ikasan.instance.ExceptionResolution;
 import org.ikasan.studio.core.model.ikasan.instance.Flow;
 import org.ikasan.studio.core.model.ikasan.instance.FlowElement;
 import org.ikasan.studio.core.model.ikasan.instance.Module;
@@ -33,10 +35,30 @@ public final class ModelMigration {
     private static final ObjectMapper JSON = StudioJson.newObjectMapper()
             .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
-    public static final List<String> SUPPORTED_VERSIONS = List.of("V3.3.9", "V4.1.6");
+    // Direction is part of the contract. A target pack may contain additional experimental rules.
+    private static final Map<String, List<String>> PATHS = Map.of(
+            "V3.3.9", List.of("V4.1.6"),
+            "V4.1.6", List.of("V3.3.9"),
+            "V5.1.0", List.of("V5.2.1"));
+
+    /** Inventory only. Use runtimeTargets when selecting or validating a migration. */
+    public static final List<String> SUPPORTED_VERSIONS = PATHS.entrySet().stream()
+            .flatMap(entry -> Stream.concat(Stream.of(entry.getKey()), entry.getValue().stream()))
+            .distinct().sorted().toList();
+
+    public static List<String> runtimeTargets(String source) {
+        return source == null ? List.of() : PATHS.getOrDefault(source, List.of());
+    }
+
+    public static boolean isMinorUpdate(String source, String target) {
+        return target != null && runtimeTargets(source).contains(target)
+                && source.substring(0, source.indexOf('.')).equals(target.substring(0, target.indexOf('.')));
+    }
+
     private static final Set<String> TYPE_PROPERTIES = Set.of("fromType", "toType", "type", "objectClass");
     private static final Set<String> STRUCTURAL = Set.of("flows", "consumer", "flowElements", "transitions",
-            "exceptionResolver", "decorators", "componentType", "implementingClass", "additionalKey", "wiretapManagementEnabled");
+            "exceptionResolver", "decorators", "componentType", "implementingClass", "additionalKey", "wiretapManagementEnabled",
+            Module.REMOVED_LOG_TRIGGERS);
 
     static final String RESTORE_NOTE = "To revert this migration, use Tools → Ikasan Studio → Versions & Meta-Packs → Restore Previous Ikasan Migration…\n";
     static final String REPORT_NOTES = "\nNOTE:\n" + RESTORE_NOTE;
@@ -105,9 +127,8 @@ public final class ModelMigration {
         String sourceVersion = source.path("version").asText();
         List<Finding> findings = new ArrayList<>();
         ObjectNode target = source.deepCopy();
-        if (!SUPPORTED_VERSIONS.contains(sourceVersion) || !SUPPORTED_VERSIONS.contains(targetVersion)
-                || sourceVersion.equals(targetVersion)) {
-            findings.add(new Finding(true, "/version", "Supported migration paths are V3.3.9 ↔ V4.1.6."));
+        if (targetVersion == null || !runtimeTargets(sourceVersion).contains(targetVersion)) {
+            findings.add(new Finding(true, "/version", "Supported migration paths are V3.3.9 ↔ V4.1.6 and V5.1.0 → V5.2.1."));
             return plan(sourceVersion, targetVersion, sourceJson, target, findings);
         }
         return analyseWithRules(sourceJson, MigrationRules.load(sourceVersion, targetVersion));
@@ -213,7 +234,11 @@ public final class ModelMigration {
                     JsonNode resolution = resolver.get(key);
                     if (resolution instanceof ObjectNode object && object.path("exceptionsCaught").isTextual()) {
                         rewriteType(object, "exceptionsCaught", path + "/exceptionResolver", rules, findings);
-                        String newKey = object.path("exceptionsCaught").asText();
+                        if (object.has("causeClass")) {
+                            rewriteType(object, "causeClass", path + "/exceptionResolver", rules, findings);
+                        }
+                        String newKey = ExceptionResolution.ruleKey(object.path("exceptionsCaught").asText(),
+                                object.path("causeClass").asText(null), object.path("directCauseOnly").asBoolean(false));
                         if (!key.equals(newKey)) {
                             if (resolver.has(newKey)) findings.add(new Finding(true, path + "/exceptionResolver", "Exception mappings collide after migration."));
                             else { resolver.remove(key); resolver.set(newKey, object); }
@@ -228,6 +253,11 @@ public final class ModelMigration {
             findings.add(new Finding(false, "/version", "Change meta-pack while retaining Ikasan " + manifest.ikasanVersion()
                     + " and Java " + manifest.javaVersion() + ". Studio regenerates managed files and reviews dependency changes. "
                     + "Developer-owned code and imports are not rewritten. Review the file differences, build and test the resulting application."));
+        } else if (isMinorUpdate(sourceVersion, targetVersion)) {
+            MetaPackManifest manifest = ComponentLibrary.getMetaPackManifest(targetVersion);
+            findings.add(new Finding(false, "/version", "Update the Ikasan BOM to " + manifest.ikasanVersion()
+                    + " and retain Java " + manifest.javaVersion() + ". Review the generated files and Maven settings. "
+                    + "Studio will leave developer code and imports unchanged. Rebuild and test the application."));
         } else {
             findings.add(new Finding(false, "/version", "Migration will update the Ikasan BOM and set the Java build baseline to "
                     + ComponentLibrary.getMetaPackManifest(targetVersion).javaVersion() + ". Compatible model type references are updated automatically; Migration recommended replacements apply only when selected. "
@@ -291,7 +321,7 @@ public final class ModelMigration {
         if (sourceMeta.isGeneratesUserImplementedClass() || sourceMeta.isGeneric()) {
             String className = implementationClass(sourceModule, flowName, component.path("componentName").asText());
             findings.add(new Finding(false, path, (className == null ? key + " user implementation" : className)
-                    + (packChange ? ": user-implemented class is preserved unchanged." : ": user-implemented class is preserved except for selected recommended replacements.")));
+                    + (packChange || rules.userImportPrefixes().isEmpty() ? ": user-implemented class is preserved unchanged." : ": user-implemented class is preserved except for selected recommended replacements.")));
         }
     }
 
@@ -400,6 +430,9 @@ public final class ModelMigration {
             return;
         }
         for (JsonNode resolution : resolver) {
+            if (resolution.has("causeClass") && !next.isSupportsExceptionCauses()) {
+                findings.add(new Finding(true, path + "/exceptionResolver", "The target pack cannot match exception causes."));
+            }
             String action = resolution.path("action").asText();
             ExceptionActionMeta sourceAction = old.getExceptionActionWithName(action);
             ExceptionActionMeta targetAction = next.getExceptionActionWithName(action);

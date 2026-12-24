@@ -1070,7 +1070,7 @@ class SourceModuleImportTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void supportVerificationUsesTheSavedPackAndIgnoresFormattingAndComments(String pack) throws Exception {
         supportFixture(pack);
         String original = "// Original checkout header\n" + Files.readString(source().resolve(DEBUG)).replace("    ", "\t");

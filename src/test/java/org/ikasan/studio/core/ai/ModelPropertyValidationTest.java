@@ -37,7 +37,7 @@ class ModelPropertyValidationTest {
     }
 
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void semanticPackageRulesAreEnforcedInSavedModelReadiness(String pack) {
         ObjectNode model = model(pack);
         model.put("applicationPackageName", "com.class.app");
@@ -133,12 +133,14 @@ class ModelPropertyValidationTest {
         assertThat(ImplementationReadiness.scanProject(root).findings())
                 .anySatisfy(f -> assertThat(f.message()).startsWith("toRecipient:"));
     }
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.2.1"})
     void checksExceptionActionPropertiesAndReportsUnresolvedMetadata(String pack) throws Exception {
         ObjectNode model = model(pack);
         ObjectNode flow = (ObjectNode) model.path("flows").get(0);
         ObjectNode retry = flow.putObject("exceptionResolver").putObject("java.lang.RuntimeException");
-        retry.put("theAction", "retry").putObject("properties").put("delay", "not-an-integer").put("interval", 0);
+        boolean currentFormat = pack.equals("V5.2.1");
+        retry.put(currentFormat ? "action" : "theAction", "retry").putObject(currentFormat ? "actionProperties" : "properties")
+                .put("delay", "not-an-integer").put("interval", 0);
         List<Finding> findings = ModelPropertyValidation.scan(model);
         assertThat(findings).anySatisfy(f -> {
             assertThat(f.component()).startsWith("Exception Resolver:");
@@ -153,7 +155,7 @@ class ModelPropertyValidationTest {
         });
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void routerListsAcceptSavedArraysAndLegacyTextButKeepCardinalityAndNameRules(String pack) throws Exception {
         ObjectNode model = model(pack);
         ObjectNode router = component(model, "Single Recipient Router", "Either or Router");

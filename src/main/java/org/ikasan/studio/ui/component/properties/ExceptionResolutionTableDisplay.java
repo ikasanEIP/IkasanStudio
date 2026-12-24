@@ -61,7 +61,7 @@ public class ExceptionResolutionTableDisplay {
 
     private void doAdd() {
         List<String> listOfExceptionsAlreadyCaught;
-        listOfExceptionsAlreadyCaught = exceptionResolutionRowDisplayList.stream().map(x -> x.getExceptionResolution().getExceptionsCaught()).toList();
+        listOfExceptionsAlreadyCaught = exceptionResolutionRowDisplayList.stream().map(x -> x.getExceptionResolution().getRuleKey()).toList();
         ExceptionResolutionPanel exceptionResolutionPanel = new ExceptionResolutionPanel(listOfExceptionsAlreadyCaught, project, true);
         ExceptionResolution newResolution = null;
         UiContext uiContext = project.getService(UiContext.class);

@@ -25,21 +25,21 @@ public class ExceptionResolver extends FlowElement {
     private Map<String, ExceptionResolution> ikasanExceptionResolutionMap ;
     public ExceptionResolver(String metapackVersion, Flow containingFlow) throws StudioBuildException {
         super(ComponentLibrary.getExceptionResolverMetaMandatory(metapackVersion), containingFlow, null, null, null);
-        ikasanExceptionResolutionMap = Collections.emptyMap();
+        ikasanExceptionResolutionMap = new LinkedHashMap<>();
     }
 
     @Builder(builderMethodName = "exceptionResolverBuilder")
     public ExceptionResolver(String metapackVersion, Flow containingFlow, Map<String, ExceptionResolution> ikasanExceptionResolutionMap) throws StudioBuildException {
         super(ComponentLibrary.getExceptionResolverMetaMandatory(metapackVersion), containingFlow, null, null, null);
-        this.ikasanExceptionResolutionMap = ikasanExceptionResolutionMap;
+        this.ikasanExceptionResolutionMap = ikasanExceptionResolutionMap == null ? new LinkedHashMap<>() : ikasanExceptionResolutionMap;
     }
 
     public void addExceptionResolution(ExceptionResolution exceptionResolution) {
-        ikasanExceptionResolutionMap.put(exceptionResolution.getExceptionsCaught(), exceptionResolution);
+        ikasanExceptionResolutionMap.put(exceptionResolution.getRuleKey(), exceptionResolution);
     }
 
     public void resetIkasanExceptionResolutionList() {
-        ikasanExceptionResolutionMap = new HashMap<>();
+        ikasanExceptionResolutionMap = new LinkedHashMap<>();
     }
 
     /**

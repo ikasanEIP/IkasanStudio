@@ -2,8 +2,8 @@
 
 Design, build, run and test Ikasan integrations inside IntelliJ IDEA.
 
-This matrix describes capabilities implemented in the current source checkout, reviewed
-on **18 November 2026**. It includes bundled Ikasan 5.1.0 and the source-import workflow.
+This matrix describes capabilities implemented in the current source checkout, including the
+Ikasan 5.1.0 to 5.2.1 upgrade and the source-import workflow.
 An older downloaded ZIP may contain a different feature set: check its release notes
 and [supported versions](SupportedVersions.md). Source availability does not imply
 Marketplace publication; see [installation](Installation.md) for distribution routes.
@@ -15,7 +15,7 @@ Marketplace publication; see [installation](Installation.md) for distribution ro
 | Drag-and-drop flow editor | Compose integrations visually inside IntelliJ. |
 | Module, flow and component property editors | Configure behaviour without hand-writing repetitive wiring. |
 | Routers, filters, splitters, brokers and translators | Build branching and transformation paths. |
-| Exception resolver configuration | Define exception handling and recovery policies. |
+| Exception resolver configuration | Define recovery policies. In 5.2.1, choose actions by immediate or nested exception cause. |
 | Property search and optional settings | Find configuration quickly. |
 | Canvas-to-code navigation | Open the implementation behind a component. |
 | Undo/redo and flow duplication | Revise designs and reuse existing flows. |
@@ -71,6 +71,7 @@ Marketplace publication; see [installation](Installation.md) for distribution ro
 | Canvas flow start/stop controls | Control individual flows during development. |
 | Debug components and code navigation | Place breakpoints along the processing path. |
 | Wiretaps before and after components | Capture events around selected processing steps. |
+| [Ikasan 5.2.1 log triggers](IkasanVersionMigration.md#what-to-check-after-the-update) | Add or remove logging around one component on a debug launch. Triggers persist in the module database and log event payloads at INFO. |
 | Module-local Blue Console access | Open flow controls, REST APIs and module administration. |
 | Wiretap and excluded-event viewers | Inspect retained runtime records without the Dashboard. |
 | FTP/SFTP duplicate-history viewer | Investigate persisted duplicate-filter records. |
@@ -112,8 +113,8 @@ Marketplace publication; see [installation](Installation.md) for distribution ro
 | --- | --- |
 | Ikasan 3.3.9 pack — Java 11 | Generate applications for the supported Ikasan 3 baseline. |
 | Ikasan 4.1.6 pack — Java 17 | Generate applications for the supported Ikasan 4 baseline. |
-| Bundled Ikasan 5.1.0 pack — Java 25 | Build Ikasan 5 applications without snapshot opt-in. |
-| Previewed Ikasan 3.3.9 ↔ 4.1.6 migration | Review model, generated-code and Maven changes before applying. |
+| Bundled Ikasan 5.1.0 and 5.2.1 packs — Java 25 | Build Ikasan 5 applications without snapshot opt-in. |
+| [Version migration](IkasanVersionMigration.md) for 3.3.9 ↔ 4.1.6 and 5.1.0 → 5.2.1 | Review model, generated-code and Maven changes before applying. |
 | Supported import replacements and JDK alignment | Reduce repetitive work during version migration. |
 | Migration snapshots and restoration | Recover files changed by a migration. |
 | External meta-pack installation and management | Add independently packaged component libraries and templates. |
@@ -136,7 +137,7 @@ Marketplace publication; see [installation](Installation.md) for distribution ro
 
 ## Scope
 
-Component and tool availability depends on the selected pack. Business implementations and test expectations remain developer-owned. Wiretap and excluded-event viewers are read-only; SFTP deletion requires an explicit action, and JMS readers require a broker. Supported version migration remains **3.3.9 ↔ 4.1.6**; bundling Ikasan 5 does not add a supported migration path to it.
+Component and tool availability depends on the selected pack. Business implementations and test expectations remain developer-owned. Wiretap and excluded-event viewers are read-only. SFTP deletion requires an explicit action, and JMS readers require a broker. Studio supports migration between 3.3.9 and 4.1.6 in either direction and an explicit upgrade from 5.1.0 to 5.2.1. There is no automatic migration from Ikasan 4 to Ikasan 5.
 
 ## Maintaining this matrix
 

@@ -26,6 +26,8 @@ import java.util.stream.Stream;
 import java.util.zip.*;
 import java.util.zip.ZipOutputStream;
 import org.ikasan.studio.core.TestFixtures;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.ikasan.studio.core.generator.ModelTemplate;
 import org.ikasan.studio.core.generator.ProjectArtifactRenderer;
 import org.ikasan.studio.core.io.ComponentIO;
@@ -154,16 +156,16 @@ class OfflineToolsExporterTest {
         });
     }
 
-    @Test void bundledSelectionUsesTheExistingPackJarAndRecordsItsRevision() throws Exception {
-        String saved = ModelTemplate.create(
-                TestFixtures.getMyFirstModuleIkasanModule("V4.1.6", List.of()));
+    @ParameterizedTest @ValueSource(strings = {"V4.1.6", "V5.1.0", "V5.2.1"})
+    void bundledSelectionUsesTheExistingPackJarAndRecordsItsRevision(String version) throws Exception {
+        String saved = ModelTemplate.create(TestFixtures.getMyFirstModuleIkasanModule(version, List.of()));
         Path exported;
         try (InputStream input = getClass().getResourceAsStream(OfflineToolsExporter.RESOURCE)) {
             exported = OfflineToolsExporter.export(input, parent, saved, () -> { });
         }
         Manifest manifest = OfflinePackBundle.verify(exported, () -> { });
-        assertEquals("V4.1.6", manifest.requiredPackId());
-        Set<String> expectedPacks = Set.of("V3.3.9", "V4.1.6", "V5.1.0");
+        assertEquals(version, manifest.requiredPackId());
+        Set<String> expectedPacks = Set.of("V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1");
         assertEquals(expectedPacks,
                 manifest.packs().stream().map(Pack::id).collect(Collectors.toSet()));
         Pack required = manifest.packs().stream().filter(pack -> pack.id().equals(manifest.requiredPackId())).findFirst().orElseThrow();

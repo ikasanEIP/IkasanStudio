@@ -246,7 +246,7 @@ public final class AiProjectContractGenerator {
 
                 Read ikasanVersion and frameworkReference in component-catalogue.json (or studio_catalogue).
                 Start with the exact releaseSource URL when supplied, not the repository's default branch.
-                Studio bundles Ikasan 3.3.9 (Java 11), 4.1.6 (Java 17) and 5.1.0 (Java 25). The 3.x, 4.x and 5.x
+                Studio bundles Ikasan 3.3.9 (Java 11), 4.1.6 (Java 17), 5.1.0 and 5.2.1 (Java 25). The 3.x, 4.x and 5.x
                 families must not be treated as API-compatible.
                 The project POM/BOM and resolved dependencies identify the actual runtime, including overrides.
                 Check namespaces, signatures, property defaults and lifecycle semantics against that version.
@@ -758,7 +758,10 @@ public final class AiProjectContractGenerator {
                   empty branches may be changed. Add components to each branch using the route path.
                 - setExceptionResolution: type, flow, exception (fully qualified class, optional .class suffix),
                   action (from exceptionActions in the catalogue), optional properties object. Adds or updates
-                  the rule for that exception, preserving other rules. Read exact action parameter names/defaults.
+                  the rule for that exception, preserving other rules. If supportsExceptionCauses is true,
+                  optional causeClass matches a fully qualified nested cause. Set directCauseOnly to true
+                  to check only the immediate cause. Cause rules run in order before class-only rules.
+                  Read exact action parameter names/defaults.
 
                 Linear and branched route trees are supported. A router terminates its parent route; each branch
                 should end in a producer or another router. Shared downstream merges are not supported.
@@ -875,6 +878,8 @@ public final class AiProjectContractGenerator {
                       "required": ["exceptionsCaught", "action"],
                       "properties": {
                         "exceptionsCaught": { "type": "string", "minLength": 1 },
+                        "causeClass": { "type": "string", "minLength": 1 },
+                        "directCauseOnly": { "type": "boolean" },
                         "action": { "type": "string", "minLength": 1 },
                         "actionProperties": { "type": "object" }
                       },
@@ -1002,6 +1007,7 @@ public final class AiProjectContractGenerator {
                 : "Configure in Studio; this role is not a standalone processor.");
         if (meta instanceof ExceptionResolverMeta resolver) {
             result.put("exceptionsCaught", resolver.getExceptionsCaught());
+            if (resolver.isSupportsExceptionCauses()) result.put("supportsExceptionCauses", true);
             result.put("exceptionActions", resolver.getActionList().stream().map(action -> {
                 Map<String, Object> entry = new LinkedHashMap<>();
                 entry.put("name", action.getActionName());

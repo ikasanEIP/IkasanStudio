@@ -62,7 +62,7 @@ Existing Studio projects with `jar/generated` and `jar/user` or root-level `gene
 
 ## Distribution profiles
 
-New projects with the bundled Ikasan 4.1.6 and 5.1.0 packs use **Ikasan Shell** with file-based settings, independent H2 and migration tools. Ikasan 3.3.9 defaults to **Studio Standalone**. For a shared-components deployment that gets its settings from a server, choose **Ikasan Shell with Configuration Service**. A [custom pack](../src/main/resources/studio/metapack/METAPACK.md#distribution-profiles-generator-api-8) can make this the default.
+New projects with the bundled Ikasan 4.1.6, 5.1.0 and 5.2.1 packs use **Ikasan Shell** with file-based settings, independent H2 and migration tools. Ikasan 3.3.9 defaults to **Studio Standalone**. For a shared-components deployment that gets its settings from a server, choose **Ikasan Shell with Configuration Service**. A [custom pack](../src/main/resources/studio/metapack/METAPACK.md#distribution-profiles-generator-api-8) can make this the default.
 
 The API 8 authoring kits demonstrate the service default in `SharedIkasan4` and
 `VdiExampleIkasan5`. Studio generates the stock assembly. A pack can seed environment
@@ -105,7 +105,7 @@ orders-1.2.3/
     shell/spring-security-crypto.jar
 ```
 
-The published 4.1.6 and 5.1.0 Shell JARs lack `TextEncryptor`. Their configuration clients require it even for plain text. These two packs copy the application's resolved Spring Security Crypto library into `lib/shell/`. Studio supplies the two `ikasan-config-service` launchers under `distribution/config-service/`. They use Spring Boot's `PropertiesLauncher` to load that library alongside the unmodified Shell JAR. Keep the additional directory in CI. Version 3.3.9 already includes the library and uses the original launchers.
+The published 4.1.6 and 5.1.0 Shell JARs lack `TextEncryptor`. Their configuration clients require it even for plain text. These two packs copy the application's resolved Spring Security Crypto library into `lib/shell/`. Studio supplies the two `ikasan-config-service` launchers under `distribution/config-service/`. They use Spring Boot's `PropertiesLauncher` to load that library alongside the unmodified Shell JAR. Keep the additional directory in CI. Versions 3.3.9 and 5.2.1 include the library and use the original launchers. When upgrading a stock 5.1.0 Configuration Service project, review the assembly changes. Studio stops packaging the extra JAR and replacement launchers and preserves the files on disk.
 
 ## Building and running
 
@@ -138,7 +138,7 @@ Studio maintains the parent POM's selected Ikasan/Java contract, required reacto
 
 Studio records the selected profile, deployment name and H2 choices in the root POM under `studio.distribution.*`. Use the action to change them so that the POMs and descriptor stay aligned. Regeneration seeds missing files and preserves existing launchers and descriptors. An explicit switch can replace the previous stock descriptor after review. Studio stops if it would replace a customised descriptor. Keep a copy, move it aside, then review the new descriptor and merge the customisations. Maven model updates can normalise formatting and comments.
 
-Generation prepares these updates together with application code, rejects stale or unsaved scaffolding edits, and rolls the batch back on failure. Reviewed V3/V4 migration snapshots include affected parent and distribution settings so restoration can recover the complete version contract. This does not add a supported V5 migration route.
+Generation prepares these updates together with application code, rejects stale or unsaved scaffolding edits, and rolls the batch back on failure. Reviewed migrations between V3 and V4 and the [V5.1.0 to V5.2.1 upgrade](IkasanVersionMigration.md#upgrade-from-ikasan-510-to-521) include affected parent and distribution settings in the recovery snapshot.
 
 ## Developing the archetype locally
 

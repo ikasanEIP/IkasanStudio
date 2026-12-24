@@ -153,7 +153,15 @@ public class ExceptionResolutionPanel extends PropertiesPanel {
             gc.insets = JBUI.insets(3, 4);
 
             addLabelAndSimpleInput(exceptionAndActionEditorPanel, gc, 0, exceptionResolutionEditBox.getExceptionTitleField(), exceptionResolutionEditBox.getExceptionJComboBox());
-            addLabelAndSimpleInput(exceptionAndActionEditorPanel, gc, 1, exceptionResolutionEditBox.getActionTitleField(), exceptionResolutionEditBox.getActionJComboBox());
+            int row = 1;
+            if (exceptionResolverMeta.isSupportsExceptionCauses()) {
+                JLabel cause = new JLabel(StudioBundle.message("label.ExceptionCause"));
+                cause.setLabelFor(exceptionResolutionEditBox.getCauseField());
+                addLabelAndSimpleInput(exceptionAndActionEditorPanel, gc, row++, cause, exceptionResolutionEditBox.getCauseField());
+                gc.gridy = row++;
+                exceptionAndActionEditorPanel.add(exceptionResolutionEditBox.getDirectCauseOnly(), gc);
+            }
+            addLabelAndSimpleInput(exceptionAndActionEditorPanel, gc, row, exceptionResolutionEditBox.getActionTitleField(), exceptionResolutionEditBox.getActionJComboBox());
             addToScrollPanelContent(exceptionAndActionEditorPanel, "", StudioUIUtils.getLineColor(), 0);
         }
     }

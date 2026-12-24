@@ -104,7 +104,7 @@ public class MetaPackChooserHeavyTest extends HeavyPlatformTestCase {
         try {
             dialog.reload();
             JList<MetaPackManagerDialog.PackRow> packs = (JList<MetaPackManagerDialog.PackRow>) field(dialog, "packs");
-            for (String id : List.of("V3.3.9", "V4.1.6", "V5.1.0")) {
+            for (String id : List.of("V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1")) {
                 int index = -1;
                 for (int row = 0; row < packs.getModel().getSize(); row++) {
                     if (packs.getModel().getElementAt(row).id().equals(id)) {

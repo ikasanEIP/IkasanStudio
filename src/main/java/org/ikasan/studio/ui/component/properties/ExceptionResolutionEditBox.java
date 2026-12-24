@@ -3,6 +3,9 @@ package org.ikasan.studio.ui.component.properties;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.ui.ComboBox;
 import com.intellij.openapi.ui.ValidationInfo;
+import com.intellij.ui.DocumentAdapter;
+import com.intellij.ui.components.JBCheckBox;
+import com.intellij.ui.components.JBTextField;
 import org.ikasan.studio.core.model.ikasan.instance.ComponentProperty;
 import org.ikasan.studio.core.model.ikasan.instance.ExceptionResolution;
 import org.ikasan.studio.core.metapack.model.ComponentPropertyMeta;
@@ -11,10 +14,14 @@ import org.ikasan.studio.core.metapack.model.ExceptionResolverMeta;
 import org.ikasan.studio.ui.StudioBundle;
 
 import javax.swing.*;
+import javax.swing.event.DocumentEvent;
 import java.awt.Dimension;
 import java.awt.FontMetrics;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * Encapsulates the UI component functionality e.g. Label and appropriate editor box for a property,
@@ -26,6 +33,8 @@ public class ExceptionResolutionEditBox {
     private final ExceptionResolutionPanel resolutionPanel;
     private final JLabel exceptionTitleField;
     private final ComboBox<String> exceptionJComboBox;
+    private final JBTextField causeField = new JBTextField();
+    private final JBCheckBox directCauseOnly = new JBCheckBox(StudioBundle.message("label.DirectCauseOnly"));
     private final JLabel actionTitleField;
     private String currentAction = null;
     private final ComboBox<String> actionJComboBox;
@@ -62,17 +71,26 @@ public class ExceptionResolutionEditBox {
         this.exceptionTitleField = new JLabel(StudioBundle.message("label.Exception"));
         if (exceptionResolution.getExceptionsCaught() != null) {
             // There might be a bespoke exception already set
-            if (!currentExceptions.contains(exceptionResolution.getExceptionsCaught())) {
-                currentExceptions.add(exceptionResolution.getExceptionsCaught());
-            }
             exceptionJComboBox.setSelectedItem(exceptionResolution.getExceptionsCaught());
+        }
+        if (exceptionResolverMeta.isSupportsExceptionCauses()) {
+            causeField.getEmptyText().setText(StudioBundle.message("label.ExceptionCauseExample"));
+            causeField.setToolTipText(StudioBundle.message("message.ExceptionCauseHelp"));
+            causeField.setText(exceptionResolution.getCauseClass());
+            directCauseOnly.setSelected(exceptionResolution.isDirectCauseOnly());
+            directCauseOnly.setEnabled(!causeField.getText().isBlank());
+            causeField.getDocument().addDocumentListener(new DocumentAdapter() {
+                @Override protected void textChanged(DocumentEvent event) {
+                    directCauseOnly.setEnabled(!causeField.getText().isBlank());
+                }
+            });
         }
 
         // Setup the box for update if they already exist
         if (exceptionResolution.getTheAction() != null) {
             currentAction = exceptionResolution.getTheAction();
             actionJComboBox.setSelectedItem(currentAction);
-            if (!exceptionResolution.getComponentProperties().isEmpty()) {
+            if (exceptionResolution.getComponentProperties() != null) {
                 componentPropertyEditRowList = new ArrayList<>();
                 for (ComponentProperty property : exceptionResolution.getComponentProperties().values()) {
                     ComponentPropertyEditRow actionParam = new ComponentPropertyEditRow(project, property, this.componentInitialisation);
@@ -100,8 +118,6 @@ public class ExceptionResolutionEditBox {
                 for (ComponentPropertyMeta propertyMeta : exceptionActionMeta.getActionProperties().values()) {
                     if (!propertyMeta.isVoid()) {
                         ComponentProperty newActionProperty = new ComponentProperty(propertyMeta);
-                        // The property has to be added to this exception resolution so that it can be updated later.
-                        exceptionResolution.addComponentProperty(newActionProperty.getMeta().getPropertyName(), newActionProperty);
                         ComponentPropertyEditRow actionParam = new ComponentPropertyEditRow(project, newActionProperty, this.componentInitialisation);
                         componentPropertyEditRowList.add(actionParam);
                     }
@@ -116,17 +132,16 @@ public class ExceptionResolutionEditBox {
      * Usually the final step of edit, update the original value object with the entered data
      */
     public void updateValueObjectWithEnteredValues() {
-        String theException = (String)exceptionJComboBox.getSelectedItem();
-        if (theException != null && ! theException.endsWith(".class")) {
-            theException += ".class";
-        }
-        exceptionResolution.setExceptionsCaught(theException);
+        exceptionResolution.setExceptionsCaught(selectedException());
+        exceptionResolution.setCauseClass(selectedCause());
+        exceptionResolution.setDirectCauseOnly(matchesDirectCauseOnly());
         exceptionResolution.setTheAction((String)actionJComboBox.getSelectedItem());
-        if (!componentPropertyEditRowList.isEmpty()) {
-            for (ComponentPropertyEditRow componentPropertyEditRow : componentPropertyEditRowList) {
-                componentPropertyEditRow.updateValueObjectWithEnteredValues();
-            }
+        Map<String, ComponentProperty> properties = new LinkedHashMap<>();
+        for (ComponentPropertyEditRow row : componentPropertyEditRowList) {
+            ComponentProperty property = row.updateValueObjectWithEnteredValues();
+            properties.put(property.getMeta().getPropertyName(), property);
         }
+        exceptionResolution.setComponentProperties(properties);
     }
 
     /**
@@ -136,7 +151,7 @@ public class ExceptionResolutionEditBox {
     public boolean editBoxHasValue() {
         boolean hasValue = false;
 
-        String selectedException = (String)exceptionJComboBox.getSelectedItem();
+        String selectedException = selectedException();
         String selectedAction = (String)actionJComboBox.getSelectedItem();
         if (selectedException != null && ! selectedException.isEmpty() &&
             selectedAction != null && ! selectedAction.isEmpty()) {
@@ -174,11 +189,13 @@ public class ExceptionResolutionEditBox {
     public boolean propertyValueHasChanged() {
         boolean hasChanged = false;
 
-        String selectedException = (String) exceptionJComboBox.getSelectedItem();
+        String selectedException = selectedException();
         String selectedAction = (String) actionJComboBox.getSelectedItem();
 
         if (editBoxHasValue() && selectedAction != null && selectedException != null) {
             if (!selectedException.equals(exceptionResolution.getExceptionsCaught()) ||
+                    !Objects.equals(selectedCause(), exceptionResolution.getCauseClass()) ||
+                    matchesDirectCauseOnly() != exceptionResolution.isDirectCauseOnly() ||
                     !selectedAction.equals(exceptionResolution.getTheAction())) {
                 hasChanged = true;
             } else {
@@ -210,10 +227,16 @@ public class ExceptionResolutionEditBox {
      */
     protected List<ValidationInfo> doValidateAll() {
         List<ValidationInfo> result = new ArrayList<>();
-        if (exceptionJComboBox.getSelectedItem() == null) {
-            result.add(new ValidationInfo(StudioBundle.message("message.AValidExceptionMustBeSet")));
-        } else if (resolutionPanel.hasExceptionAlreadyBeenConfigured((String)exceptionJComboBox.getSelectedItem())) {
-            result.add(new ValidationInfo(StudioBundle.message("message.TheExceptionAlreadyHasAnAssignedAction", exceptionJComboBox.getSelectedItem())));
+        String exception = selectedException();
+        String cause = selectedCause();
+        if (!ExceptionResolution.isClassLiteral(exception)) {
+            result.add(new ValidationInfo(StudioBundle.message("message.AValidExceptionMustBeSet"), exceptionJComboBox));
+        } else if (cause != null && !ExceptionResolution.isClassLiteral(cause)) {
+            result.add(new ValidationInfo(StudioBundle.message("message.InvalidExceptionCause"), causeField));
+        } else if (resolutionPanel.hasExceptionAlreadyBeenConfigured(
+                ExceptionResolution.ruleKey(exception, cause, matchesDirectCauseOnly()))) {
+            result.add(new ValidationInfo(StudioBundle.message("message.TheExceptionAlreadyHasAnAssignedAction",
+                    ruleLabel(exception, cause, matchesDirectCauseOnly()))));
         } else if (actionJComboBox.getSelectedItem() == null) {
             result.add(new ValidationInfo(StudioBundle.message("message.AnActionMustBeChosen")));
         } else if (!ExceptionResolverMeta.isValidAction((String) actionJComboBox.getSelectedItem())) {
@@ -228,6 +251,36 @@ public class ExceptionResolutionEditBox {
         }
         return  result;
     }
+
+    private static String classLiteral(String value) {
+        if (value == null || value.isBlank()) return null;
+        String name = value.strip();
+        return name.endsWith(".class") ? name : name + ".class";
+    }
+
+    private String selectedException() {
+        return classLiteral((String) exceptionJComboBox.getEditor().getItem());
+    }
+
+    private String selectedCause() {
+        return exceptionResolverMeta.isSupportsExceptionCauses() ? classLiteral(causeField.getText()) : null;
+    }
+
+    private boolean matchesDirectCauseOnly() {
+        return selectedCause() != null && directCauseOnly.isSelected();
+    }
+
+    static String ruleLabel(ExceptionResolution rule) {
+        return ruleLabel(rule.getExceptionsCaught(), rule.getCauseClass(), rule.isDirectCauseOnly());
+    }
+
+    private static String ruleLabel(String exception, String cause, boolean directOnly) {
+        if (cause == null) return exception;
+        return StudioBundle.message(directOnly ? "label.ExceptionDirectCause" : "label.ExceptionNestedCause", exception, cause);
+    }
+
+    JBTextField getCauseField() { return causeField; }
+    JBCheckBox getDirectCauseOnly() { return directCauseOnly; }
 
     public JLabel getExceptionTitleField() {
         return exceptionTitleField;

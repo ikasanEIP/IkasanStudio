@@ -12,7 +12,7 @@ The complete library/templates were carried forward from the V5 snapshot adapter
 verified separately against released dependencies; no runtime dependency is silently downgraded. Revision 1.0.1 declares the tested ActiveMQ
 client/broker 6.3.3 security override; H2 continues to follow the Ikasan core baseline.
 
-The unused V5.0.1-SNAPSHOT pack and its optional bundled payload have been removed. V5.1.0 is the sole built-in Ikasan 5 pack. Automatic version-migration choices remain the established V3/V4 paths.
+The unused V5.0.1-SNAPSHOT pack and its optional bundled payload have been removed. V5.1.0 remains bundled alongside [V5.2.1](../studio-pack-v5-2/README.md). Existing projects can opt into a [reviewed migration](../../docs/IkasanVersionMigration.md#upgrade-from-ikasan-510-to-521). The separate experimental V3/V4 rehearsal adds the Debug Flow Event mapping in test code only. The released V5.1.0 resources stay unchanged.
 
 ## Authoring and verification
 

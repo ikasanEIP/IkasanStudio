@@ -29,7 +29,8 @@ public class ExceptionResolutionRowDisplay {
         String theAction = exceptionResolution.getTheAction();
 
         if (theException != null && !theException.isEmpty()) {
-            exceptionField.setText(exceptionResolution.getExceptionsCaught());
+            exceptionField.setText(ExceptionResolutionEditBox.ruleLabel(exceptionResolution));
+            exceptionField.setToolTipText(exceptionField.getText());
             deleteButton.addActionListener(e ->
                 parent.doDelete(exceptionResolution)
             );

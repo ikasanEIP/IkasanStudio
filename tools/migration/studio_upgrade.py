@@ -21,6 +21,9 @@ FLOW_OWNERS = Path('ikasan-studio-flow-owners.json')
 LEGACY_LAYOUT = Path('.ikasan-studio/layout.properties')
 LEGACY_FLOW_OWNERS = Path('.ikasan-studio/flow-owners.json')
 FORMAT = 'ikasan-project-verification-1'
+JDK_BASELINES = {'V3.3.9': 11, 'V4.1.6': 17, 'V5.1.0': 25, 'V5.2.1': 25}
+V5_UPDATE = ('V5.1.0', 'V5.2.1')
+SUPPORTED_PATHS = {('V3.3.9', 'V4.1.6'), ('V4.1.6', 'V3.3.9'), V5_UPDATE}
 
 
 def layout_files(project):
@@ -108,7 +111,7 @@ def build_diagnostics(log, version):
     text = re.sub(r'\x1b\[[0-9;]*m', '', log)
     result = []
     match = re.search(r'Java version:\s*([^,\s]+)', text)
-    minimum = {'V3.3.9': 11, 'V4.1.6': 17}.get(version)
+    minimum = JDK_BASELINES.get(version)
     if match and minimum:
         parts = match.group(1).split('.')
         major = int(parts[1] if parts[0] == '1' else re.match(r'\d+', parts[0]).group())
@@ -118,6 +121,9 @@ def build_diagnostics(log, version):
                     'Run the same Maven executable (or wrapper) with -version to confirm its Java version. '
                     'For IDE runs also set the Maven runner/importer JDK and project SDK. '
                     'Then rerun after verification into a fresh report directory and compare again.'))
+    if minimum == 25 and re.search(r'invalid target release: 25|release version 25 not supported|class file version 69[.]0', text, re.I):
+        result.append(dict(problem='The build reports a Java 25 compiler/runtime incompatibility.',
+            fix='Use JDK 25 for Maven and check Maven toolchains or an explicit compiler executable.'))
     if re.search(r'invalid target release: 17|release version 17 not supported|class file version 61.*(?:55|52)', text, re.I | re.S):
         result.append(dict(problem='The build reports a Java 17 compiler/runtime incompatibility.',
             fix='Use JDK 17 for Maven and check Maven toolchains or an explicit compiler executable. '
@@ -148,7 +154,7 @@ def guidance(name):
         'Test execution and evidence': 'Check that the Maven executable is available and test report XML is readable. Review build.log and rerun verification.',
         'Before verification passed': 'Fix the baseline build/tests on the original version before evaluating an upgrade. Inspect the before report and build.log.',
         'After verification passed': 'Resolve the after-build errors in this report or its build.log, then rerun after verification into a fresh directory and compare again.',
-        'Supported version change': 'Use reports from the same project for the supported V3.3.9 ↔ V4.1.6 migration.',
+        'Supported version change': 'Use reports from the same project for V3.3.9 ↔ V4.1.6 or V5.1.0 → V5.2.1.',
         'Developer source and test files preserved': 'Review the listed file changes. Restore accidental edits; retain and document necessary API adaptations. Do not refresh baseline tests simply to obtain a pass.',
         'Developer files unchanged by verification': 'Review changes made during the test run; prevent tests/build plugins from modifying source files, then collect fresh evidence.',
         'Model unchanged by verification': 'Review model edits during verification and rerun from a stable saved model.',
@@ -349,10 +355,27 @@ def normalized(value, field=None):
     return value
 
 
+def matches_v5_update(before, after):
+    """Only the runtime, pack ID and revision lock may change on this path."""
+    def content(model):
+        if model.get('modelFormat') != 'ikasan-studio-documents':
+            return {k: v for k, v in model.items() if k != 'version'}
+        return dict(model, module={k: v for k, v in model['module'].items() if k != 'ikasanVersion'},
+                    studio={k: v for k, v in model['studio'].items() if k not in {'metaPack', 'metaPackRevision'}})
+
+    for model, version in zip((before, after), V5_UPDATE):
+        if model_version(model) != version:
+            return False
+        if (model.get('modelFormat') == 'ikasan-studio-documents'
+                and model.get('module', {}).get('ikasanVersion') != version[1:]):
+            return False
+    return content(before) == content(after)
+
+
 def comparison(before, after, plan=None):
     if before.get('format') != FORMAT or after.get('format') != FORMAT:
         raise ValueError('Expected reports produced by studio_upgrade.py.')
-    versions = {before['version'], after['version']}
+    versions = (before['version'], after['version'])
     changed = changed_files(before['userSourceHashes'], after['userSourceHashes'])
     # Older reports omit developerRoot. Keep accepting their flat and nested plan paths.
     roots = {r['developerRoot'] for r in (before, after) if 'developerRoot' in r}
@@ -370,7 +393,7 @@ def comparison(before, after, plan=None):
             if any(part in {'', '.', '..'} for part in path.split('/')) or '\\' in path:
                 raise ValueError('Invalid user import path in migration plan')
             # IDE recovery snapshots predate the CLI's explicit updateUserImports flag.
-            if plan.get('updateUserImports', True) is not True: continue
+            if versions == V5_UPDATE or plan.get('updateUserImports', True) is not True: continue
             if change.get('before') is None or change.get('after') is None: continue
             old = hashlib.sha256(base64.b64decode(change['before'], validate=True)).hexdigest()
             new = hashlib.sha256(base64.b64decode(change['after'], validate=True)).hexdigest()
@@ -379,7 +402,7 @@ def comparison(before, after, plan=None):
     unexpected = [path for path in changed if path not in approved]
     checks = [check('Before verification passed', before['status'] == 'PASS', '' if before['status'] == 'PASS' else failed_evidence(before)),
               check('After verification passed', after['status'] == 'PASS', '' if after['status'] == 'PASS' else failed_evidence(after)),
-              check('Supported version change', versions == {'V3.3.9', 'V4.1.6'},
+              check('Supported version change', versions in SUPPORTED_PATHS,
                     f"Recorded before: {before['version']}; recorded after: {after['version']}."),
               check('Developer source and test files preserved', not unexpected,
                     ('Approved plan changes: '+', '.join(approved)+'. ' if approved else '') +
@@ -388,7 +411,7 @@ def comparison(before, after, plan=None):
               check('Same executed test cases', bool(before['tests']) and
                     collections.Counter(t['id'] for t in before['tests'] if t['status'] == 'PASS') ==
                     collections.Counter(t['id'] for t in after['tests'] if t['status'] == 'PASS'))]
-    target_jdk = {'V3.3.9': 11, 'V4.1.6': 17}.get(after['version'])
+    target_jdk = JDK_BASELINES.get(after['version'])
     if target_jdk:
         checks[1]['guidance'] = (f"For Ikasan {after['version']}, use JDK {target_jdk}. Set JAVA_HOME to that JDK "
             "and put its bin directory first on PATH; confirm with the same Maven executable or wrapper using -version. "
@@ -410,6 +433,9 @@ def comparison(before, after, plan=None):
                                   (' Model content differs despite matching versions.' if model_version(actual) == model_version(expected) else ''))
         matches = not mismatches
         detail = ' '.join(mismatches) if mismatches else 'Matches the exact source and target model in the saved engine preview.'
+    elif versions == V5_UPDATE:
+        matches = matches_v5_update(before['model'], after['model'])
+        detail = 'Only the runtime, pack ID and revision lock may change. Use --plan to verify the exact revision.'
     else:
         matches = normalized(before['model']) == normalized(after['model'])
         detail = 'Allows only root version and JMS/JAXB type-field substitutions. Other differences require review; use --plan for exact engine mapping.'
@@ -426,7 +452,7 @@ def comparison(before, after, plan=None):
     diagnostics = [dict(d, phase=phase) for phase, report in [('Before', before), ('After', after)] for d in report.get('diagnostics', [])]
     return dict(format=FORMAT, status=status(checks), checks=checks, diagnostics=diagnostics,
                 verificationTimes={'Before': before.get('verifiedAt'), 'After': after.get('verifiedAt')},
-                javaEnvironment={phase: dict(version=r['version'], minimum={'V3.3.9': 11, 'V4.1.6': 17}.get(r['version'], 'see target requirements'),
+                javaEnvironment={phase: dict(version=r['version'], minimum=JDK_BASELINES.get(r['version'], 'see target requirements'),
                                              actual=r.get('mavenJavaVersion') or 'not recorded; check Maven -version and rerun verification')
                                  for phase, r in [('After', after), ('Before', before)]})
 

@@ -21,6 +21,13 @@ import java.util.List;
 public class ExceptionResolverMeta extends ComponentMeta {
     List<String> exceptionsCaught;
     List<ExceptionActionMeta> actionList;
+    /** Only packs with a template that emits cause-aware builder calls opt in. */
+    private boolean supportsExceptionCauses;
+
+    public ExceptionResolverMeta(List<String> exceptionsCaught, List<ExceptionActionMeta> actionList) {
+        this(exceptionsCaught, actionList, false);
+    }
+
     private static final Logger LOG = LoggerFactory.getLogger(ExceptionResolverMeta.class);
 
     // Stub pending real validation logic. Keep the action parameter for future validation.

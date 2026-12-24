@@ -77,7 +77,7 @@ class IkasanPomModelTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"3.3.9,11", "4.1.6,17", "5.1.0,25"})
+    @CsvSource({"3.3.9,11", "4.1.6,17", "5.1.0,25", "5.2.1,25"})
     void detectsBuildSettingsWithoutNewDependenciesAndPreservesUnrelatedConfiguration(String version, String javaVersion) {
         Model model = new Model();
         model.setGroupId("example");

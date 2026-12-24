@@ -6,6 +6,7 @@ import java.awt.event.ActionListener;
 import org.ikasan.studio.core.generation.GenerationRequest;
 import org.ikasan.studio.core.model.ikasan.instance.BasicElement;
 import org.ikasan.studio.core.model.ikasan.instance.FlowElement;
+import org.ikasan.studio.core.model.ikasan.instance.Module;
 import org.ikasan.studio.core.model.ikasan.instance.decorator.DECORATOR_POSITION;
 import org.ikasan.studio.core.model.ikasan.instance.decorator.DECORATOR_TYPE;
 import org.ikasan.studio.core.model.ikasan.instance.decorator.Decorator;
@@ -38,9 +39,20 @@ public class DecoratorComponentAction implements ActionListener {
       if (ikasanBasicElement instanceof FlowElement ikasanFlowComponent &&
          !(ikasanBasicElement.getComponentMeta().isDebug())) {
 
+         Module module = project.getService(UiContext.class).getIkasanModule();
+         boolean nativeLogging = decoratorType == DECORATOR_TYPE.LogWiretap && module.getComponentMeta().isNativeLogTriggers();
          if (decoratorType == DECORATOR_TYPE.Wiretap) {
-            project.getService(UiContext.class).getIkasanModule()
-                    .setWiretapManagementEnabled(true);
+            module.setWiretapManagementEnabled(true);
+         } else if (nativeLogging) {
+            String flow = ikasanFlowComponent.getContainingFlow().getIdentity();
+            String component = ikasanFlowComponent.getComponentName();
+            if (flow.contains(",") || component.contains(",")) {
+               StudioUIUtils.displayIdeaWarnMessage(project, StudioBundle.message("message.LogTriggerComma"));
+               return;
+            }
+            Module.LogTrigger trigger = new Module.LogTrigger(flow, beforeOrAfter, component);
+            if (isAdd) module.getRemovedLogTriggers().remove(trigger);
+            else module.getRemovedLogTriggers().add(trigger);
          }
 
          if (isAdd) {
@@ -58,7 +70,7 @@ public class DecoratorComponentAction implements ActionListener {
             ikasanFlowComponent.removeDecorator(decoratorType, beforeOrAfter);
          }
          StudioProjectFiles.refreshCodeFromModelAndCauseRedraw(project,
-                 decoratorType == DECORATOR_TYPE.Wiretap
+                 decoratorType == DECORATOR_TYPE.Wiretap || nativeLogging
                          ? GenerationRequest.properties()
                          : GenerationRequest.moduleStructure(ikasanFlowComponent.getContainingFlow()));
       } else {

@@ -30,6 +30,10 @@ class ReactorFixtureTest {
     private static final Path ARCHETYPE = Path.of("ikasan-studio-ancillary/ikasan-studio-project-archetype/src/main/resources/archetype-resources");
 
     @Test void exportsArchetypeReactorWithGeneratedFlowTests() throws Exception {
+        render(Path.of(System.getProperty("studio.v5.reactor", temporary.toString())));
+    }
+
+    static void render(Path destination) throws Exception {
         Map<String,String> source = RuntimeTransportFixtureTest.render("smtp-generated");
         Module module = ComponentIO.deserializeModuleInstanceString(source.get("generated/src/main/model/model.json"), "V5 reactor fixture");
         Model rootModel = new MavenXpp3Reader().read(new StringReader(archetype("pom.xml")));
@@ -66,7 +70,6 @@ class ReactorFixtureTest {
         assertTrue(files.get("user-flow-tests/pom.xml").contains("<artifactId>v5-reactor-jar</artifactId>"));
         assertTrue(files.containsKey("jar/src/main/java/org/example/transport/transport/TransportConverter.java"));
         assertFalse(files.containsKey("generated/src/main/java/org/example/transport/transport/TransportConverter.java"));
-        Path destination = Path.of(System.getProperty("studio.v5.reactor", temporary.toString()));
         Files.createDirectories(destination.resolve("jar"));
         Files.createDirectories(destination.resolve("distribution"));
         Files.writeString(destination.resolve("distribution/pom.xml"), archetype("distribution/pom.xml"));
@@ -83,7 +86,7 @@ class ReactorFixtureTest {
         }
     }
 
-    private String archetype(String path) throws Exception {
+    private static String archetype(String path) throws Exception {
         return Files.readString(ARCHETYPE.resolve(path)).replace("${groupId}", "org.example.v5review")
                 .replace("${rootArtifactId}", "v5-reactor").replace("${artifactId}", "v5-reactor")
                 .replace("${version}", "1.0-SNAPSHOT");

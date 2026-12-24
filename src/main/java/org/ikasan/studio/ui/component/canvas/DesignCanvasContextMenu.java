@@ -29,6 +29,7 @@ import org.ikasan.studio.core.model.ikasan.instance.decorator.DECORATOR_POSITION
 import org.ikasan.studio.core.model.ikasan.instance.decorator.DECORATOR_TYPE;
 import org.ikasan.studio.intellij.ai.StudioImplementationReadiness;
 import org.ikasan.studio.intellij.execution.IkasanDebugSessionService;
+import org.ikasan.studio.intellij.migration.MigrateIkasanVersionAction;
 import org.ikasan.studio.intellij.migration.MigrationController;
 import org.ikasan.studio.intellij.onboarding.AdoptModuleAction;
 import org.ikasan.studio.intellij.project.ModelImporter;
@@ -273,7 +274,7 @@ public class DesignCanvasContextMenu {
             importModel.addActionListener(event ->
                     ModelImporter.openImportDialog(project, canvas));
             menu.add(importModel);
-            JMenuItem migrate = new JMenuItem(StudioBundle.message("action.IkasanStudio.MigrateVersion.text"));
+            JMenuItem migrate = new JMenuItem(MigrateIkasanVersionAction.actionText(module));
             migrate.setToolTipText(StudioBundle.message("action.IkasanStudio.MigrateVersion.description"));
             migrate.setEnabled(module.isInitialised());
             migrate.addActionListener(event -> MigrationController.open(project, false));
@@ -644,9 +645,16 @@ public class DesignCanvasContextMenu {
                                              String addLabelKey, String deleteLabelKey) {
         boolean present = flowElement.getDecorators() != null && flowElement.getDecorators().stream()
                 .anyMatch(existing -> type.equals(existing.getType()) && position.equals(existing.getPosition()));
-        menu.add(present
+        JMenuItem item = present
                 ? removeDecoratorItem(project, StudioBundle.message(deleteLabelKey), flowElement, type, position)
-                : createDecoratorItem(project, StudioBundle.message(addLabelKey), flowElement, type, position));
+                : createDecoratorItem(project, StudioBundle.message(addLabelKey), flowElement, type, position);
+        if (type == DECORATOR_TYPE.LogWiretap) {
+            Module module = project.getService(UiContext.class).getIkasanModule();
+            if (module != null && module.getComponentMeta().isNativeLogTriggers()) {
+                item.setToolTipText(StudioBundle.message("message.LogTriggerDebug"));
+            }
+        }
+        menu.add(item);
     }
 
     private static JMenuItem removeDecoratorItem(Project project, String label, BasicElement ikasanBasicElement, DECORATOR_TYPE decoratorType, DECORATOR_POSITION decoratorPosition) {

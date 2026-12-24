@@ -53,7 +53,7 @@ class PortableModuleBundleTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void roundTripPreservesUserBytesAndDestinationIdentity(String pack) throws Exception {
         Path source = project("projectA", pack);
         Path target = project("projectB", pack);

@@ -124,7 +124,7 @@ public class ComponentDocumentationHeavyTest extends HeavyPlatformTestCase {
     }
 
     public void testBundledGuidesRenderTablesAndHighlightedCode() throws Exception {
-        for (String version : List.of("V3.3.9", "V4.1.6", "V5.1.0")) {
+        for (String version : List.of("V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1")) {
             ComponentMeta meta = ComponentLibrary.getIkasanComponentByKeyMandatory(version, "Default List Splitter");
             assertTrue(ComponentDocumentationViewer.available(meta));
             Document document = ComponentDocumentation.load(version, meta);

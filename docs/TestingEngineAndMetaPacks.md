@@ -11,7 +11,7 @@ The generator and metadata tests have two owners under `src/test/java/org/ikasan
 | Suite | Responsibility | Inputs |
 | --- | --- | --- |
 | `engine` | Template loading, include isolation, rendering, diagnostics, schema/metadata validation and help composition | Small authored synthetic templates, TestV1 metadata and in-memory descriptors |
-| `packs` | Official component libraries, dependency contracts, namespace choices, generated Java/properties and official catalogue contents | Explicit V3.3.9/V4.1.6 shared matrix, separate V5.1.0 pack contracts and versioned expected output |
+| `packs` | Official component libraries, dependency contracts, namespace choices, generated Java/properties and official catalogue contents | Explicit V3.3.9/V4.1.6 shared matrix, separate V5.1.0 and V5.2.1 pack contracts and versioned expected output |
 
 ### What each test layer establishes
 
@@ -72,6 +72,7 @@ The optional archive test creates a fresh project for each [distribution profile
 ./gradlew test --tests '*DistributionProfileTest' -PstudioDistributionMaven=V3.3.9 -PstudioDistributionJdk=/path/to/jdk11
 ./gradlew test --tests '*DistributionProfileTest' -PstudioDistributionMaven=V4.1.6 -PstudioDistributionJdk=/path/to/jdk17
 ./gradlew test --tests '*DistributionProfileTest' -PstudioDistributionMaven=V5.1.0 -PstudioDistributionJdk=/path/to/jdk25
+./gradlew test --tests '*DistributionProfileTest' -PstudioDistributionMaven=V5.2.1 -PstudioDistributionJdk=/path/to/jdk25
 ```
 
 Each report names the pack and profile. The checks inspect the ZIP root, launchers, H2 and migration files, application entry point, nested JARs, service configuration and excluded local files. Both Shell fixtures run the extracted launcher's `help` command. The service fixture also checks that the Shell requests the expected deployment from a temporary loopback configuration server. Also launch an extracted distribution in the intended environment and verify application behaviour before release.
@@ -86,7 +87,7 @@ Run one engine class, one pack class, or one pack test method:
 ./gradlew test --tests 'org.ikasan.studio.testing.packs.FlowTemplateTest.testCreateFlowWith_brokerComponent'
 ```
 
-Parameterized pack tests run all versions supplied by their method source. There is currently no Gradle option to select only V3 or only V4. The shared `PackExpectations.metaPacksToTest()` matrix includes V3.3.9 and V4.1.6; some other pack tests explicitly select versions or inspect every shipped pack. V5.1.0 has separate contracts in `headless/studio-pack-v5-release` and version-aware tests; the shared V3/V4 matrix alone does not establish V5 coverage. Do not narrow the shared matrix to make a failing version disappear.
+Parameterized pack tests run all versions supplied by their method source. There is currently no Gradle option to select only V3 or only V4. The shared `PackExpectations.metaPacksToTest()` matrix includes V3.3.9 and V4.1.6; some other pack tests explicitly select versions or inspect every shipped pack. V5.1.0 and V5.2.1 have separate contracts in `headless/studio-pack-v5-release` and [`headless/studio-pack-v5-2`](../headless/studio-pack-v5-2/README.md) and version-aware tests; the shared V3/V4 matrix alone does not establish V5 coverage. Do not narrow the shared matrix to make a failing version disappear.
 
 `--tests` filters and `studioTestSuite` tag filters are combined. Avoid selecting an engine class while leaving `studioTestSuite=packs` in your command or Gradle properties. The supported suite values are `all`, `engine` and `packs`; an unknown value fails configuration. To explicitly request all suites:
 

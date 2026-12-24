@@ -30,7 +30,7 @@ public record MigrationRules(int schemaVersion, String sourceVersion, String tar
     }
 
     public static MigrationRules load(String source, String target) throws Exception {
-        if (!ModelMigration.SUPPORTED_VERSIONS.contains(source) || !ModelMigration.SUPPORTED_VERSIONS.contains(target)) {
+        if (target == null || !ModelMigration.runtimeTargets(source).contains(target)) {
             throw new IllegalArgumentException("Unsupported migration path.");
         }
         MigrationRules rules = ComponentIO.deserializeResource("studio/metapack/" + target + "/migrations/from-" + source + ".json", MigrationRules.class);

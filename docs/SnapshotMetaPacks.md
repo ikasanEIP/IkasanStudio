@@ -1,7 +1,7 @@
 # Snapshot meta-packs
 
-The built-in packs are **V3.3.9**, **V4.1.6** and **V5.1.0**. Ikasan 5.1.0 requires
-**JDK 25 LTS** and is available without enabling snapshot support. The unused
+The built-in packs are **V3.3.9**, **V4.1.6**, **V5.1.0** and **V5.2.1**. Both Ikasan 5 packs require
+**JDK 25 LTS** and are available without enabling snapshot support. The unused
 V5.0.1-SNAPSHOT pack and its bundled activation payload have been removed.
 
 For independently installed packs targeting experimental Ikasan runtimes, enable
@@ -14,8 +14,8 @@ Disabling the setting hides snapshot runtimes from new selections; installed
 resources remain available to existing projects. Snapshot detection uses the
 manifest's runtime version, rather than the pack artifact's revision.
 
-Version migration continues to offer the established V3/V4 paths. See the
-[released Ikasan 5 pack](../headless/studio-pack-v5-release/README.md) for its
+[Version migration](IkasanVersionMigration.md) supports V3.3.9 ↔ V4.1.6 and V5.1.0 → V5.2.1. See the
+[5.1.0 pack](../headless/studio-pack-v5-release/README.md) for its
 verification evidence and runtime limitations, and
 [independent packs](IndependentMetaPackArtifacts.md) for authoring and packaging.
 

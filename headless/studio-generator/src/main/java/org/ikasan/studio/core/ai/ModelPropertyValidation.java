@@ -39,10 +39,17 @@ final class ModelPropertyValidation {
                     ExceptionResolverMeta resolver = (ExceptionResolverMeta)
                             ComponentLibrary.getIkasanComponentByKeyMandatory(pack, "Exception Resolver");
                     for (Entry<String,JsonNode> rule : flow.get("exceptionResolver").properties()) {
-                        ExceptionActionMeta action = resolver.getExceptionActionWithName(rule.getValue().path("theAction").asText());
+                        JsonNode resolution = rule.getValue();
+                        if (!resolution.isObject()) continue;
+                        String actionKey = resolution.has(ComponentMeta.ACTION_KEY) ? ComponentMeta.ACTION_KEY : "theAction";
+                        ExceptionActionMeta action = resolver.getExceptionActionWithName(resolution.path(actionKey).asText());
                         String location = "Exception Resolver: " + rule.getKey();
-                        if (action == null) add(findings, name, location, Target.EXCEPTION_RESOLVER, rule.getValue(), "theAction", "Choose a supported exception action.");
-                        else validate(action.getActionProperties(), rule.getValue().path("properties"), name, location, Target.EXCEPTION_RESOLVER, findings);
+                        if (action == null) add(findings, name, location, Target.EXCEPTION_RESOLVER, resolution, actionKey, "Choose a supported exception action.");
+                        else {
+                            JsonNode properties = resolution.has(ComponentMeta.ACTION_PROPERTIES_KEY)
+                                    ? resolution.path(ComponentMeta.ACTION_PROPERTIES_KEY) : resolution.path("properties");
+                            validate(action.getActionProperties(), properties, name, location, Target.EXCEPTION_RESOLVER, findings);
+                        }
                     }
                 }
                 for (JsonNode component : components) {

@@ -50,7 +50,7 @@ public final class StudioMigrationCli {
                         Exported pack checksums/revisions are verified before commands run.
                         Inspect-adoption prints local Java and optional runtime evidence as JSON without changing the project.
                         Validate checks model/pack structure; render writes a fresh preview outside the project.
-                        These commands also support exported custom packs; migration paths remain V3.3.9 ↔ V4.1.6.
+                        Exported custom packs support validate and render. Runtime migrations support V3.3.9 ↔ V4.1.6 and V5.1.0 → V5.2.1.
                         It does not change IDE SDK settings or run application tests.
                         """);
                 return 0;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Explicit Ikasan 5.1.0 release compatibility gate. Does not publish or modify developer projects."""
+"""Explicit Ikasan 5 release compatibility gate. Does not publish or modify developer projects."""
 import argparse
 from datetime import datetime, timezone
 import hashlib
@@ -14,8 +14,8 @@ import time
 import xml.etree.ElementTree as ET
 import zipfile
 
-PACK = Path(__file__).resolve().parents[1]
-ROOT = PACK.parents[1]
+ROOT = Path(__file__).resolve().parents[3]
+PACKS = {"5.1.0": ROOT / "headless/studio-pack-v5-release", "5.2.1": ROOT / "headless/studio-pack-v5-2"}
 EXPORTS = ["generateCompatibilityFixture", "generateComponentCoverageFixture",
            "generateRuntimeTransportFixtures", "generateProcessingFixtures",
            "generateInputFixtures", "generateRollbackFixtures", "generateReactorFixture",
@@ -33,7 +33,7 @@ SUITES = [
 
 
 # Independently versioned libraries, NOT dependency overrides. Verified against the published
-# org.ikasan:ikasan-build:5.1.0 parent (release commit 565c8f854e5b5ca0e690c78a0ba6112b89af8ff7).
+# org.ikasan:ikasan-build parents for 5.1.0 and 5.2.1.
 # Reconcile this narrow policy with each formal platform; never ignore an entire group/prefix.
 INDEPENDENT_ARTIFACTS = {
     "org.ikasan:commons-dbcp2": {
@@ -43,17 +43,17 @@ INDEPENDENT_ARTIFACTS = {
     },
     "org.ikasan:bigqueue": {
         "version": "1.0.0",
-        "reason": "The 5.1.0 release parent independently pins BigQueue with version.big.queue=1.0.0."
+        "reason": "The release parent independently pins BigQueue with version.big.queue=1.0.0."
     }
 }
 
 
-def test_results(directory):
+def test_results(directory, pack):
     """Include only reports produced by this invocation (fixtures are freshly exported)."""
     results = []
     for file in sorted(directory.rglob("target/surefire-reports/TEST-*.xml")):
         suite = ET.parse(file).getroot()
-        results.append({"file": str(file.relative_to(PACK)), "name": suite.get("name"),
+        results.append({"file": str(file.relative_to(pack)), "name": suite.get("name"),
                         **{key: int(suite.get(key, "0"))
                            for key in ("tests", "failures", "errors", "skipped")}})
     return results
@@ -115,8 +115,12 @@ def dependency_audit(directory, expected_version):
 
 def reactor_archive_errors(directory):
     errors = []
-    expected = {"user": "org/example/transport/transport/TransportConverter.class",
-                "generated": "org/ikasan/studio/boot/Application.class", "user-flow-tests": None}
+    converter = "org/example/transport/transport/TransportConverter.class"
+    application = "org/ikasan/studio/boot/Application.class"
+    # Current reactors compile both source roots into jar/. Older ones have two Maven modules.
+    expected = ({"jar": {converter, application}} if (directory / "jar").is_dir()
+                else {"user": {converter}, "generated": {application}})
+    expected["user-flow-tests"] = set()
     for module, required in expected.items():
         jars = list((directory / module / "target").glob("*.jar"))
         if len(jars) != 1:
@@ -124,13 +128,13 @@ def reactor_archive_errors(directory):
             continue
         try:
             with zipfile.ZipFile(jars[0]) as archive:
-                names = set(archive.namelist())
-                if required and required not in names:
-                    errors.append(module + ": missing " + required)
+                names = {name.removeprefix("BOOT-INF/classes/") for name in archive.namelist()}
+                for missing in sorted(required - names):
+                    errors.append(module + ": missing " + missing)
                 if any(name.startswith("org/ikasan/studio/flowtests/") for name in names):
                     errors.append(module + ": test classes must not be packaged as production code")
                 for other, owned in expected.items():
-                    if other != module and owned and owned in names:
+                    if other != module and owned.intersection(names):
                         errors.append(module + ": contains code owned by " + other)
         except (OSError, zipfile.BadZipFile) as failure:
             errors.append(module + ": " + str(failure))
@@ -159,10 +163,12 @@ def summary_markdown(evidence):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ikasan-version", choices=PACKS, default="5.1.0", help="Release adapter to verify")
     parser.add_argument("--java-home", required=True, type=Path, help="Java 25 runtime JDK; Gradle retains its own JDK")
     parser.add_argument("--maven", default="mvn", help="Maven executable or absolute path")
     parser.add_argument("--timeout", type=int, default=900, help="Timeout in seconds per command (default 900)")
     args = parser.parse_args()
+    pack = PACKS[args.ikasan_version]
     if args.timeout <= 0:
         parser.error("--timeout must be positive")
     java = args.java_home.resolve() / "bin/java"
@@ -171,11 +177,13 @@ def main():
         parser.error("Provide an existing JDK and Maven executable")
     version = subprocess.run([str(java), "-version"], capture_output=True, text=True, check=True, timeout=30)
     java_version = version.stdout + version.stderr
-    metadata = json.loads(next((PACK / "src/main/resources/studio/metapack").glob("*/metapack.json")).read_text())
+    metadata = json.loads(next((pack / "src/main/resources/studio/metapack").glob("*/metapack.json")).read_text())
+    if metadata["ikasanVersion"] != args.ikasan_version:
+        parser.error("The selected pack manifest does not match the requested runtime")
     if not re.search(r'version "' + re.escape(metadata["javaVersion"]) + r'(?:[.\-"])', java_version):
         parser.error("This pack requires Java " + metadata["javaVersion"] + "; received: " + java_version.strip())
     # Never put results inside an export directory: those are deleted by Gradle.
-    report = PACK / "build/verification" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+    report = pack / "build/verification" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
     report.mkdir(parents=True)
     evidence = {"started": datetime.now(timezone.utc).isoformat(), "pack": metadata,
                 "java": java_version.strip(), "stages": [], "runtimeTests": {}, "status": "running"}
@@ -220,21 +228,21 @@ def main():
                                ("workingTree", ["git", "status", "--short"])]:
             evidence[label] = subprocess.check_output(command, cwd=ROOT, text=True).strip()
         command = [str(ROOT / "gradlew"), "-p", "headless", "--console=plain", "--no-daemon", "--rerun-tasks",
-                   ":studio-pack-v5-release:test", ":studio-pack-v5-release:jar"]
-        command += [":studio-pack-v5-release:" + task for task in EXPORTS]
+                   f":{pack.name}:test", f":{pack.name}:jar"]
+        command += [f":{pack.name}:" + task for task in EXPORTS]
         if not run("pack-and-exports", command):
             evidence["status"] = "failed: fixture export; Maven suites not run"
             save()
             return 1
-        pack_reports = PACK / "build/test-results/test"
+        pack_reports = pack / "build/test-results/test"
         for file in pack_reports.glob("TEST-*.xml"):
             destination = report / "reports/pack" / file.name
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(file, destination)
         evidence["archives"] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-                                for p in sorted((PACK / "build/libs").glob("*.jar"))}
+                                for p in sorted((pack / "build/libs").glob("*.jar"))}
         for suite, goals in SUITES:
-            directory = PACK / "build" / suite
+            directory = pack / "build" / suite
             base = [maven, "-B", "-nsu", "-fae", "-f", str(directory / "pom.xml")]
             # Use clean even after export, so a successful result cannot be from stale classes.
             run(suite, base + ["clean"] + goals, env)
@@ -242,8 +250,8 @@ def main():
                 ownership_errors = reactor_archive_errors(directory)
                 evidence["stages"].append({"name": "reactor-archive-ownership",
                     "exitCode": 1 if ownership_errors else 0,
-                    "reason": "; ".join(ownership_errors) if ownership_errors else "User/generated code and test support remain separated"})
-            evidence["runtimeTests"][suite] = test_results(directory)
+                    "reason": "; ".join(ownership_errors) if ownership_errors else "Application classes present and test support excluded"})
+            evidence["runtimeTests"][suite] = test_results(directory, pack)
             if any(goal in ("test", "package", "verify") for goal in goals) and not runtime_reports_pass(evidence["runtimeTests"][suite]):
                 evidence["stages"].append({"name": suite + "-test-evidence", "exitCode": 1,
                     "reason": "Runtime reports missing, skipped or failing; inspect preserved reports"})

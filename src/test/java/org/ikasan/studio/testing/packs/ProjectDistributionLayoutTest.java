@@ -54,7 +54,7 @@ class ProjectDistributionLayoutTest {
         }
     }
 
-    @ParameterizedTest @ValueSource(strings={"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings={"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void distributionTracksSelectedPackWithoutReplacingDeveloperCustomisations(String pack) throws Exception {
         createProject();
         assertThat(StudioProjectLayout.applicationRoot(root)).isEqualTo(root);
@@ -82,7 +82,7 @@ class ProjectDistributionLayoutTest {
         assertThat(Files.readString(root.resolve("bin/ikasan.sh"))).isEqualTo("custom launcher\n");
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V4.1.6", "V5.1.0", "V5.2.1"})
     void newProjectsUseTheFileBasedShellWithH2AndMigrationTools(String pack) throws Exception {
         createProject();
         apply(DistributionScaffolding.prepare(root, ComponentLibrary.getMetaPackManifest(pack)));

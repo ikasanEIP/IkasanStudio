@@ -166,9 +166,11 @@ public final class ModelProposal {
                         summary.add("Configure routes for " + flowName + " / " + router.getIdentity() + ": " + desired);
                     }
                     case "setExceptionResolution" -> {
-                        fields(op, "type", "flow", "exception", "action", "properties");
+                        fields(op, "type", "flow", "exception", "causeClass", "directCauseOnly", "action", "properties");
                         setExceptionResolution(draft, flow, op);
-                        summary.add("Resolve " + text(op, "exception") + " in " + flowName + " with " + text(op, "action"));
+                        String cause = op.has("causeClass") ? (op.path("directCauseOnly").asBoolean()
+                                ? " directly caused by " : " caused by ") + text(op, "causeClass") : "";
+                        summary.add("Resolve " + text(op, "exception") + cause + " in " + flowName + " with " + text(op, "action"));
                     }
                     case "connect" -> {
                         fields(op, "type", "flow", "order", "route");
@@ -481,11 +483,19 @@ public final class ModelProposal {
         route.getChildRoutes().forEach(ModelProposal::validateRoute);
     }
 
-    private static void setExceptionResolution(Module draft, Flow flow, JsonNode op) throws Exception {
-        String exception = text(op, "exception");
+    private static String exceptionClass(JsonNode op, String field) {
+        String exception = text(op, field);
         if (exception.endsWith(".class")) exception = exception.substring(0, exception.length()-6);
         if (!SourceVersion.isName(exception) || !exception.contains(".")) fail("Use a fully qualified exception class name.");
-        exception += ".class";
+        return exception + ".class";
+    }
+
+    private static void setExceptionResolution(Module draft, Flow flow, JsonNode op) throws Exception {
+        String exception = exceptionClass(op, "exception");
+        String cause = op.has("causeClass") ? exceptionClass(op, "causeClass") : null;
+        if (op.has("directCauseOnly") && (cause == null || !op.get("directCauseOnly").isBoolean())) {
+            fail("directCauseOnly must be a boolean and requires causeClass.");
+        }
         ExceptionResolverMeta meta = ComponentLibrary.getExceptionResolverMetaMandatory(draft.getVersion());
         ExceptionActionMeta action = meta.getExceptionActionWithName(text(op, "action"));
         if (action == null) fail("Unknown exception action: " + text(op, "action"));
@@ -511,8 +521,10 @@ public final class ModelProposal {
         ExceptionResolver resolver = flow.getExceptionResolver();
         if (resolver == null) { resolver = new ExceptionResolver(draft.getVersion(), flow); flow.setExceptionResolver(resolver); }
         LinkedHashMap<String,ExceptionResolution> rules = new LinkedHashMap<>(resolver.getIkasanExceptionResolutionMap());
-        rules.put(exception, ExceptionResolution.exceptionResolutionBuilder().metapackVersion(draft.getVersion())
-                .exceptionsCaught(exception).theAction(action.getActionName()).componentProperties(properties).build());
+        ExceptionResolution rule = ExceptionResolution.exceptionResolutionBuilder().metapackVersion(draft.getVersion())
+                .exceptionsCaught(exception).causeClass(cause).directCauseOnly(op.path("directCauseOnly").asBoolean(false))
+                .theAction(action.getActionName()).componentProperties(properties).build();
+        rules.put(rule.getRuleKey(), rule);
         resolver.setIkasanExceptionResolutionMap(rules);
     }
 

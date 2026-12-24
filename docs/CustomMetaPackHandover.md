@@ -148,7 +148,7 @@ A teammate can develop and test a complete meta-pack in a separate Java/Gradle r
 | Capability | Current implementation |
 | --- | --- |
 | Separate generator and test kit | `studio-generator` and `studio-test-kit`; plain Java 17 |
-| Independent pack artifacts | `studio-pack-v3`, `studio-pack-v4` and `studio-pack-v5-release`; revision read from each manifest |
+| Independent pack artifacts | `studio-pack-v3`, `studio-pack-v4`, `studio-pack-v5-release` and `studio-pack-v5-2`; revision read from each manifest |
 | Separate project consumption | Gradle composite build or locally published Maven artifacts |
 | Remote artifact publication | Not configured; requires repository and release setup |
 | Custom component overlays / base-pack inheritance | Not implemented; supply a complete pack |
@@ -159,7 +159,7 @@ A teammate can develop and test a complete meta-pack in a separate Java/Gradle r
 | Offline project tools | Export includes the saved project’s exact custom pack, with a checked revision/checksum inventory and CLI validate/render commands |
 | Runtime certification | Must be performed separately; validation/rendering tests do not establish delivery |
 
-The bundled packs are V3.3.9, V4.1.6 and V5.1.0 (JDK 25 for V5). The [standalone Ikasan 5.1.0 example](../ikasan-studio-ancillary/ikasan5-metapack/README.md) demonstrates independent installation with its own `ExampleIkasan5` ID. An experimental directory alone does not establish support: it must be wired into packaging, contracts and plugin distribution.
+The bundled packs are V3.3.9, V4.1.6, V5.1.0 and V5.2.1 (JDK 25 for V5). The [standalone Ikasan 5.1.0 example](../ikasan-studio-ancillary/ikasan5-metapack/README.md) demonstrates independent installation with its own `ExampleIkasan5` ID. An experimental directory alone does not establish support: it must be wired into packaging, contracts and plugin distribution.
 
 ## Recommended scope for the extended tool set
 

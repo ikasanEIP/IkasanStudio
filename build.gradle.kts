@@ -39,7 +39,8 @@ group = providers.gradleProperty("pluginGroup").get()
 version = providers.gradleProperty("pluginVersion").get()
 
 val releasedMetaPackResourceRoots = listOf("src/main/resources/studio/metapack",
-    "headless/studio-pack-v5-release/src/main/resources/studio/metapack")
+    "headless/studio-pack-v5-release/src/main/resources/studio/metapack",
+    "headless/studio-pack-v5-2/src/main/resources/studio/metapack")
 val metaPackBomCoordinates = releasedMetaPackResourceRoots.flatMap { resourceRoot ->
     fileTree(resourceRoot) { include("*/metapack.json") }.files
 }.flatMap { manifestFile ->
@@ -48,14 +49,6 @@ val metaPackBomCoordinates = releasedMetaPackResourceRoots.flatMap { resourceRoo
     @Suppress("UNCHECKED_CAST")
     val imports = manifest["dependencyManagement"] as? List<Map<String, String>> ?: emptyList()
     imports.map { "${it.getValue("groupId")}:${it.getValue("artifactId")}:${it.getValue("version")}@pom" }
-}.toSortedSet()
-
-val metaPackHelpUrls = releasedMetaPackResourceRoots.flatMap { resourceRoot ->
-    fileTree(resourceRoot) { include("*/library/**/component-meta_en_GB.json") }.files
-}.mapNotNull { metadataFile ->
-    @Suppress("UNCHECKED_CAST")
-    val metadata = JsonSlurper().parse(metadataFile) as Map<String, Any?>
-    (metadata["webHelpURL"] as? String)?.takeIf { it.startsWith("https://") }
 }.toSortedSet()
 
 // Enforce Java 17 for all Java compilation tasks, independent of IDE or PATH JVM.
@@ -346,9 +339,17 @@ tasks {
     val verifyMetaPackHelpUrls = register("verifyMetaPackHelpUrls") {
         group = "verification"
         description = "Verifies that HTTPS help URLs declared by packaged meta-packs are reachable."
-        val urls = metaPackHelpUrls.toList()
-        inputs.property("urls", urls)
+        dependsOn(gradle.includedBuild("studio-headless").task(":studio-pack-v5-2:processResources"))
+        val descriptors = objects.fileCollection().from((releasedMetaPackResourceRoots +
+                "headless/studio-pack-v5-2/build/resources/main/studio/metapack").map { root ->
+            fileTree(root) { include("*/library/**/component-meta_en_GB.json") }
+        })
+        inputs.files(descriptors)
         doLast {
+            val urls = descriptors.files.mapNotNull { file ->
+                val metadata = JsonSlurper().parse(file) as Map<*, *>
+                (metadata["webHelpURL"] as? String)?.takeIf { it.startsWith("https://") }
+            }.toSortedSet()
             val client = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(15))
                 .followRedirects(HttpClient.Redirect.NORMAL)
@@ -404,6 +405,7 @@ tasks {
             gradle.includedBuild("studio-headless").task(":studio-pack-v3:check"),
             gradle.includedBuild("studio-headless").task(":studio-pack-v4:check"),
             gradle.includedBuild("studio-headless").task(":studio-pack-v5-release:check"),
+            gradle.includedBuild("studio-headless").task(":studio-pack-v5-2:check"),
             gradle.includedBuild("studio-headless").task(":studio-cli:check"))
         dependsOn(validateMetaPacks)
     }
@@ -614,6 +616,7 @@ tasks.register<Exec>("verifyReleaseArchive") {
     inputs.file(archive)
     inputs.file("scripts/verify-release-archive.py")
     inputs.dir("headless/studio-pack-v5-release/src/main/resources")
+    inputs.dir("headless/studio-pack-v5-2/src/main/resources")
     inputs.dir("src/main/resources")
     inputs.file("LICENSE.txt")
     val report = layout.buildDirectory.file("reports/release/archive.json")

@@ -233,7 +233,8 @@ Both MCP and proposal files support these operations:
 
 - `configureRoutes {type, flow, component, names}` configures a router's branch names (2–32 names, starting with a letter and containing letters/digits). Add the router with `addComponent` first. Empty default branches can be renamed/replaced; populated branches must retain their names.
 - `addComponent` and `connect` accept `route: ["Accepted"]`, or a nested path such as `["Accepted", "Audit"]`. A router is terminal in its parent route. Each branch should end in a producer or another router. Components are named uniquely across the flow.
-- `setExceptionResolution {type, flow, exception, action, properties?}` adds or updates the rule for one fully qualified exception class, preserving other rules. The `.class` suffix is optional. The catalogue's `exceptionActions` lists supported names, required properties and defaults. These are flow-wide policies, not connected processors.
+- `setExceptionResolution {type, flow, exception, causeClass?, directCauseOnly?, action, properties?}` adds or updates a flow-wide rule. The catalogue's `exceptionActions` lists supported names, required properties and defaults. Use fully qualified class names with an optional `.class` suffix.
+  When the catalogue advertises `supportsExceptionCauses` (bundled V5.2.1), supply `causeClass` to match an underlying failure. Set `directCauseOnly` to `true` for the immediate cause or omit it to search the chain. An update replaces only the rule with that same outer class, cause and matching mode. The first matching cause rule wins, then class-only rules apply if no cause matches.
 
 Example operations, after creating a flow named `Orders` and its consumer:
 

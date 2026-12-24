@@ -1,0 +1,137 @@
+package org.ikasan.studio.flowtests;
+
+import java.net.ConnectException;
+import java.net.CookieManager;
+import java.net.CookiePolicy;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.junit.Test;
+import static org.junit.Assert.*;
+import org.ikasan.studio.flowtests.support.ModuleFlowTestSupport;
+import org.ikasan.builder.OnException;
+import org.ikasan.exceptionResolver.ExceptionResolver;
+import org.ikasan.module.service.WiretapTriggerSetupService;
+import org.ikasan.spec.flow.Flow;
+import org.ikasan.spec.recovery.RecoveryManager;
+import org.ikasan.spec.trigger.TriggerRelationship;
+import org.ikasan.trigger.model.TriggerImpl;
+import org.ikasan.wiretap.listener.JobAwareFlowEventListener;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.test.util.ReflectionTestUtils;
+
+/** Real HTTP and session checks against the generated application, not mocked MVC. */
+public class BlueConsoleTest extends ModuleFlowTestSupport {
+    @Override protected String getFlowName() { return "Example Flow"; }
+
+    @Test(timeout = 90000) public void debugLaunchUpdatesOnlyTheSelectedLogTriggers() throws Exception {
+        try (ConfigurableApplicationContext context = openTestApplication(Map.of("spring.profiles.active", "studio-debug"))) {
+            String prefix = "ikasan.module.activator.wiretap.logTriggers";
+            assertEquals("Example Flow,after,Output,DELETE", context.getEnvironment().getProperty(prefix + "[0]"));
+            assertEquals("Example Flow,before,Output,INSERT", context.getEnvironment().getProperty(prefix + "[1]"));
+            JobAwareFlowEventListener listener = context.getBean(JobAwareFlowEventListener.class);
+            assertEquals(1L, countLogs(listener, "Output", TriggerRelationship.BEFORE));
+
+            // Simulate a previous marker and an unrelated operator trigger. Reapply the generated
+            // settings twice in this same context, without restarting the flow or its services.
+            for (String component : new String[]{"Output", "Input"}) {
+                listener.addDynamicTrigger(new TriggerImpl("Ikasan5Review", getFlowName(), "AFTER",
+                        "loggingJob", component, new HashMap<>()));
+                assertEquals(1L, countLogs(listener, component, TriggerRelationship.AFTER));
+            }
+            WiretapTriggerSetupService setup = context.getBean(WiretapTriggerSetupService.class);
+            for (int attempt = 0; attempt < 2; attempt++) {
+                setup.setup("Ikasan5Review");
+                assertEquals(0L, countLogs(listener, "Output", TriggerRelationship.AFTER));
+                assertEquals(1L, countLogs(listener, "Output", TriggerRelationship.BEFORE));
+                assertEquals(1L, countLogs(listener, "Input", TriggerRelationship.AFTER));
+            }
+        }
+    }
+
+    private long countLogs(JobAwareFlowEventListener listener, String component, TriggerRelationship position) {
+        return listener.getTriggers().stream()
+                .filter(trigger -> "loggingJob".equals(trigger.getJobName()))
+                .filter(trigger -> getFlowName().equals(trigger.getFlowName()))
+                .filter(trigger -> component.equals(trigger.getFlowElementName()))
+                .filter(trigger -> trigger.getRelationship() == position).count();
+    }
+
+    private static void assertGeneratedResolver(Flow flow) {
+        // The flow interface does not expose its recovery manager. Inspect the real installed resolver.
+        RecoveryManager<?, ?, ?> recovery = (RecoveryManager<?, ?, ?>) ReflectionTestUtils.getField(flow, "recoveryManager");
+        ExceptionResolver resolver = (ExceptionResolver) recovery.getResolver();
+        assertEquals(OnException.ignoreException().getClass(),
+                resolver.resolve("Sink", new IllegalStateException(new IOException())).getClass());
+        assertEquals(OnException.excludeEvent().getClass(),
+                resolver.resolve("Sink", new IllegalStateException(new RuntimeException(new IOException()))).getClass());
+        assertEquals(OnException.stop().getClass(),
+                resolver.resolve("Sink", new IllegalStateException()).getClass());
+    }
+
+    @Test(timeout = 90000) public void loginAndFlowListing() throws Exception {
+        int[] port = {0};
+        try (HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build()) {
+            runTest(context -> {
+                assertNull("Normal startup must not install debug settings",
+                        context.getEnvironment().getProperty("ikasan.module.activator.wiretap.logTriggers[0]"));
+                assertGeneratedResolver(context.getBean("getRecoveryCheck", Flow.class));
+                port[0] = context.getEnvironment().getRequiredProperty("local.server.port", Integer.class);
+                String path = context.getEnvironment().getProperty("server.servlet.context-path", "");
+                String base = "http://127.0.0.1:" + port[0] + path;
+                HttpResponse<String> login = get(client, base + "/login");
+                assertEquals("Blue Console login page must render", 200, login.statusCode());
+                assertTrue("Login form must be present, not an error page", login.body().contains("j_username"));
+                HttpResponse<String> anonymous = get(client, base + "/flows");
+                assertTrue("Anonymous flow access must require authentication; status=" + anonymous.statusCode(),
+                        anonymous.statusCode() == 401 || anonymous.statusCode() == 302);
+                if (anonymous.statusCode() == 302)
+                    assertTrue("Redirect must point to login", anonymous.headers().firstValue("location").orElse("").contains("login"));
+                Matcher csrf = Pattern.compile("name=\"_csrf\"[^>]*value=\"([^\"]+)\"").matcher(login.body());
+                String form = "j_username=admin&j_password=admin";
+                if (csrf.find()) form += "&_csrf=" + URLEncoder.encode(csrf.group(1), StandardCharsets.UTF_8);
+                HttpResponse<String> authentication = client.send(HttpRequest.newBuilder(URI.create(base + "/j_spring_security_check"))
+                        .timeout(Duration.ofSeconds(10))
+                        .header("Content-Type", "application/x-www-form-urlencoded")
+                        .POST(HttpRequest.BodyPublishers.ofString(form)).build(),
+                        HttpResponse.BodyHandlers.ofString());
+                assertEquals("Form login must redirect after authentication", 302, authentication.statusCode());
+                assertTrue("Successful login must lead to the console home page",
+                        authentication.headers().firstValue("location").orElse("").endsWith("/flows"));
+                // No Authorization header: these requests must use the authenticated session cookie.
+                HttpResponse<String> legacy = get(client, base + "/modules?flow=Example&element=Producer");
+                assertEquals("Previous console address should redirect", 302, legacy.statusCode());
+                assertTrue("Legacy link must preserve the selected flow and component",
+                        legacy.headers().firstValue("location").orElse("").endsWith("/flows?flow=Example&element=Producer"));
+                HttpResponse<String> flows = get(client, base + "/flows");
+                assertEquals("Authenticated Blue Console flow list must render", 200, flows.statusCode());
+                assertTrue("Generated module must be visible", flows.body().contains("Ikasan5Review"));
+                HttpResponse<String> flow = get(client, base + "/rest/metadata/module/Ikasan5Review");
+                assertEquals("Module metadata must load", 200, flow.statusCode());
+                assertTrue("Generated flow must be visible", flow.body().contains("Example Flow"));
+            });
+        }
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress("127.0.0.1", port[0]), 500);
+            fail("Application HTTP listener still open after context teardown");
+        } catch (ConnectException expected) { /* Application closed its owned port. */ }
+    }
+
+    private static HttpResponse<String> get(HttpClient client, String url) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(10)).header("Accept", url.contains("/rest/") ? "application/json" : "text/html");
+        return client.send(request.GET().build(), HttpResponse.BodyHandlers.ofString());
+    }
+}

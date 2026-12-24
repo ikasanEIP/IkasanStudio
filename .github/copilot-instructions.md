@@ -64,7 +64,8 @@ Read [AGENTS.md](../AGENTS.md), the [authoring guide](../src/main/resources/stud
 and the [project layout](../docs/ProjectLayout.md). Use the [pack review checklist](../docs/MetaPackCopilotGuide.md)
 when creating or updating a pack. V3.3.9 and V4.1.6 live under
 `src/main/resources/studio/metapack/`. V5.1.0 lives under
-`headless/studio-pack-v5-release/src/main/resources/studio/metapack/`.
+`headless/studio-pack-v5-release/src/main/resources/studio/metapack/`. The [V5.2.1 module](../headless/studio-pack-v5-2/README.md)
+assembles its own JAR from shared catalogue resources, its manifest and its V5.1.0 upgrade rules.
 
 - Use the pack's manifest, descriptors and templates to declare supported APIs, dependencies and distribution profiles. Verify the generated output against the exact runtime.
 - Resolve paths through `StudioProjectLayout`. A new project's `jar/pom.xml` compiles sibling `generated/src` and `jar/src` into one application JAR. Preserve the saved model, developer code and older layouts.

@@ -380,6 +380,7 @@ class RuntimeImportClientTest {
     }
 
     @ParameterizedTest @ValueSource(strings = {"/home.htm", "/home.htm/", "/HOME.HTM?view=flows#selected",
+            "/login", "/flows", "/FLOWS/", "/flows?flow=Orders&element=Items#focus", "/modules", "/modules?flow=Orders&element=Items",
             "/login.jsp", "/LOGIN.JSP?error=private-query#login", "/modules/view.htm?moduleName=Demo",
             "/modules/view.htm/", "/MODULES/VIEW.HTM?moduleName=Demo#flows"})
     void normalizesBlueConsolePagesWithoutChangingTheContext(String suffix) {
@@ -394,7 +395,7 @@ class RuntimeImportClientTest {
     }
 
     @ParameterizedTest @ValueSource(strings = {"swagger-ui/index.html", "home.htm", "home.htm?view=flows#selected",
-            "login.jsp", "modules/view.htm?moduleName=Demo%20module"})
+            "login.jsp", "flows?flow=Orders&element=Items", "modules/view.htm?moduleName=Demo%20module"})
     void landingPageUrlFetchUsesApplicationRestPath(String suffix) throws Exception {
         withServer(exchange -> {
             assertEquals("/ctx/rest/metadata/module/Demo%20module", exchange.getRequestURI().getRawPath());

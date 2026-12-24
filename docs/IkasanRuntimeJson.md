@@ -61,7 +61,7 @@ module name, and optional Basic authentication credentials. The registered modul
 case-sensitive (`module.name`) and may differ from the lowercase URL context: for example,
 URL `http://localhost:12450/converterandtranslators5` with module `converterAndTranslators5`.
 Recognized `/swagger-ui/index.html`, `/swagger-ui/`, `/swagger-ui.html` and Blue Console
-`/home.htm`, `/login.jsp` and `/modules/view.htm` suffixes are removed
+`/home.htm`, `/login.jsp`, `/modules/view.htm`, `/login`, `/modules` and `/flows` suffixes are removed
 automatically. Queries and fragments on any page URL are discarded before REST requests.
 The dialog previews the first metadata GET URL as the application URL/module name are edited;
 the preview is selectable for copying and contains no credentials or UI query/fragment.
@@ -90,7 +90,7 @@ is selected. Use a Paste option to edit or replace them. The detected runtime ve
 proposed target appear below the preview. Check the target and destination package, resolve any
 component variant choices, then review before importing. If the selected pack is unsuitable,
 Studio recommends an exact available version first, otherwise the nearest newer stable release
-within the same major (for example 4.1.3 → 4.1.6 or 5.0.1-SNAPSHOT → 5.1.0).
+within the same major (for example 4.1.3 → 4.1.6, 5.0.1-SNAPSHOT → 5.1.0 or 5.2.0 → 5.2.1).
 Changing packs or upgrading versions requires confirmation. An upgrade targets the selected pack's dependencies, adds an upgrade
 warning to the review and retains the original export/version as provenance. It is not a
 compatibility guarantee: compile and test before starting flows. Downgrades, cross-major

@@ -66,7 +66,7 @@ class RuntimeConfigurationMappingsTest {
         return ComponentIO.validatePersistedModuleJson(result.studioJson(), "runtime names", false);
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void runtimeNamesImportSaveReloadAndExportAsTheOriginalApiNames(String pack) throws Exception {
         Module module = imported(pack, fixture(pack));
         for (int pass = 0; pass < 2; pass++) {
@@ -101,7 +101,7 @@ class RuntimeConfigurationMappingsTest {
         }
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void previousStudioContainerPropertiesMoveToRuntimeRecordsWithoutValueLoss(String pack) throws Exception {
         Module module = imported(pack, fixture(pack));
         ObjectNode document = (ObjectNode) JSON.readTree(ModelTemplate.create(module));
@@ -130,7 +130,7 @@ class RuntimeConfigurationMappingsTest {
                 .hasMessageContaining("Conflicting Studio and runtime configuration field mailhost");
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void wrongClassWrongTypeAndUnknownSpellingAreNotGuessed(String pack) throws Exception {
         Fixture fixture = fixture(pack);
         ObjectNode email = (ObjectNode) fixture.configuration().get(2);
@@ -148,7 +148,7 @@ class RuntimeConfigurationMappingsTest {
         assertThat(mismatch.review().toString()).contains("password", "subject", "mailTransportProtocol");
     }
 
-    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0"})
+    @ParameterizedTest @ValueSource(strings = {"V3.3.9", "V4.1.6", "V5.1.0", "V5.2.1"})
     void packValidationRejectsRedundantUnknownAmbiguousAndShadowingMappings(String pack) throws Exception {
         ComponentMeta original = ComponentLibrary.getIkasanComponentByKeyMandatory(pack, "Email Producer");
         for (Map<String,String> invalid : List.of(Map.of("mailhost", "mailhost"), Map.of("mailHost", "missingProperty"),

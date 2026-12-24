@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ActiveMqBrokerRuntimeTest {
     @TempDir Path directory;
 
-    @ParameterizedTest @ValueSource(strings = {"v3", "v4", "v5"})
+    @ParameterizedTest @ValueSource(strings = {"v3", "v4", "v5", "v52"})
     void brokerRemainsReadyForLaterDeliveryAndSupportsTransactionRollback(String variant) throws Exception {
         String classpath = Objects.requireNonNull(System.getProperty("studio.activemq." + variant + ".classpath"));
         String namespace = variant.equals("v3") ? "javax.jms" : "jakarta.jms";

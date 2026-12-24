@@ -31,8 +31,14 @@ class MigrationFixtureTest {
     @TempDir Path temporary;
 
     private MigrationRules rules(String source) throws Exception {
-        return ComponentIO.deserializeResource("studio/metapack/" + TARGET + "/migrations/from-" + source + ".json",
-                MigrationRules.class);
+        MigrationRules original = ComponentIO.deserializeResource(
+                "studio/metapack/" + TARGET + "/migrations/from-" + source + ".json", MigrationRules.class);
+        // The newer V3/V4 catalogues gained this transparent component after the 5.1.0 rules
+        // were frozen. Extend only the experimental rehearsal, keeping the released pack intact.
+        Map<String, String> mappings = new LinkedHashMap<>(original.componentMappings());
+        mappings.putIfAbsent("Debug Flow Event", "Debug Flow Event");
+        return new MigrationRules(original.schemaVersion(), original.sourceVersion(), original.targetVersion(), mappings,
+                original.typePrefixes(), original.userImportPrefixes(), original.userImportApplicability());
     }
 
     private FlowElement element(String version, String key, String name) throws Exception {
@@ -128,8 +134,8 @@ class MigrationFixtureTest {
     }
 
     @Test void retainsReleaseGatesAndRejectsInvalidContractsAndModels() throws Exception {
-        assertFalse(ModelMigration.SUPPORTED_VERSIONS.contains(TARGET));
         for (String version : SOURCES) {
+            assertFalse(ModelMigration.runtimeTargets(version).contains(TARGET));
             String original = source(version, false);
             assertFalse(ModelMigration.analyse(original, TARGET).canApply());
             assertThrows(IllegalArgumentException.class, () -> MigrationRules.load(version, TARGET));
